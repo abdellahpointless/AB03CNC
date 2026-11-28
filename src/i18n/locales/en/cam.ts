@@ -422,7 +422,7 @@ const cam = {
     toLoad: 'To load',
     changedBadge: 'Changed: make it again',
     downTo: 'down to Z{{z}} mm',
-    cut: { rpm: 'Spindle (rpm)', feed: 'Feed (mm/min)', ae: 'Step-over ae (mm)', ap: 'Depth ap (mm)', coolant: 'Coolant', coolantMachine: 'set by the machine, the same on every tool' },
+    cut: { rpm: 'Spindle (rpm)', feed: 'Feed (mm/min)', ae: 'Step-over ae (mm)', ap: 'Depth ap (mm)', coolant: 'Coolant', coolantMachine: 'set by the machine, the same on every tool', positive: 'More than 0 only: CAM AI’s value stays.' },
     coolant: { flood: 'Flood (M08)', air: 'Air (M83)', off: 'Off' },
     unsafe: 'These values are more than this tool takes (it would bend or break). Lower them: Download and Send stay locked.',
     orderLocked: 'T{{used}} now runs before T{{d}}, which it was made to follow (its cuts are for what T{{d}} leaves): Download and Send stay locked. Move it back after T{{d}}.',

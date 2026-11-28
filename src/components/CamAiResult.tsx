@@ -398,13 +398,17 @@ export function ToolCard({
         step={step}
         inputMode="decimal"
         disabled={busy}
-        value={cutText(typedCut[k], draft[k], op[k])}
+        value={typedCut[k] !== undefined && typedCut[k] !== '' && !(Number(typedCut[k]) > 0) ? typedCut[k] : cutText(typedCut[k], draft[k], op[k])}
         placeholder={String(op[k])}
         onChange={(e) => {
           setTypedCut((x) => ({ ...x, [k]: e.target.value }));
-          onEdit({ [k]: e.target.value === '' ? undefined : Number(e.target.value) });
+          // Only more than 0 is a value (0 or under was ignored by the planner while the card kept it: hunt B1-7).
+          const v = Number(e.target.value);
+          onEdit({ [k]: e.target.value === '' || !(v > 0) ? undefined : v });
         }}
+        aria-invalid={typedCut[k] !== undefined && typedCut[k] !== '' && !(Number(typedCut[k]) > 0)}
       />
+      {typedCut[k] !== undefined && typedCut[k] !== '' && !(Number(typedCut[k]) > 0) && <span className="text-[var(--orange-text)]" role="alert">{t('camAi.cut.positive')}</span>}
     </label>
   );
   return (
