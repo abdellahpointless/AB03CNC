@@ -129,4 +129,13 @@ describe('the owner’s tool rules (2026-11-28)', () => {
     expect(r.setups.flatMap((s) => s.ops).some((o) => o.name.startsWith('KUGEL'))).toBe(false);
     expect(r.missing.some((m) => m.category === 'fraise boule')).toBe(false);
   }, 180_000);
+  it('aluminium with a ball end mill for it (an admin added one): the ball shapes cut with it', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-cones-balls.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
+    const ball = { id: 'alu-ball', number: 99, category: 'fraise boule' as const, description: 'Fraise boule ALU', diameter: 6, length: 40, materials: ['ALU' as const] };
+    const r = camProgram({ material: 'ALU', tools: [...haasTools, ball], brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw });
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.name.startsWith('KUGEL') && o.tool.number === 99)).toBe(true);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+  }, 180_000);
 });
