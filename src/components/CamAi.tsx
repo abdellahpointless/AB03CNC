@@ -958,6 +958,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // values used; changes by hand to operations (moved, deeper, a size typed) go on with the new program where their
   // operation is still in it.
   const makeAgain = () => {
+    // Not makeable as set (a clamping refused, parallels too low...): the changes and their Undo stay, Download stays locked.
+    if (!ready) return;
     // The latest choice for each tool wins; back to CAM AI's tool (prefer '') cancels the ones before it.
     const picked = new Map<string, string>();
     for (const c of changes) if (c.swap) picked.set(c.swap.exclude, c.swap.prefer);
@@ -2036,7 +2038,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   <button type="button" className="no-glass min-h-9 px-1 text-xs text-[var(--text-secondary)] underline underline-offset-2 hover:text-[var(--text-primary)] disabled:opacity-40" disabled={busy || checking || !shownChanges.some((c) => c.undo)} onClick={undoLast} title={t('camAi.changes.undoHint')}>
                     {t('camAi.changes.undo')}
                   </button>
-                  <button type="button" className="btn-primary h-9 px-4 text-[13px] inline-flex items-center gap-1.5" disabled={busy || checking} onClick={makeAgain}>
+                  <button type="button" className="btn-primary h-9 px-4 text-[13px] inline-flex items-center gap-1.5" disabled={!ready || busy || checking} onClick={makeAgain}>
                     <RefreshCw size={14} className={busy ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden /> {t('camAi.changes.make')}
                   </button>
                 </div>
