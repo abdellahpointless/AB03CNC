@@ -1868,9 +1868,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <p className={`px-2 pt-1 pb-2 text-[13px] font-semibold ${!result ? 'text-[var(--text-primary)]' : !issues && pendingMake ? 'text-[var(--blue-text)]' : ok ? 'text-[var(--green-text,#1fb257)]' : 'text-[var(--orange-text)]'}`} role="status">
                 {checking ? t('camAi.opEdit.checking') : verdict ? (!issues && pendingMake ? t('camAi.makeFirst') : verdict.text) : next ? t(`camAi.ws.next.${next}`) : t('camAi.ws.ready')}
               </p>
-              {/* You: another side up first holds every clamping in the vise: one click lays the part so (then Make). */}
+              {/* You: another side up first holds every clamping in the vise: one click lays the part so, turns by hand undone, the
+                  program made put away (asked first), then its setups confirmed and Make as for a new part (it stuck: hunt B1-5). */}
               {holdOther && holdAt >= 0 && !busy && (
-                <button type="button" onClick={() => chooseLayout(holdAt)} className="no-glass mx-2 mb-2 h-8 px-2.5 rounded-[6px] border border-[var(--blue-500)]/40 text-[13px] font-medium text-[var(--blue-text)] hover:bg-[rgba(var(--ov),0.08)]">
+                <button type="button" onClick={() => choose(() => { chooseLayout(holdAt); setTurned({}); })} className="no-glass mx-2 mb-2 h-8 px-2.5 rounded-[6px] border border-[var(--blue-500)]/40 text-[13px] font-medium text-[var(--blue-text)] hover:bg-[rgba(var(--ov),0.08)]">
                   {t('camAi.holdOtherUse', { side: holdOther.side })}
                 </button>
               )}
