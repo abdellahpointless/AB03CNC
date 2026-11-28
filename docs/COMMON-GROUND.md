@@ -381,7 +381,7 @@ High confidence assumptions. Treat as premises.
 ### A049: The owner's tool rules for the shapes
 
 - **Type:** stated
-- **Assumption:** A countersink of another angle than 90° is made with the 90° tool, to its Ø at the face (the difference to the model accepted). No groove cutter for circlip grooves is asked for (the shop has none). A dome or a cone pin in a tight pocket is cut as far down as the ball end mill goes clear of what stands round it; the rest is left. In aluminium no ball end mill is asked for and no ball shape cut, unless an admin adds one to the tool database. T-slots, threads and holes at an angle are left for now (named, not cut).
+- **Assumption:** A countersink of another angle than 90° is made with the 90° tool, to its Ø at the face (the difference to the model accepted). No groove cutter for circlip grooves is asked for (the shop has none). A dome or a cone pin in a tight pocket is cut as far down as the ball end mill goes clear of what stands round it; the rest is left. In aluminium (and brass and PC GF, the same tool family: the owner, 2026-11-28) no ball end mill is asked for and no ball shape cut, unless an admin adds one to the tool database. T-slots, threads and holes at an angle are left for now (named, not cut).
 - **Source:** The owner (2026-11-28)
 - **Validated:** 2026-11-28
 - **Context:** Planner (program.ts)
@@ -395,7 +395,7 @@ Medium confidence. Use but flag if contradicted.
 ### A050: The shapes list, ignored and moved shapes (step 4)
 
 - **Type:** inferred
-- **Assumption:** A STEP model's shapes are listed with their sizes (A047), the sides a straight tool reaches each from, and once made, the clampings that cut it (from the check's grid) or what it leaves. The operator may ignore a shape (never cut, its room kept as stock in every clamping, what stays in it accepted by the check, nothing cut into it) or make it in another clamping that reaches all of it (the clampings before keep its room as stock). Only shapes inside the part: holes, bores, counterbores, countersinks, tapers, ball recesses, and pockets, recesses, slots and windows off the outline. A hole's line (the hole, its countersink, its counterbore) goes together: ignored whole, moved only to a side all of it is reached from. A shape on the outline (a step, a notch, an open slot) keeps its plan: ignoring a through notch made CAM AI hold the part in the POM nest.
+- **Assumption:** A STEP model's shapes are listed with their sizes (A047), the sides a straight tool reaches each from, and once made, the clampings that cut it (from the check's grid) or what it leaves. The operator may ignore a shape (never cut, its room kept as stock in every clamping, what stays in it accepted by the check, nothing cut into it) or make it in another clamping that reaches all of it (the clampings before keep its room as stock). Only shapes inside the part: holes, bores, counterbores, countersinks, tapers, ball recesses, and pockets, recesses, slots and windows off the outline. A hole's line (the hole, its countersink, its counterbore) goes together: ignored whole, moved only to a side all of it is reached from. A hole under an ignored pocket is still drilled, through the pocket's stock (the owner, 2026-11-28: yes). A shape on the outline (a step, a notch, an open slot) keeps its plan: ignoring a through notch made CAM AI hold the part in the POM nest.
 - **Source:** CAM AI, step 4 asked by the owner (2026-11-28)
 - **Validated:** 2026-11-28
 - **Context:** Page (CamAi.tsx), planner (program.ts), shape engine (recognize.ts)
@@ -534,4 +534,5 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: the owner's list of geometries to detect; A047 the sizes CAM AI chose to name them (bores, slots, recesses, ribs, arcs, drafts). Threads are not in STEP geometry.
 - 2026-11-28: phase 3 (3.1 to 3.4) built: A048.
 - 2026-11-28: step 4 built: A050 (the shapes list; ignore and move for inside shapes).
+- 2026-11-28: from the owner: a hole under an ignored pocket is still drilled (A050); the no-ball rule covers brass and PC GF too (A049).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).

@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-28T23:00:00Z",
+  "last_updated": "2026-11-29T00:00:00Z",
   "next_id": 51,
   "assumptions": [
     {
@@ -1174,7 +1174,7 @@
       "title": "The owner's tool rules for the shapes",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "Non-90° countersinks with the 90° tool to their face Ø; no circlip groove cutter asked for; domes and cone pins in a tight pocket as far as the ball goes, the rest left; no ball end mill asked for in aluminium (one an admin adds is used); T-slots, threads, angled holes left for now.",
+      "assumption": "Non-90° countersinks with the 90° tool to their face Ø; no circlip groove cutter asked for; domes and cone pins in a tight pocket as far as the ball goes, the rest left; no ball end mill asked for in aluminium, brass or PC GF (one an admin adds is used); T-slots, threads, angled holes left for now.",
       "source": "The owner",
       "validated": "2026-11-28",
       "context": "Planner (program.ts)",
@@ -1186,6 +1186,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Stated by the owner"
+        },
+        {
+          "date": "2026-11-29T00:00:00Z",
+          "action": "refined",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner: brass and PC GF too"
         }
       ]
     },
@@ -1194,7 +1201,7 @@
       "title": "The shapes list, ignored and moved shapes (step 4)",
       "type": "inferred",
       "tier": "WORKING",
-      "assumption": "STEP shapes listed with sizes, sides, the clampings that cut each or what is left. Ignore: never cut, room kept as stock everywhere, leftover accepted. Move: made in a clamping that reaches all of it, earlier clampings keep it as stock. Inside shapes only (holes, bores, counterbores, countersinks, tapers, ball recesses; pockets, recesses, slots, windows off the outline). A hole's line (hole, countersink, counterbore) goes together.",
+      "assumption": "STEP shapes listed with sizes, sides, the clampings that cut each or what is left. Ignore: never cut, room kept as stock everywhere, leftover accepted. Move: made in a clamping that reaches all of it, earlier clampings keep it as stock. Inside shapes only (holes, bores, counterbores, countersinks, tapers, ball recesses; pockets, recesses, slots, windows off the outline). A hole's line (hole, countersink, counterbore) goes together. A hole under an ignored pocket is still drilled (owner: yes).",
       "source": "CAM AI, step 4 asked by the owner",
       "validated": "2026-11-28",
       "context": "Page, planner, shape engine",
@@ -1206,6 +1213,13 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "Step 4 built"
+        },
+        {
+          "date": "2026-11-29T00:00:00Z",
+          "action": "refined",
+          "from_tier": "WORKING",
+          "to_tier": "WORKING",
+          "reason": "Owner: a hole under an ignored pocket is drilled"
         }
       ]
     }
