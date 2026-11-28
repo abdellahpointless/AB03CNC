@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cantilever, checkNest, checkSetup, drillBuckling, drillThrust, millForce, toolDeflection, type SetupLoad } from '../src/lib/cam/physics';
+import { cantilever, checkSetup, drillBuckling, drillThrust, millForce, toolDeflection, type SetupLoad } from '../src/lib/cam/physics';
 
 // Every value below is worked out by hand from the formula in physics.ts.
 describe('cutting and tool formulas', () => {
@@ -80,19 +80,5 @@ describe('the vise and the part', () => {
     const c = checkSetup({ ...base, length: 190, thin: 10, height: 10, loads: [{ side: 0, down: 300, reach: 190 }] });
     expect(c.issues).toContainEqual({ key: 'overhang', mm: 65 });
     expect(c.ok).toBe(false);
-  });
-});
-
-describe('the POM nest (hunt A1-1)', () => {
-  const loads = [{ side: 60, down: 40, reach: 30 }];
-  it('holds a low part all round: nothing bends above the pocket', () => {
-    const c = checkNest({ material: 'POM', loads, screws: 4, height: 24, depth: 11, length: 60, width: 20 });
-    expect(c.ok).toBe(true);
-    expect(c.issues.map((i) => i.key)).not.toContain('nestTall');
-  });
-  it('refuses a plate stood 327 mm high in it: it bends away above the pocket, as above the jaws', () => {
-    const c = checkNest({ material: 'POM', loads, screws: 4, height: 327, depth: 11, length: 60, width: 20 });
-    expect(c.ok).toBe(false);
-    expect(c.issues).toContainEqual({ key: 'nestTall', mm: 316 });
   });
 });

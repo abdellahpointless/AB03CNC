@@ -132,9 +132,7 @@ export type PhysicsIssue =
   /** A through hole comes out over a jaw that the grip could not keep under it: drilled through, it would go into it. */
   | { key: 'drillAtJaws' }
   /** Held in the POM nest (the last way): the pocket holds it all round, the set screws keep it down. */
-  | { key: 'nest'; screws: number }
-  /** Stands this high above the nest's pocket and would bend away under the cut. */
-  | { key: 'nestTall'; mm: number };
+  | { key: 'nest'; screws: number };
 
 export interface SetupCheck {
   /** Clamping force: least that holds, most the part takes, and the one to use (N). */
@@ -244,25 +242,16 @@ export const SET_SCREW = 500;
 /**
  * A setup in the POM nest: the pocket's walls take the cut's side force and its floor the down
  * force (nothing slips, tips or bends); only the helix's pull up must be held by the set screws'
- * friction (screw side and the wall opposite). Slower cuts when the screws cannot. What stands above the pocket bends
- * as the part above the jaws does (checkSetup's tall rule): a plate stood 320 mm high in it was held (hunt A1-1).
+ * friction (screw side and the wall opposite). Slower cuts when the screws cannot.
  */
-export function checkNest(l: { material: string; loads: OpLoad[]; screws: number; height?: number; depth?: number; length?: number; width?: number }): SetupCheck {
+export function checkNest(l: { material: string; loads: OpLoad[]; screws: number }): SetupCheck {
   const m = materialData(l.material);
   const side = Math.max(0, ...l.loads.map((o) => o.side));
   const lift = side / 2;
   const hold = 2 * m.mu * l.screws * SET_SCREW;
-  let feed = lift > 0 ? Math.min(1, hold / (SAFETY.hold * lift)) : 1;
+  const feed = lift > 0 ? Math.min(1, hold / (SAFETY.hold * lift)) : 1;
   const issues: PhysicsIssue[] = [{ key: 'nest', screws: l.screws }];
-  const above = (l.height ?? 0) - (l.depth ?? 0);
-  if (above > 0 && side > 0 && l.length && l.width) {
-    const d = cantilever(side, above, Math.max(l.length, l.width), Math.min(l.length, l.width), m.E);
-    if (d > DEFLECTION.rough) {
-      if (DEFLECTION.rough / d < MIN_FEED) issues.push({ key: 'nestTall', mm: Math.round(above) });
-      feed = Math.min(feed, DEFLECTION.rough / d);
-    }
-  }
-  if (feed < 1 && !issues.some((i) => i.key === 'nestTall')) issues.push(feed >= MIN_FEED ? { key: 'slowed', share: Math.round(feed * 100) / 100 } : { key: 'cannotHold', need: Math.round(SAFETY.hold * lift), most: Math.round(hold) });
+  if (feed < 1) issues.push(feed >= MIN_FEED ? { key: 'slowed', share: Math.round(feed * 100) / 100 } : { key: 'cannotHold', need: Math.round(SAFETY.hold * lift), most: Math.round(hold) });
   return {
     clamp: { min: Math.round(SAFETY.hold * lift), max: l.screws * SET_SCREW, use: l.screws * SET_SCREW },
     pressure: 0,
