@@ -260,7 +260,7 @@ export interface CamSetup {
   /** The lowest of what is left of the part here (setup frame Z). */
   bottom?: number;
   /** What the vise check was made with (its cuts aside): to check it again when an operation is edited (editProgram). */
-  vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact | null; squeeze: number; left: number; limits: Limits; screws?: number; floor: number; span?: number };
+  vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact | null; squeeze: number; left: number; limits: Limits; screws?: number; depth?: number; floor: number; span?: number };
 }
 
 export interface Zone {
@@ -1989,7 +1989,7 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     if (!touched || !s.vise) return touched ? { ...s, ops } : s;
     const v = s.vise;
     const loads = ops.map((op) => loadOf(op, v.material, v.left, v.width, v.limits));
-    const physics = v.screws !== undefined ? checkNest({ material: v.material, loads, screws: v.screws }) : checkSetup({ material: v.material, length: v.length, width: v.width, height: v.height, grip: v.grip, thin: v.thin, contact: v.contact!, loads, squeeze: v.squeeze, span: v.span });
+    const physics = v.screws !== undefined ? checkNest({ material: v.material, loads, screws: v.screws, height: v.height, depth: v.depth, length: v.length, width: v.width }) : checkSetup({ material: v.material, length: v.length, width: v.width, height: v.height, grip: v.grip, thin: v.thin, contact: v.contact!, loads, squeeze: v.squeeze, span: v.span });
     return { ...s, ops, physics };
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
@@ -3667,7 +3667,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     const nest = nested ? nestFor(held.lo, held.hi, sb.lo[2], nestDepth) : undefined;
     const physics = nest
-      ? checkNest({ material: mat, loads: ops.map((op) => loadOf(op, mat, sb.lo[0], hold[1], limits)), screws: nest.screws.length })
+      ? checkNest({ material: mat, loads: ops.map((op) => loadOf(op, mat, sb.lo[0], hold[1], limits)), screws: nest.screws.length, height: sb.hi[2] - sb.lo[2], depth: nest.pocket.depth, length: hold[0], width: hold[1] })
       : physicsAt(grip);
     // On a step that does not hold at full feed: planned again on its bottom (CAM AI's way before).
     if (step && (physics.feed < 1 || !physics.ok)) {
@@ -3772,7 +3772,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     walls.push(...mine.map((w) => ({ R, t, ...w })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
     const viseIn = nest
-      ? { material: mat, length: hold[0], width: hold[1], height: stockH, grip, thin, contact: null, squeeze, left: sb.lo[0], limits, screws: nest.screws.length, floor: viseFloor }
+      ? { material: mat, length: hold[0], width: hold[1], height: stockH, grip, thin, contact: null, squeeze, left: sb.lo[0], limits, screws: nest.screws.length, depth: nest.pocket.depth, floor: viseFloor }
       : { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact, squeeze, left: sb.lo[0] - spacerX, limits, floor: viseFloor, span: sb.hi[0] - sb.lo[0] };
     setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, ...(nest ? { nest } : {}), zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length && !nested ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
