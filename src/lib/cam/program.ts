@@ -3894,10 +3894,10 @@ function post(input: CamInput, setups: CamSetup[], size: Vec, raw: Vec): string 
         'M09',
         `(TOOLPATH ${op.name})`,
         `T${t.number} M6`,
-        `(${toolComment(t)})`,
+        // The tool check stop on the tool's comment, as the shop's FANUC programs write it; after a flip's clamping notes.
+        `${!first && k === 0 ? '' : 'M01 '}(${toolComment(t)})`,
         `(DIAMETER ${t.diameter.toFixed(2)} MM/LENGTH ${(t.length || 0).toFixed(2)} MM)`,
-        ...(!first && k === 0 ? ['G53 Y0', ...clamp] : []),
-        'M01 (CHECK TOOL)',
+        ...(!first && k === 0 ? ['G53 Y0', ...clamp, 'M01 (CHECK TOOL)'] : []),
         ...(at ? [SAFE_START, op.lines[0], g43] : legacy ? [g43] : [SAFE_START, g43]),
       );
       // One line at a time: an operation can have hundreds of thousands, too many arguments for one push.
