@@ -4,7 +4,7 @@ import type { Release } from '../whatsNew';
  * The private part's "What's new" entries: in its own files only (ROOTS in vite-private-chunks.ts),
  * loaded by the What's new button for the people it is for.
  */
-export const CAM_RELEASES: Release[] = [
+export const LAB_RELEASES: Release[] = [
   {
     id: '2026-11-25-cam-holding-tools',
     date: '2026-11-25',

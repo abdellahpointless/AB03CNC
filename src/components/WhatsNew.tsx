@@ -20,7 +20,7 @@ export function WhatsNewButton() {
   useEffect(() => {
     if (!features.lab) return setExtra([]);
     let alive = true;
-    void import('../lib/cam/news').then((m) => alive && setExtra(m.CAM_RELEASES));
+    void import('../lib/cam/news').then((m) => alive && setExtra(m.LAB_RELEASES));
     return () => {
       alive = false;
     };

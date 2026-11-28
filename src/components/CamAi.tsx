@@ -80,7 +80,18 @@ type Model = { name: string; bytes: Uint8Array };
 type Run = { state: 'idle' } | { state: 'preparing' } | { state: 'busy'; done: number; of: number } | { state: 'error'; error: ModelError | 'failed' | 'toolDb' | 'thinBlank' } | { state: 'done'; result: CamSummary };
 type Family = 'ALU' | 'POM' | 'FH';
 
-const SIDE_STOCK_KEY = 'cnc-camai-side-stock';
+// Neutral names (a shared PC's browser shows them to whoever signs in next); the older ones moved over once.
+const SIDE_STOCK_KEY = 'cnc-lab-side-stock';
+const JAW_GAP_KEY = 'cnc-lab-jaw-gap';
+try {
+  for (const [old, now] of [['cnc-camai-side-stock', SIDE_STOCK_KEY], ['cnc-camai-jaw-gap', JAW_GAP_KEY]]) {
+    const v = localStorage.getItem(old);
+    if (v !== null && localStorage.getItem(now) === null) localStorage.setItem(now, v);
+    localStorage.removeItem(old);
+  }
+} catch {
+  /* a convenience: the defaults work without it */
+}
 const readSideStock = () => {
   try {
     const v = Number(localStorage.getItem(SIDE_STOCK_KEY));
@@ -90,7 +101,6 @@ const readSideStock = () => {
   }
 };
 // Clamping 1's gap from the outline cut down to the jaw tops (CAM AI settings: 1 to 1.5 mm).
-const JAW_GAP_KEY = 'cnc-camai-jaw-gap';
 const readJawGap = () => {
   try {
     const v = localStorage.getItem(JAW_GAP_KEY);
