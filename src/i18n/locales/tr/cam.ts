@@ -52,6 +52,8 @@ const cam: Translation<typeof en> = {
       rowDown: 'T{{tool}} sona al',
       dragHint: 'Sırayı değiştirmek için bir takımı sürükleyin (veya Alt + ↑ / ↓)',
       leaveTitle: 'CAM AI’dan çıkılsın mı?',
+      newAskTitle: 'Yeni program başlatılsın mı?',
+      newAskBody: 'Orada başka bir model seçmek veya parçanın ayarlarını değiştirmek hazırlanan programı ve elle yapılan her değişikliği siler. Saklamak isterseniz önce indirin.',
       leaveBody: 'CAM AI’dan çıkınca hiçbir şey saklanmaz: model, bağlamalar, program ve elle yapılan her değişiklik gider. Programı sonra değiştirmek için (bir takım, bir bağlama) modelden yeniden hazırlanması gerekir. Saklamak isterseniz önce indirin.',
       leaveStay: 'Kal',
       leaveConfirm: 'Çık',

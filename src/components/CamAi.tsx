@@ -698,8 +698,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   generateRef.current = generate;
   const result = run.state === 'done' ? run.result : null;
   // Leaving CAM AI (back, or Send to the remapper) keeps nothing of it: with a program made or being made, asked first.
-  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean } | null>(null);
+  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean } | null>(null);
   const leave = (go: () => void, send = false) => (result || busy ? setLeaveAsk({ go, send }) : go());
+  // New program over a program made: asked first, as leaving (the dialog's choices replace it at once; hunt A1-2).
+  const askNew = (opener?: HTMLElement | null) => (result ? setLeaveAsk({ go: () => openDialog(opener ?? undefined), send: false, fresh: true }) : openDialog(opener ?? undefined));
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
   const engineId = machine ? engineMachineId(currentRegion().id, machine) : '';
   const download = () => {
@@ -1432,7 +1434,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       ) : (
         <div className="p-4 space-y-3">
           <p className="text-[13px] text-[var(--text-secondary)]">{t('camAi.ws.empty')}</p>
-          <button type="button" className="btn-primary text-[13px] h-9 px-4 inline-flex items-center gap-2" onClick={() => openDialog()} disabled={busy}>
+          <button type="button" className="btn-primary text-[13px] h-9 px-4 inline-flex items-center gap-2" onClick={() => askNew()} disabled={busy}>
             <FilePlus2 size={16} /> {t('camAi.ws.new')}
           </button>
           <button type="button" className="btn-secondary text-[13px] h-9 px-4 inline-flex items-center gap-2" onClick={() => programRef.current?.click()} disabled={busy}>
@@ -1905,7 +1907,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <Popover.Portal>
             <Popover.Content align="end" sideOffset={6} className="cam-pop z-[1000] w-72 p-1">
               <Popover.Close asChild>
-                <button type="button" className={menuItem} onClick={() => openDialog(document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]'))} disabled={busy}>
+                <button type="button" className={menuItem} onClick={() => askNew(document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]'))} disabled={busy}>
                   <FilePlus2 size={16} stroke={1.6} aria-hidden /> {t('camAi.ws.new')}
                 </button>
               </Popover.Close>
@@ -2129,7 +2131,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); void pick(e.dataTransfer.files?.[0]); setDialog(true); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files?.[0];
+                  const go = () => { void pick(f); setDialog(true); };
+                  if (result) setLeaveAsk({ go, send: false, fresh: true });
+                  else go();
+                }}
                 disabled={busy}
                 className="no-glass w-full max-w-md aspect-[16/9] border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--blue-500)]/60 rounded-[var(--radius-lg)] flex flex-col items-center justify-center gap-2 text-xs text-[var(--text-secondary)] transition-colors"
               >
@@ -2475,8 +2483,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
           <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[26rem] max-w-[calc(100vw-2rem)] p-5 space-y-4">
-            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t('camAi.ws.leaveTitle')}</Dialog.Title>
-            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t('camAi.ws.leaveBody')}</Dialog.Description>
+            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(leaveAsk?.fresh ? 'camAi.ws.newAskTitle' : 'camAi.ws.leaveTitle')}</Dialog.Title>
+            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(leaveAsk?.fresh ? 'camAi.ws.newAskBody' : 'camAi.ws.leaveBody')}</Dialog.Description>
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>
                 <button type="button" className="btn-secondary text-xs min-h-11 px-4">{t('camAi.ws.leaveStay')}</button>
@@ -2490,7 +2498,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   go?.();
                 }}
               >
-                {leaveAsk?.send ? t('camAi.send') : t('camAi.ws.leaveConfirm')}
+                {leaveAsk?.send ? t('camAi.send') : leaveAsk?.fresh ? t('camAi.ws.new') : t('camAi.ws.leaveConfirm')}
               </button>
             </div>
           </Dialog.Content>
