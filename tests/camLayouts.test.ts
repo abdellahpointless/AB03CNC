@@ -145,7 +145,7 @@ describe('the jaws of a later clamping', () => {
     // The program with moves more at its end, 1 mm below the jaw top: a plunge into the middle of the stop
     // plate, a rapid one into it, and a cut along X from before the plate through it into the hole (its ends
     // clear of the plate: only the points between them go into it).
-    const end = r.code.lastIndexOf('\n', r.code.lastIndexOf('M09')) + 1;
+    const end = r.code.indexOf('\n', r.code.lastIndexOf('M09')) + 1;
     for (const moves of [
       `G00 X${(x0 + STOP_PLATE / 2).toFixed(3)} Y${y}\nG01 Z${z} F300.\nG00 Z50.\n`,
       `G00 X${(x0 + 1.5).toFixed(3)} Y${y}\nG00 Z${z}\nG00 Z50.\n`,
@@ -170,7 +170,7 @@ describe('the jaws of a later clamping', () => {
     // A plunge 1 mm below the jaw top, its edge 0.075 mm past the G52's face: in the stop on the machine.
     const last = tp.moves.filter((m) => m.setup === 1 && m.tool != null).at(-1)!;
     const radius = (last.dia ?? tp.tools.find((t) => t.tool === last.tool)!.diameter!) / 2;
-    const end = r.code.lastIndexOf('\n', r.code.lastIndexOf('M09')) + 1;
+    const end = r.code.indexOf('\n', r.code.lastIndexOf('M09')) + 1;
     const plunge = `G00 X${(s.clampBox!.min[0] + radius - 0.075).toFixed(3)} Y${((s.clampBox!.min[1] + s.clampBox!.max[1]) / 2).toFixed(3)}\nG01 Z${(s.jawTopZ! - 1).toFixed(3)} F300.\nG00 Z50.\n`;
     const c = checkProgram(atStop, r.code.slice(0, end) + plunge + r.code.slice(end), 'HAAS', undefined, r.pose);
     expect(c.stops).toBeGreaterThan(r.check.stops);

@@ -3901,13 +3901,31 @@ function post(input: CamInput, setups: CamSetup[], size: Vec, raw: Vec): string 
         ...(at ? [SAFE_START, op.lines[0], g43] : legacy ? [g43] : [SAFE_START, g43]),
       );
       // One line at a time: an operation can have hundreds of thousands, too many arguments for one push.
-      for (let i = at; i < op.lines.length; i++) out.push(op.lines[i]);
+      // Its own last rapid up is left to the retract to SAFE: the same rapid straight up.
+      const end = op.lines.length - (endsUp(op.lines) ? 1 : 0);
+      for (let i = at; i < end; i++) out.push(op.lines[i]);
       out.push(`G00 Z${SAFE}.`);
     });
   }
   // The shop's HAAS end: table out, offset cancelled, through-spindle coolant off; the time (set once checked).
   out.push('M09', 'G0 G53 G49 Y0 Z0 M89', `( Gesamt-Bearbeitungszeit =${TIME}MIN )`, 'M30');
-  return ['%', `O${String(input.number ?? 1).padStart(4, '0')}`, ...out.map((l, i) => `N${i + 1} ${l}`), '%'].join('\n');
+  // The coolant off on the retract to SAFE before it, as the tool leaves the cut (the first one, after the G52, stays).
+  const lines: string[] = [];
+  for (const l of out)
+    if (l === 'M09' && lines.at(-1) === `G00 Z${SAFE}.`) lines[lines.length - 1] += ' M09';
+    else lines.push(l);
+  return ['%', `O${String(input.number ?? 1).padStart(4, '0')}`, ...lines.map((l, i) => `N${i + 1} ${l}`), '%'].join('\n');
+}
+
+/** An operation that ends on a rapid straight up, under SAFE, from lower down (no drilling cycle in it). */
+function endsUp(lines: string[]): boolean {
+  const up = /^G00 Z(-?[\d.]+)$/.exec(lines.at(-1) ?? '');
+  if (!up || Number(up[1]) >= SAFE || lines.some((l) => /G(8[1-9]|73)/.test(l))) return false;
+  for (let i = lines.length - 2; i >= 0; i--) {
+    const z = /(?<![A-Z])Z(-?[\d.]+)/.exec(lines[i]);
+    if (z) return Number(z[1]) < Number(up[1]);
+  }
+  return false;
 }
 
 /** Every turn the part can lie (for the check). */
