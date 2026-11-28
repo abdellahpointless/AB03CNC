@@ -1127,6 +1127,15 @@ export function addG49AfterM6(lines: string[]): string[] {
 export const isWholeProgram = (text: string) => /^\s*%?\s*O\d/im.test(text);
 
 /** The text has code for the machine: a word outside the (comments), "%", the O number and the N numbers. */
+/**
+ * Not a G-code program: a binary file (an image, a PDF), a 3D model (STEP, STL) or text with no G, M or T word in its code
+ * (hunt D1-4: a STEP renamed .nc went through, its checks green, the time saved counted).
+ */
+export const notGcode = (text: string) =>
+  /[\u0000-\u0008\u000E-\u001F]/.test(text.slice(0, 4096)) ||
+  /^\s*(ISO-10303|solid\s|%PDF)/i.test(text) ||
+  !text.split('\n').some((l) => /(?<![A-Z])[GMT]\d/i.test(codeOnly(l)));
+
 export const hasCode = (text: string) => text.split('\n').some((l) => codeOnly(l).trim().replace(/^%?\s*(?:O\d+)?\s*\/?\s*(?:N\d+)?/i, '').trim() !== '');
 
 /** A program written in the FANUC dialect (H#513, M254 or the "G94 M95" safety line), code only. */

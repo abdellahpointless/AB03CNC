@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addG49AfterM6, analyzeGCode, applyG53BeforeG52, codeOnly, generateRemappedCode, hasCode, isFanucDialect, isHaasDialectForFanuc, isToolChangeLine, isWholeProgram, replaceInCode } from '../src/lib/gcodeProcessor';
+import { addG49AfterM6, analyzeGCode, applyG53BeforeG52, codeOnly, generateRemappedCode, hasCode, notGcode, isFanucDialect, isHaasDialectForFanuc, isToolChangeLine, isWholeProgram, replaceInCode } from '../src/lib/gcodeProcessor';
 import { convertHaasToFanuc } from '../src/lib/haasToFanucConverter';
 import { convertFanucToHaas } from '../src/lib/fanucToHaasConverter';
 import { defaultToolbox } from '../src/lib/defaultTools';
@@ -252,6 +252,17 @@ describe('helpers', () => {
   it('replaceInCode leaves comments untouched', () => {
     expect(replaceInCode('N10 (T9) T5 M6', /T\d+/, 'T1')).toBe('N10 (T9) T1 M6');
   });
+  it('notGcode: a STEP model, an STL, a PDF or a binary file renamed .nc is no program (hunt D1-4)', () => {
+    const { readFileSync, readdirSync } = require('node:fs') as typeof import('node:fs');
+    expect(notGcode(readFileSync('tests/models/feat-pocket-hole.step', 'utf8'))).toBe(true);
+    expect(notGcode('solid part\n facet normal 0 0 1\n')).toBe(true);
+    expect(notGcode('%PDF-1.7\n')).toBe(true);
+    expect(notGcode('\u0089PNG\r\n\u001a\n\u0000\u0000')).toBe(true);
+    expect(notGcode('%\nO1000\nN10 T1 M6\n%')).toBe(false);
+    // Every program of the corpus is one.
+    for (const f of readdirSync('tests/corpus').filter((x) => x.endsWith('.txt'))) expect(notGcode(readFileSync(`tests/corpus/${f}`, 'utf8')), f).toBe(false);
+  });
+
   it('hasCode: an empty or comment-only program has nothing to remap', () => {
     for (const empty of ['', '\n\n', '%\nO1000\n(ONLY COMMENTS)\nN10 (M6 T1)\n%', '%O1000 (NAME)\r\n%\r\n']) expect(hasCode(empty), JSON.stringify(empty)).toBe(false);
     for (const code of ['G0 X1.', '%\nO1000\nN10 T1 M6\n%', 'N5 M30', '/N8 M00']) expect(hasCode(code), code).toBe(true);
