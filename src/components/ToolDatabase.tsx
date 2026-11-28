@@ -472,20 +472,20 @@ export default function ToolDatabase({
                 <div>
                   <label className="section-label block mb-1.5">{t('form.diameter')}</label>
                   <input 
-                    type="number" 
-                    step="0.01" 
+                    type="text" 
+                    inputMode="decimal" 
                     value={toolForm.diameter || ''} 
-                    onChange={e => setToolForm({ ...toolForm, diameter: e.target.value as any })}
+                    onChange={e => setToolForm({ ...toolForm, diameter: e.target.value.replace(',', '.') as any })}
                     className="aurora-input w-full text-xs"
                   />
                 </div>
                 <div>
                   <label className="section-label block mb-1.5">{t('form.length')}</label>
                   <input 
-                    type="number" 
-                    step="0.01" 
+                    type="text" 
+                    inputMode="decimal" 
                     value={toolForm.length || ''} 
-                    onChange={e => setToolForm({ ...toolForm, length: e.target.value as any })}
+                    onChange={e => setToolForm({ ...toolForm, length: e.target.value.replace(',', '.') as any })}
                     className="aurora-input w-full text-xs"
                   />
                 </div>
@@ -698,20 +698,20 @@ export default function ToolDatabase({
                         <div>
                           <label className="section-label block mb-1.5">{t('form.diameter')}</label>
                           <input 
-                            type="number" 
-                            step="0.01" 
+                            type="text" 
+                            inputMode="decimal" 
                             value={toolForm.diameter || ''} 
-                            onChange={e => setToolForm({ ...toolForm, diameter: e.target.value as any })}
+                            onChange={e => setToolForm({ ...toolForm, diameter: e.target.value.replace(',', '.') as any })}
                             className="aurora-input w-full text-xs"
                           />
                         </div>
                         <div>
                           <label className="section-label block mb-1.5">{t('form.length')}</label>
                           <input 
-                            type="number" 
-                            step="0.01" 
+                            type="text" 
+                            inputMode="decimal" 
                             value={toolForm.length || ''} 
-                            onChange={e => setToolForm({ ...toolForm, length: e.target.value as any })}
+                            onChange={e => setToolForm({ ...toolForm, length: e.target.value.replace(',', '.') as any })}
                             className="aurora-input w-full text-xs"
                           />
                         </div>

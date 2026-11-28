@@ -393,18 +393,17 @@ export function ToolCard({
       {t(`camAi.cut.${key}`)}
       <input
         className="aurora-input w-full min-w-0 h-8 py-0 text-[13px] px-2 tabular-nums"
-        type="number"
-        min={0}
-        step={step}
+        type="text"
         inputMode="decimal"
         disabled={busy}
         value={typedCut[k] !== undefined && typedCut[k] !== '' && !(Number(typedCut[k]) > 0) ? typedCut[k] : cutText(typedCut[k], draft[k], op[k])}
         placeholder={String(op[k])}
         onChange={(e) => {
-          setTypedCut((x) => ({ ...x, [k]: e.target.value }));
+          const text = e.target.value.replace(',', '.');
+          setTypedCut((x) => ({ ...x, [k]: text }));
           // Only more than 0 is a value (0 or under was ignored by the planner while the card kept it: hunt B1-7).
-          const v = Number(e.target.value);
-          onEdit({ [k]: e.target.value === '' || !(v > 0) ? undefined : v });
+          const v = Number(text);
+          onEdit({ [k]: text === '' || !(v > 0) ? undefined : v });
         }}
         aria-invalid={typedCut[k] !== undefined && typedCut[k] !== '' && !(Number(typedCut[k]) > 0)}
       />
@@ -552,7 +551,7 @@ export function ToolCard({
               {(['d', 'l'] as const).map((k) => (
                 <label key={k} className="flex flex-col gap-1 min-w-0 text-xs text-[var(--text-secondary)]">
                   {t(`camAi.swapPick.${k}`)}
-                  <input className="aurora-input w-full min-w-0 h-8 py-0 text-[13px] px-2 tabular-nums" type="number" min={0} step={0.1} inputMode="decimal" value={typed[k]} onChange={(e) => setTyped((v) => ({ ...v, [k]: e.target.value }))} />
+                  <input className="aurora-input w-full min-w-0 h-8 py-0 text-[13px] px-2 tabular-nums" type="text" inputMode="decimal" value={typed[k]} onChange={(e) => setTyped((v) => ({ ...v, [k]: e.target.value.replace(',', '.') }))} />
                 </label>
               ))}
             </div>
@@ -647,7 +646,7 @@ function OpEditor({ was, d, l, busy, onApply }: { was?: OpEdit; d: number; l: nu
   const field = (k: keyof typeof v) => (
     <label key={k} className="space-y-0.5 min-w-0">
       <span className="text-xs text-[var(--text-secondary)]">{t(`camAi.opEdit.${k}`)}</span>
-      <input className="aurora-input w-full min-w-0 text-xs px-1.5 tabular-nums" type="number" step={0.5} inputMode="decimal" disabled={busy} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+      <input className="aurora-input w-full min-w-0 text-xs px-1.5 tabular-nums" type="text" inputMode="decimal" disabled={busy} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value.replace(',', '.') })} />
     </label>
   );
   return (

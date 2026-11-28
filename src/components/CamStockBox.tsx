@@ -38,13 +38,11 @@ export default function CamStockBox({ size, values, onChange, locked = -1 }: { s
       <span className="font-mono text-xs font-bold text-[#f5a524]">{STOCK_SIDES[i]}</span>
       <input
         className="aurora-input w-14 text-xs px-1.5 text-center tabular-nums"
-        type="number"
-        min={0}
-        step={0.5}
+        type="text"
         inputMode="decimal"
         value={values[i]}
         disabled={i === locked || !onChange}
-        onChange={(e) => onChange?.(i, e.target.value)}
+        onChange={(e) => onChange?.(i, e.target.value.replace(',', '.'))}
         aria-label={t('camAi.stock.sideLabel', { side: STOCK_SIDES[i] })}
       />
     </label>

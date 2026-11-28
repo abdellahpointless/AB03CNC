@@ -609,10 +609,10 @@ N190 M30`;
             <div>
               <label className="section-label block mb-1">{t('addTool.diameter')}</label>
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={newToolForm.diameter}
-                onChange={e => setNewToolForm({...newToolForm, diameter: e.target.value})}
+                onChange={e => setNewToolForm({...newToolForm, diameter: e.target.value.replace(',', '.')})}
                 className="aurora-input w-full text-xs"
                 placeholder={t('addTool.diameterPlaceholder')}
               />
@@ -621,10 +621,10 @@ N190 M30`;
             <div>
               <label className="section-label block mb-1">{t('addTool.length')}</label>
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={newToolForm.length}
-                onChange={e => setNewToolForm({...newToolForm, length: e.target.value})}
+                onChange={e => setNewToolForm({...newToolForm, length: e.target.value.replace(',', '.')})}
                 className="aurora-input w-full text-xs"
                 placeholder={t('addTool.lengthPlaceholder')}
               />

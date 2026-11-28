@@ -339,7 +339,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       : picked;
   // A top plate's white face as a side of clamping 1 (0..5 as X-, X+, Y-, Y+, Z-, Z+): no stock on it, ever.
   const whiteAt = chosen && partType === 'topPlate' && white ? viseSide(chosen.R, white) : -1;
-  const sideValue = (i: number) => (i === whiteAt ? 0 : Number(sides[i]));
+  // An empty box is no value (it counted as 0 without a word: hunt A1-12).
+  const sideValue = (i: number) => (i === whiteAt ? 0 : String(sides[i]).trim() === '' ? NaN : Number(sides[i]));
   // What is added to the part in the vise's X, Y, Z (centred: half on each side).
   const excess: number[] | null = !chosen
     ? null
@@ -1667,7 +1668,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                       (['X', 'Y', 'Z'] as const).map((axis, k) => (
                         <label key={axis} className="grid grid-cols-[1fr_7rem] items-center gap-2">
                           <span className="text-[var(--text-secondary)]">{t('camAi.stock.totalAxis', { axis })}</span>
-                          <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="number" min={0} step={0.5} inputMode="decimal" value={totals[k]} onChange={(e) => choose(() => setTotals(totals.map((v, i) => (i === k ? e.target.value : v))))} />
+                          <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="text" inputMode="decimal" value={totals[k]} onChange={(e) => choose(() => setTotals(totals.map((v, i) => (i === k ? e.target.value.replace(',', '.') : v))))} />
                         </label>
                       ))
                     ) : (
@@ -1965,15 +1966,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.sideStock')}</span>
                   <input
                     className="aurora-input w-full h-8 py-0 text-[13px]"
-                    type="number"
-                    min={0}
-                    max={0.5}
-                    step={0.01}
+                    type="text"
                     inputMode="decimal"
                     value={sideText ?? sideStock}
                     aria-invalid={!sideTextOk || undefined}
                     onChange={(e) => {
-                      const v = e.target.value;
+                      const v = e.target.value.replace(',', '.');
                       setSideText(v);
                       if (v.trim() !== '' && Number(v) >= 0 && Number(v) <= 0.5) saveSideStock(Number(v));
                     }}
@@ -1986,15 +1984,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.jawGap')}</span>
                   <input
                     className="aurora-input w-full h-8 py-0 text-[13px]"
-                    type="number"
-                    min={JAW_GAP}
-                    max={JAW_GAP_MAX}
-                    step={0.1}
+                    type="text"
                     inputMode="decimal"
                     value={gapText ?? gapMm}
                     aria-invalid={!gapTextOk || undefined}
                     onChange={(e) => {
-                      const v = e.target.value;
+                      const v = e.target.value.replace(',', '.');
                       setGapText(v);
                       if (v.trim() !== '' && Number(v) >= JAW_GAP && Number(v) <= JAW_GAP_MAX) saveGap(Number(v));
                     }}
