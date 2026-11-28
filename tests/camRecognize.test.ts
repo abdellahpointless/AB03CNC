@@ -103,6 +103,10 @@ describe('shape engine (step 2): the answer keys', () => {
     expect(extra, 'shapes found that are not there').toEqual([]);
     expect(r.unexplained, 'material no shape explains').toEqual([]);
     expect(r.unowned, 'faces no shape is made of').toEqual([]);
+    // Step 4: the rooms asked for, the same shapes in the same order (the planner and the page index them alike).
+    const withRooms = recognizeFaces(tris, faces, undefined, { rooms: true });
+    expect(withRooms.features).toEqual(r.features);
+    expect(withRooms.rooms!.cells).toHaveLength(r.features.length);
   }, 60_000);
 
   it.each(PARTS)('%s, each side up', async (name) => {

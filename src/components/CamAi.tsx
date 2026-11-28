@@ -2308,8 +2308,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   function shapeActions(r: (typeof shapeRows)[number], ignored: boolean) {
     if (!r.editable) return <p className="px-2 pt-1 pb-2 text-xs text-[var(--text-secondary)]">{t('camAi.shape.fixed')}</p>;
     const what = { shape: t(`camAi.kind.${r.kind}`), size: r.size };
-    const to = shapeMove.find((m) => r.ids.includes(m.i))?.to ?? '';
-    const sides = result ? result.setups.map((x, j) => ({ side: x.side, op: (j + 1) * 10 })).filter((x) => r.from.includes(x.side)) : [];
+    // A hole's line goes together (its countersink, its counterbore): to a side every one of them is reached from.
+    const all = prep?.features ?? [];
+    const ids = [...new Set(r.ids.flatMap((i) => all[i]?.stack ?? [i]))];
+    const to = shapeMove.find((m) => ids.includes(m.i))?.to ?? '';
+    const sides = result ? result.setups.map((x, j) => ({ side: x.side, op: (j + 1) * 10 })).filter((x) => ids.every((i) => all[i]?.from.includes(x.side))) : [];
     return (
       <div className="px-2 pt-1.5 pb-2 space-y-2">
         <label className="flex items-center gap-2 min-h-9 text-[13px] text-[var(--text-primary)]">
@@ -2321,8 +2324,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             onChange={(e) => {
               const was = { ignore: shapeIgnore, move: shapeMove };
               const on = e.target.checked;
-              setShapeIgnore(on ? [...new Set([...shapeIgnore, ...r.ids])] : shapeIgnore.filter((i) => !r.ids.includes(i)));
-              if (on) setShapeMove(shapeMove.filter((m) => !r.ids.includes(m.i)));
+              setShapeIgnore(on ? [...new Set([...shapeIgnore, ...ids])] : shapeIgnore.filter((i) => !ids.includes(i)));
+              if (on) setShapeMove(shapeMove.filter((m) => !ids.includes(m.i)));
               if (result) addChange({ label: t(on ? 'camAi.changes.shapeIgnored' : 'camAi.changes.shapeKept', what), undo: () => { setShapeIgnore(was.ignore); setShapeMove(was.move); } });
             }}
           />
@@ -2338,7 +2341,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               onChange={(e) => {
                 const v = e.target.value;
                 const was = shapeMove;
-                setShapeMove([...shapeMove.filter((m) => !r.ids.includes(m.i)), ...(v ? r.ids.map((i) => ({ i, to: v })) : [])]);
+                setShapeMove([...shapeMove.filter((m) => !ids.includes(m.i)), ...(v ? ids.map((i) => ({ i, to: v })) : [])]);
                 const op = sides.find((x) => x.side === v)?.op;
                 addChange({ label: v ? t('camAi.changes.shapeMoved', { ...what, op }) : t('camAi.changes.shapeMovedBack', what), undo: () => setShapeMove(was) });
               }}

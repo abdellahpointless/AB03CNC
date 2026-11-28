@@ -10,7 +10,7 @@ import { CALE_HEIGHTS } from '../cales';
 import { turnPhrase } from '../fixTurns';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
 import { exactFaces, faceEdges } from './faces';
-import { recognizeFaces, shapeEditable, shapeSize, type Feature, type Recognition } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
@@ -1972,15 +1972,23 @@ function modelRooms(input: CamInput): Recognition['rooms'] {
 }
 const roomsOf = new WeakMap<Int32Array, Recognition['rooms']>();
 
-/** Step 4: only the shapes the operator may change (shapeEditable), each once, a move only to a side the shape is reached from. */
-function shapeEditsOf(input: CamInput): CamInput {
+/**
+ * Step 4: only the shapes the operator may change (shapeEditable), each once; a hole's line (shapeStack: the hole, its
+ * countersink, its counterbore) together, ignored whole, or moved whole to a side every one of them is reached from.
+ */
+export function shapeEditsOf(input: CamInput): CamInput {
   if (!input.ignoreShapes?.length && !input.moveShapes?.length) return input;
   const shapes = modelShapes(input);
   if (!shapes) return { ...input, ignoreShapes: undefined, moveShapes: undefined };
   const box = bounds(input.tris);
-  const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < shapes.length && shapeEditable(shapes[i], box);
-  const ignore = [...new Set(input.ignoreShapes ?? [])].filter(ok);
-  const move = (input.moveShapes ?? []).filter((m, j, all) => ok(m.i) && !ignore.includes(m.i) && shapes[m.i].from.includes(m.to) && all.findIndex((x) => x.i === m.i) === j);
+  const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < shapes.length && shapeStack(shapes, i).every((j) => shapeEditable(shapes[j], box));
+  const ignore = [...new Set((input.ignoreShapes ?? []).filter(ok).flatMap((i) => shapeStack(shapes, i)))];
+  const move: { i: number; to: string }[] = [];
+  for (const m of input.moveShapes ?? []) {
+    if (!ok(m.i) || ignore.includes(m.i) || move.some((x) => x.i === m.i)) continue;
+    const line = shapeStack(shapes, m.i);
+    if (line.every((j) => shapes[j].from.includes(m.to) && !ignore.includes(j))) move.push(...line.filter((j) => !move.some((x) => x.i === j)).map((j) => ({ i: j, to: m.to })));
+  }
   return { ...input, ignoreShapes: ignore.length ? ignore : undefined, moveShapes: move.length ? move : undefined };
 }
 
@@ -1993,8 +2001,8 @@ export function keptShapes(input: Pick<CamInput, 'ignoreShapes' | 'moveShapes'>,
 
 /**
  * Step 4: a clamping's kept rooms (keptShapes) as stock seen from its top (frame: the model's point -> the clamping's):
- * at a level, each column of their cells (the recognizer's grid) whose top is at or over it (nothing is cut under kept
- * stock either), joined, less half a cell (a neighbour's room is never held). Null: none kept here.
+ * at a level, each column of their cells (the recognizer's grid) whose top is over it (nothing is cut under kept stock
+ * either), joined, less half a cell (a neighbour's room is never held). Null: none kept here.
  */
 function keptRooms(input: CamInput, kept: number[], frame: (p: Vec) => Vec): ((z: number) => Region) | null {
   const rooms = kept.length ? modelRooms(input) : undefined;
@@ -2012,8 +2020,10 @@ function keptRooms(input: CamInput, kept: number[], frame: (p: Vec) => Vec): ((z
       const q = frame(centre(idx[0], idx[1], idx[2]));
       const key = idx[ax[0]] * n[ax[1]] + idx[ax[1]];
       const c = cols.get(key);
-      if (!c) cols.set(key, { x: q[0], y: q[1], top: q[2] + ext[2] / 2 });
-      else c.top = Math.max(c.top, q[2] + ext[2] / 2);
+      // Its top cell's centre (half a cell under the room's top: a level at a floor the room starts at, a hole's under
+      // a pocket, never keeps the slab over it).
+      if (!c) cols.set(key, { x: q[0], y: q[1], top: q[2] });
+      else c.top = Math.max(c.top, q[2]);
     }
   if (!cols.size) return null;
   const list = [...cols.values()].sort((p, q) => p.y - q.y || p.x - q.x);

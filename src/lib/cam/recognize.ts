@@ -143,6 +143,14 @@ export function shapeEditable(f: Feature, bb: { min: Vec; max: Vec }): boolean {
   return others(k).every((q) => f.box![q] > bb.min[q] + 0.01 && f.box![q + 3] < bb.max[q] - 0.01);
 }
 
+/** Step 4: a hole's line (holes, bores, counterbores, countersinks, tapers on one axis, at one place): ignored or moved together. */
+export function shapeStack(shapes: Feature[], i: number): number[] {
+  const round = ['hole', 'bore', 'counterbore', 'countersink', 'taper'];
+  const f = shapes[i];
+  if (!round.includes(f.kind) || !f.axis || !f.at) return [i];
+  return shapes.flatMap((g, j) => (round.includes(g.kind) && g.axis === f.axis && g.at && Math.hypot(g.at[0] - f.at![0], g.at[1] - f.at![1]) < 0.01 ? [j] : []));
+}
+
 export interface Recognition {
   features: Feature[];
   /** Material between the part and its box no shape explains (mm³ and where): to name, never to clean up blind. */
@@ -1231,7 +1239,10 @@ function check(P: ArrayLike<number>, g: Grid, features: Feature[], cellsOf: Map<
   const mark = (done: Uint8Array, part: Uint8Array, n: number[], st: number[], bb: { min: Vec; max: Vec }, inSide: (p: Vec) => boolean, ...ranges: [number, number, number][]) => {
     const ids = cellsIn(rooms ? null : done, part, n, st, bb, inSide, ...ranges);
     for (const id of ids) done[id] = 1;
-    if (rooms && at) (rooms.get(at) ?? rooms.set(at, []).get(at)!).push(...ids);
+    if (rooms && at) {
+      const own = rooms.get(at) ?? rooms.set(at, []).get(at)!;
+      for (const id of ids) own.push(id);
+    }
   };
   // Holes, counterbores, countersinks: round their axis over their length; the edges' shapes: near their face.
   for (const f of features) {

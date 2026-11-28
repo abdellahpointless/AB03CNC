@@ -3,13 +3,13 @@ import type { ModelError } from '../modelLimits';
 import { parseToolpath, speedsFor } from '../toolpath';
 import { partLessonOf } from '../lessons';
 import { JAW } from './clamp';
-import { camProgram, editProgram, gougeOf, opSegments, type CamInput, type LiveEvent, type Purpose, type Zone } from './program';
+import { camProgram, editProgram, gougeOf, opSegments, shapeEditsOf, type CamInput, type LiveEvent, type Purpose, type Zone } from './program';
 import type { OpEdit } from './opEdit';
 import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
-import { recognizeFaces, shapeEditable, shapeSize, type FeatureKind } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type FeatureKind } from './recognize';
 import { bounds } from './geom';
 import { pdfInfo } from '../pdfTitle';
 import { partTypeOf, type PartType } from './partType';
@@ -61,8 +61,10 @@ export interface ShapeRow {
   count: number;
   /** Its exact faces (faceOf's ids). */
   faces: number[];
-  /** The operator may ignore it or move it to another clamping (recognize.ts: shapeEditable). */
+  /** The operator may ignore it or move it to another clamping (recognize.ts: shapeEditable, its whole line too). */
   editable: boolean;
+  /** A hole's line (recognize.ts: shapeStack, this one too): ignored or moved together. */
+  stack: number[];
 }
 
 /** What the page shows of the result (the program and its proof, without the paths). */
@@ -184,11 +186,13 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
     const { tris, faces } = mesh;
     post({ type: 'progress', done: 0, of: 3 });
-    const r = camProgram({ ...input, tris, faces, live: (ev) => post({ type: 'live', e: ev }) }, (done, of) => post({ type: 'progress', done, of }));
+    // The operator's shape edits as the planner takes them (shapeEditsOf), kept so for hand edits' checks too.
+    const asked = shapeEditsOf({ ...input, tris, faces });
+    const r = camProgram({ ...asked, live: (ev) => post({ type: 'live', e: ev }) }, (done, of) => post({ type: 'progress', done, of }));
     const tp = parseToolpath(r.code, input.speeds ?? speedsFor(input.brand));
     const lesson = await partLessonOf({ code: r.code, tp, model, match: r.check.match, pieces: r.check.pieces, brand: input.brand, source: 'cam' }).catch(() => null);
     // Kept for edits by hand (editProgram): the plan and what it was made from.
-    last = { input: { ...input, tris, faces }, r };
+    last = { input: asked, r };
     post({ type: 'done', lesson, result: summaryOf(r, input) });
   } catch (err) {
     console.error(err);
@@ -247,7 +251,14 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
     let features: ShapeRow[] | null = null;
     try {
-      if (faces) features = recognizeFaces(tris, faces).features.map((f) => ({ kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces, editable: shapeEditable(f, bounds(tris)) }));
+      if (faces) {
+        const found = recognizeFaces(tris, faces).features;
+        const box = bounds(tris);
+        features = found.map((f, i) => {
+          const stack = shapeStack(found, i);
+          return { kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces, editable: stack.every((j) => shapeEditable(found[j], box)), stack };
+        });
+      }
     } catch (err) {
       console.error(err);
     }

@@ -83,6 +83,18 @@ describe('step 4: a shape ignored or made in another clamping (you)', () => {
     expect(r.check.collisions).toBe(0);
     expect(r.check.made).toEqual([[1], [0]]);
   }, 180_000);
+  it('a hole and its countersink go together: ignored, neither is drilled nor sunk; moved, only to a side both are reached from', async () => {
+    // step-foot-under-body: 0 the Ø4.5 hole (from Z+ and Z-), 1 its countersink (from Z+ only).
+    const r = await plan('step-foot-under-body', 'POM', { ignoreShapes: [0] });
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill' || o.purpose === 'chamfer')).toBe(false);
+    expect(r.check.pieces).toEqual([]);
+    expect(r.check.collisions).toBe(0);
+    // Moved to Z-: its countersink is not reached from there, so neither moves.
+    const m = await plan('step-foot-under-body', 'POM', { moveShapes: [{ i: 0, to: 'Z-' }] });
+    expect(m.setups[0].ops.some((o) => o.purpose === 'drill')).toBe(true);
+    expect(m.setups[0].ops.some((o) => o.purpose === 'chamfer')).toBe(true);
+    expect(m.check.made?.[0]).toEqual([0]);
+  }, 240_000);
   it('only inside shapes: one on the outline (a step, a notch, a boss) is made as planned, whatever is asked', async () => {
     const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/step-foot-under-body.step')));
     const b = bounds(tris);

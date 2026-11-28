@@ -1194,7 +1194,7 @@
       "title": "The shapes list, ignored and moved shapes (step 4)",
       "type": "inferred",
       "tier": "WORKING",
-      "assumption": "STEP shapes listed with sizes, sides, the clampings that cut each or what is left. Ignore: never cut, room kept as stock everywhere, leftover accepted. Move: made in a clamping that reaches all of it, earlier clampings keep it as stock. Inside shapes only (holes, bores, counterbores, countersinks, tapers, ball recesses; pockets, recesses, slots, windows off the outline).",
+      "assumption": "STEP shapes listed with sizes, sides, the clampings that cut each or what is left. Ignore: never cut, room kept as stock everywhere, leftover accepted. Move: made in a clamping that reaches all of it, earlier clampings keep it as stock. Inside shapes only (holes, bores, counterbores, countersinks, tapers, ball recesses; pockets, recesses, slots, windows off the outline). A hole's line (hole, countersink, counterbore) goes together.",
       "source": "CAM AI, step 4 asked by the owner",
       "validated": "2026-11-28",
       "context": "Page, planner, shape engine",
