@@ -1282,8 +1282,10 @@ function ballShapes(tool: CamTool, items: { kind: 'sphere' | 'dome' | 'cone'; c:
         const zc = tip + r;
         const out = Math.sqrt(Math.max(0, (rho0 - 0.2) ** 2 - Math.min(0, zc - x.c[2]) ** 2));
         start(x.c[0], x.c[1], tip);
-        for (let rho = Math.min(r, out); rho <= out + 1e-9; rho += r) circle(x.c, Math.min(rho, out), tip);
-        if (out > 0) circle(x.c, out, tip);
+        let last = 0;
+        for (let rho = Math.min(r, out); rho <= out + 1e-9; rho += r) circle(x.c, (last = Math.min(rho, out)), tip);
+        // Out to the wall, unless the last ring was there already (no second lap).
+        if (out > 0 && last < out - 1e-6) circle(x.c, out, tip);
       }
       // Finishing: the ball's centre on the sphere R - r round the centre, from the top tangent point down, its tip at the
       // bottom last.
@@ -1299,6 +1301,8 @@ function ballShapes(tool: CamTool, items: { kind: 'sphere' | 'dome' | 'cone'; c:
         // Down to where the tip is 0.01 over the foot, or the ball 0.1 off what stands round it.
         const lowest = Math.acos(Math.min(1, Math.max(-1, (x.low + r + 0.01 - x.c[2]) / rho0)));
         const step = (2 * Math.sqrt(2 * r * 0.01)) / (x.R + r);
+        // No ring clear of what stands round it: nothing for this dome (the check names what is left), no plunge in the air.
+        if (step > lowest + 1e-9 || rho0 * Math.sin(step) + r > x.room - 0.1) continue;
         start(x.c[0], x.c[1], x.c[2] + rho0 - r);
         for (let phi = step; phi <= lowest + 1e-9 && rho0 * Math.sin(phi) + r <= x.room - 0.1; phi += step) circle(x.c, rho0 * Math.sin(phi), x.c[2] + rho0 * Math.cos(phi) - r);
       } else {
@@ -1317,6 +1321,7 @@ function ballShapes(tool: CamTool, items: { kind: 'sphere' | 'dome' | 'cone'; c:
           first = false;
           circle(x.c, rho, tip);
         }
+        if (first) continue;
       }
       lines.push(`G00 Z${n3(clear)}`);
     }
