@@ -15,7 +15,7 @@ import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
-import { arcs, shopStyle, shorten } from './style';
+import { arcs, collinear, shopStyle, shorten } from './style';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
@@ -2377,6 +2377,8 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
         gougeOf(c) <= gougeOf(check);
       if (ok) [code, check] = [arced, c];
     }
+    // Straight moves that go on along one line as one line (proved the same moves, so the check holds).
+    code = shopStyle(code, input.brand, collinear).code;
     // Last, on a finer grid than the check's: a rapid down past stock it cannot see feeds the rest of the
     // way (checked again, kept when nothing is worse).
     const finer = finerRapids(code, input.brand, input.speeds);

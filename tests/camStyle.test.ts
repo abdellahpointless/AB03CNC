@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcs, shopStyle, shorten } from '../src/lib/cam/style';
+import { arcs, collinear, shopStyle, shorten } from '../src/lib/cam/style';
 import { parseToolpath, speedsFor } from '../src/lib/toolpath';
 
 // A program as CAM AI's post writes it: every word on every line, each hole its own cycle line.
@@ -100,6 +100,22 @@ describe("CAM AI's program in the shop's words", () => {
     expect(run('N7 G00 Z2.', 'N8 G00 X0.', 'N9 G01 Z-1.')).toEqual(['N6 G00 Z2.', 'N7 G00 X0.', 'N8 G01 Z-1. F300.']);
     expect(run('N7 G01 X-9.2 Y0. Z-2.5 F200.')).toEqual(['N6 G01 X-9.2 F200.']);
     expect(run('N7 G00 Z50.', 'N8 T2 M6', 'N9 G00 G43 H02 Z50. M08', 'N10 G01 Z-1. F300.')).toEqual(['N6 G00 Z50.', 'N7 T2 M6', 'N8 G00 G43 H02 Z50. M08', 'N9 G01 Z-1. F300.']);
+  });
+
+  it('writes straight moves that go on along one line as one line, and the shop-style proof takes it', () => {
+    const head = ['N1 T1 M6', 'N2 G00 G43 H01 Z50. M08', 'N3 G00 G90 X0. Y0. S1000 M03'];
+    const code = [...head, 'N4 G00 Z2.', 'N5 G00 Z1.', 'N6 G01 Z0. F400.', 'N7 G01 Z-3.', 'N8 G01 X10.', 'N9 G01 X20.', 'N10 G01 X30. F500.', 'N11 G00 Z2.', 'N12 G00 Z50.', 'N13 M09'].join('\n');
+    expect(collinear(code).split('\n').slice(3)).toEqual(['N4 G00 Z1.', 'N5 G01 Z-3. F400.', 'N6 G01 X20.', 'N7 G01 X30. F500.', 'N8 G00 Z50.', 'N9 M09']);
+    expect(shopStyle(code, 'HAAS', collinear)).toEqual({ code: collinear(code), shortened: true });
+    // Kept as they are: a rapid in two axes split in two (a control may dog-leg each), a rapid that turns back, and
+    // anything over an S, M or comment line.
+    for (const rest of [['N4 G00 X5. Y5.', 'N5 G00 X10. Y10.'], ['N4 G00 Z2.', 'N5 G00 Z5.'], ['N4 G00 Z2.', 'N5 S2000 M03', 'N6 G00 Z1.'], ['N4 G00 Z2.', 'N5 M08', 'N6 G00 Z1.'], ['N4 G00 Z2.', 'N5 (NOTE)', 'N6 G00 Z1.']]) {
+      const c = [...head, ...rest].join('\n');
+      expect(collinear(c), rest.join(' ')).toBe(c);
+    }
+    // The proof refuses the two-axis rapid written as one.
+    const diagonal = [...head, 'N4 G00 X5. Y5.', 'N5 G00 X10. Y10.', 'N6 G01 Z-1. F300.'].join('\n');
+    expect(shopStyle(diagonal, 'HAAS', (c) => c.replace('N4 G00 X5. Y5.\nN5 G00 X10. Y10.', 'N4 G00 X10. Y10.')).shortened).toBe(false);
   });
 
   it('drills the shop way: one cycle per depth, the further holes with their new X or Y only', () => {

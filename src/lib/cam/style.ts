@@ -154,16 +154,42 @@ export function shorten(code: string, still = false): string {
 /** A move that goes nowhere (a line repeating where the tool is) is no move. */
 const moving = (ms: Move[]) => ms.filter((m) => m.kind === 'drill' || m.points.some((p) => p.some((v, c) => Math.abs(v - m.points[0][c]) > 1e-9)));
 const samePoint = (p: number[], q: number[]) => p.every((v, c) => Math.abs(v - q[c]) < 1e-9);
-/** Rapids one after the other as one, a point repeated once: a G00 to a hole and the cycle's way down from there read as two. */
+/** The one axis a piece goes along, with its way (1 X+, -2 Y-, 3 Z+), or 0 when it goes along more than one. */
+function along(p: number[], q: number[]): number {
+  const c = [0, 1, 2].filter((k) => Math.abs(q[k] - p[k]) > 1e-9);
+  return c.length === 1 ? (c[0] + 1) * Math.sign(q[c[0]] - p[c[0]]) : 0;
+}
+/** p strictly between a and b on the straight through them (1e-6 mm). */
+function between(a: number[], b: number[], p: number[]): boolean {
+  const v = b.map((x, c) => x - a[c]);
+  const L2 = v.reduce((t, x) => t + x * x, 0);
+  const t = L2 > 1e-18 ? v.reduce((s, x, c) => s + x * (p[c] - a[c]), 0) / L2 : -1;
+  return t > 0 && t < 1 && Math.hypot(...p.map((x, c) => x - (a[c] + t * v[c]))) <= 1e-6;
+}
+/**
+ * Rapids one after the other as one, a point repeated once: a G00 to a hole and the cycle's way down from there read as two.
+ * The same path with fewer points is one too (collinear() writes it so): a rapid's point between two pieces along one
+ * axis the same way, and straight feeds one after the other on one straight the same way at one feed.
+ */
 function joined(ms: Move[]): Move[] {
   const out: Move[] = [];
+  const rate = (x: Move) => x.length / x.seconds;
   for (const m of ms) {
     const last = out.at(-1);
     if (last?.kind === 'rapid' && m.kind === 'rapid' && last.tool === m.tool && last.setup === m.setup && samePoint(last.points.at(-1)!, m.points[0]))
       out[out.length - 1] = { ...last, points: [...last.points, ...m.points.slice(1)], seconds: last.seconds + m.seconds };
+    else if (
+      last?.kind === 'feed' && m.kind === 'feed' && last.points.length === 2 && m.points.length === 2 && last.tool === m.tool && last.setup === m.setup && !last.comp && !m.comp &&
+      last.seconds > 0 && m.seconds > 0 && Math.abs(rate(last) - rate(m)) <= 1e-9 * rate(m) && samePoint(last.points[1], m.points[0]) && between(last.points[0], m.points[1], m.points[0])
+    )
+      out[out.length - 1] = { ...last, points: [last.points[0], m.points[1]], seconds: last.seconds + m.seconds, length: last.length + m.length };
     else out.push(m);
   }
-  return out.map((m) => (m.kind === 'rapid' ? { ...m, points: m.points.filter((p, j) => j === 0 || !samePoint(p, m.points[j - 1])) } : m));
+  return out.map((m) => {
+    if (m.kind !== 'rapid') return m;
+    const ps = m.points.filter((p, j) => j === 0 || !samePoint(p, m.points[j - 1]));
+    return { ...m, points: ps.filter((p, j) => j === 0 || j === ps.length - 1 || !along(ps[j - 1], p) || along(ps[j - 1], p) !== along(p, ps[j + 1])) };
+  });
 }
 /** The line with `f` applied to its code only, its comment left as written. */
 function codePart(l: string, f: (code: string) => string): string {
@@ -208,6 +234,65 @@ export function shopStyle(code: string, brand?: string, shortener: (code: string
     a.setups.length === b.setups.length &&
     a.setups.every((s, i) => JSON.stringify([s.shift, s.notes.map((x) => x.text)]) === JSON.stringify([b.setups[i].shift, b.setups[i].notes.map((x) => x.text)]));
   return same ? { code: short, shortened: true } : { code, shortened: false };
+}
+
+const PURE = new RegExp(`^N\\d+ G0([01])((?: [XYZ]${NUM})+)( F${NUM})?$`);
+
+/**
+ * Straight moves one after the other that go on along one line, as one line: "G00 Z2." then "G00 Z1." is "G00 Z1.",
+ * "G01 Z0. F450." then "G01 Z-3." is "G01 Z-3. F450.". Feeds at one feed, exactly on one straight the same way;
+ * rapids only along one axis the same way (a control may dog-leg a rapid in two axes). Only move lines right after
+ * one another, never over another line (a tool change, a cycle, an M word, a comment). camProgram takes it through
+ * shopStyle, which proves the moves the same.
+ */
+export function collinear(code: string): string {
+  const out: string[] = [];
+  let pos: (number | null)[] = [null, null, null];
+  let feed: number | null = null;
+  // The last line written when it is a move from a known point: its G, from and to, its F as written, where it is.
+  let last: { g: string; a: number[]; b: number[]; f: string; at: number } | null = null;
+  for (const raw of code.split('\n')) {
+    const m = raw.match(PURE);
+    const l = raw.replace(/^N\d+ /, '').replace(/\([^)]*\)/g, '');
+    if (!m) {
+      last = null;
+      // Where the tool is is not known after these (machine positions, a shift, a tool change, a cycle).
+      if (/(?<![A-Z])(G0*52|G0*53|G0*28|G0*30|M0*6|G8\d|G73)(?![0-9])/.test(l)) [pos, feed] = [[null, null, null], null];
+      else
+        for (const [k, v] of words(l))
+          if (k === 'F') feed = num(v);
+          else if ('XYZ'.includes(k)) pos['XYZ'.indexOf(k)] = num(v);
+      out.push(raw);
+      continue;
+    }
+    const g = m[1];
+    const ws = words(m[2]);
+    const a = [...pos];
+    const b = [...pos];
+    for (const [k, v] of ws) b['XYZ'.indexOf(k)] = num(v);
+    const f = m[3] ? num(m[3].slice(2)) : null;
+    const known = a.every((v) => v !== null) && b.every((v) => v !== null);
+    pos = b;
+    if (last && known && last.g === g && (f === null || f === feed)) {
+      const [p, q, r] = [last.a, last.b, b as number[]];
+      const way = along(p, q);
+      if (g === '0' ? way !== 0 && way === along(q, r) : between(p, r, q)) {
+        // The axes the joined move changes, as the later line (else the first) writes them.
+        const text = [0, 1, 2]
+          .filter((k) => Math.abs(r[k] - p[k]) > 1e-9)
+          .map((k) => `${'XYZ'[k]}${ws.find(([w]) => w === 'XYZ'[k])?.[1] ?? out[last!.at].match(new RegExp(` ${'XYZ'[k]}(${NUM})`))![1]}`)
+          .join(' ');
+        out[last.at] = `N0 G0${g} ${text}${last.f}`;
+        last.b = r;
+        continue;
+      }
+    }
+    if (f !== null) feed = f;
+    out.push(raw);
+    last = known ? { g, a: a as number[], b: b as number[], f: m[3] ?? '', at: out.length - 1 } : null;
+  }
+  let n = 0;
+  return out.map((l) => (/^N\d+ /.test(l) ? `N${++n} ${l.replace(/^N\d+ /, '')}` : l)).join('\n');
 }
 
 /** How far a run's points may lie off the arc written for them (CAM AI's offsets and its 0.001 mm rounding). */
