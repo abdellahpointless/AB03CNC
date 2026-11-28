@@ -2357,23 +2357,26 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
   // when nothing is worse than before.
   const shop = <T extends CamResult & { check: CamCheck }>(r: T): T => {
     // With improvement O1 (approved): a move to where the tool already is is left out.
-    const words = shopStyle(r.code, input.brand, (c) => shorten(c, true)).code;
-    const arced = arcs(words);
-    const was = r.check;
-    const c = arced === words ? was : checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
-    // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
-    const ok =
-      arced !== words &&
-      c.match >= was.match - 0.0005 &&
-      (was.match < 0.99 || c.match >= 0.99) &&
-      c.collisions <= was.collisions &&
-      c.holders <= was.holders &&
-      c.rapids <= was.rapids &&
-      c.grazes.length <= was.grazes.length &&
-      c.cales <= was.cales &&
-      c.misplaced <= was.misplaced &&
-      gougeOf(c) <= gougeOf(was);
-    let [code, check] = ok ? [arced, c] : [words, was];
+    let [code, check] = [shopStyle(r.code, input.brand, (c) => shorten(c, true)).code, r.check];
+    // Circles as arcs, then ramps that go round as one helix: each step checked again on its own, so a helix
+    // that makes a check worse never costs the flat arcs.
+    for (const helix of [false, true]) {
+      const arced = arcs(code, helix);
+      if (arced === code) continue;
+      const c = checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
+      // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
+      const ok =
+        c.match >= check.match - 0.0005 &&
+        (check.match < 0.99 || c.match >= 0.99) &&
+        c.collisions <= check.collisions &&
+        c.holders <= check.holders &&
+        c.rapids <= check.rapids &&
+        c.grazes.length <= check.grazes.length &&
+        c.cales <= check.cales &&
+        c.misplaced <= check.misplaced &&
+        gougeOf(c) <= gougeOf(check);
+      if (ok) [code, check] = [arced, c];
+    }
     // Last, on a finer grid than the check's: a rapid down past stock it cannot see feeds the rest of the
     // way (checked again, kept when nothing is worse).
     const finer = finerRapids(code, input.brand, input.speeds);

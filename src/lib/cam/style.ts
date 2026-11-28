@@ -320,47 +320,80 @@ function wholeCircle(pts: P[], i: number, j: number): string | null {
   return Math.abs(swept - 2 * Math.PI) < 1e-3 ? `${dir < 0 ? 'G02' : 'G03'} X${n3(s[0])} Y${n3(s[1])} I${n3(I)} J${n3(J)}` : null;
 }
 
+/** How far a point's Z may lie off a helix through the run (CAM AI rounds Z to 0.001 mm). */
+const ZTOL = 0.002;
+
+/**
+ * written(), and the run may go down (or up) as it goes round: Z straight in the angle turned (a helix, "G02 X.. Y.. Z..
+ * I.. J.."), every point's Z within ZTOL of it. A run on one level is written as before, without Z.
+ */
+function written3(pts: P[], zs: number[], i: number, j: number): string | null {
+  const w = written(pts, i, j);
+  if (!w) return null;
+  if (Number.isNaN(zs[i]) || zs.slice(i, j + 1).every((z) => Math.abs(z - zs[i]) < 1e-9)) return w;
+  const [I, J] = [...w.matchAll(/[IJ](-?[\d.]+)/g)].map((m) => Number(m[1]));
+  const c: P = [pts[i][0] + I, pts[i][1] + J];
+  const turned = [0];
+  let prev = Math.atan2(pts[i][1] - c[1], pts[i][0] - c[0]);
+  for (let k = i + 1; k <= j; k++) {
+    const a = Math.atan2(pts[k][1] - c[1], pts[k][0] - c[0]);
+    let step = a - prev;
+    while (step > Math.PI) step -= 2 * Math.PI;
+    while (step < -Math.PI) step += 2 * Math.PI;
+    turned.push(turned[turned.length - 1] + Math.abs(step));
+    prev = a;
+  }
+  const all = turned[turned.length - 1];
+  for (let k = i; k <= j; k++) if (Math.abs(zs[k] - (zs[i] + ((zs[j] - zs[i]) * turned[k - i]) / all)) > ZTOL) return null;
+  return w.replace(/ I/, ` Z${n3(zs[j])} I`);
+}
+
 /**
  * Straight feed moves on one level that lie on a circle, as one arc: G02/G03 to the run's last point,
  * I and J from its first (the shop writes arcs this way, docs/knowledge: gcode.arcsIJ). At least three
  * pieces per arc, within ON_ARC of every point and CHORD of every piece. The program it gives must be
- * checked again (camProgram does: the simulation, against the model).
+ * checked again (camProgram does: the simulation, against the model). `helix`: also runs that go down (or up)
+ * as they go round, as one helix; camProgram takes it as a step of its own, checked again after the flat arcs.
  */
-export function arcs(code: string): string {
+export function arcs(code: string, helix = false): string {
   const src = code.split('\n');
   const out: string[] = [];
   const pos: Record<string, number | null> = { X: null, Y: null, Z: null };
-  const straight = new RegExp(`^N\\d+ G0?1((?: [XY]${NUM}){1,2})( F${NUM})?$`);
+  const straight = new RegExp(`^N\\d+ G0?1((?: [XYZ]${NUM}){1,3})( F${NUM})?$`);
+  const flatOk = (q: RegExpMatchArray | null) => q && /[XY]/.test(q[1]) && (!/Z/.test(q[1]) || (helix && pos.Z !== null));
   let i = 0;
   while (i < src.length) {
     const l = src[i];
     const m = l.match(straight);
-    if (!m || pos.X === null || pos.Y === null) {
+    if (!flatOk(m) || pos.X === null || pos.Y === null) {
       for (const [k, v] of words(l.replace(/^N\d+ /, '').replace(/\([^)]*\)/g, ''))) if (k in pos) pos[k] = num(v);
       if (/(?<![A-Z])(G0*52|G0*53|G0*28|G0*30|M0*6)(?![0-9])/.test(l)) pos.X = pos.Y = pos.Z = null;
       out.push(l);
       i++;
       continue;
     }
-    // The run: straight feed moves in X/Y only, a feed on its first line at most.
-    const pts: P[] = [[pos.X, pos.Y]];
+    // The run: straight feed moves in X/Y (Z too), a feed on its first line at most.
+    const pts: P[] = [[pos.X!, pos.Y!]];
+    const zs: number[] = [pos.Z ?? NaN];
     const at: number[] = [];
     let j = i;
-    let [x, y] = [pos.X, pos.Y];
+    let [x, y, z] = [pos.X!, pos.Y!, pos.Z ?? NaN];
     while (j < src.length) {
       const q = src[j].match(straight);
-      if (!q || (j > i && q[2])) break;
-      for (const [k, v] of words(q[1])) k === 'X' ? (x = num(v)) : (y = num(v));
+      if (!flatOk(q) || (j > i && q![2])) break;
+      for (const [k, v] of words(q![1])) k === 'X' ? (x = num(v)) : k === 'Y' ? (y = num(v)) : (z = num(v));
       pts.push([x, y]);
+      zs.push(z);
       at.push(j);
       j++;
     }
-    const feed = m[2] ?? '';
+    const feed = m![2] ?? '';
     let k = 0;
     while (k < at.length) {
-      // Once round a circle back to where it started: one whole circle.
+      // Once round a circle back to where it started, on one level: one whole circle.
       const back = pts.findIndex((p, e) => e > k + 3 && Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]) < 1e-6);
-      const whole = back > 0 ? wholeCircle(pts, k, back) : null;
+      const level = back > 0 && zs.slice(k, back + 1).every((v) => v === zs[k] || (Number.isNaN(v) && Number.isNaN(zs[k])));
+      const whole = level ? wholeCircle(pts, k, back) : null;
       if (whole) {
         out.push(`N0 ${whole}${k === 0 ? feed : ''}`);
         k = back;
@@ -371,7 +404,7 @@ export function arcs(code: string): string {
       for (let e = k + 3; e < pts.length && e - k <= 2000 && arcThrough(pts, k, e); e++) last = e;
       let arc: string | null = null;
       for (let e = last; e >= k + 3 && !arc; e--) {
-        arc = written(pts, k, e);
+        arc = written3(pts, zs, k, e);
         if (arc) {
           out.push(`N0 ${arc}${k === 0 ? feed : ''}`);
           k = e;
@@ -382,7 +415,7 @@ export function arcs(code: string): string {
       out.push(k === 0 ? src[at[k]] : src[at[k]].replace(new RegExp(` F${NUM}$`), ''));
       k++;
     }
-    [pos.X, pos.Y] = [x, y];
+    [pos.X, pos.Y, pos.Z] = [x, y, Number.isNaN(z) ? pos.Z : z];
     i = j;
   }
   let n = 0;

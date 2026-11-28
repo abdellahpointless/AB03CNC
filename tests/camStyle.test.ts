@@ -247,6 +247,38 @@ describe('circles written as arcs', () => {
     expect(gaps(before, after).worst).toBeLessThanOrEqual(0.012);
   });
 
+  // A ramp round the same circle: Z from z0 to z1 in step with the angle turned, rounded to 0.001 mm as CAM AI writes it.
+  const ramp = (from: number, n: number, z0: number, z1: number, off = 0) =>
+    Array.from({ length: n }, (_, k) => {
+      const a = ((from + k + 1) * Math.PI) / 2 / n;
+      return `G01 X${fmt(5 * Math.cos(a))} Y${fmt(5 * Math.sin(a))} Z${fmt(z0 + ((z1 - z0) * (k + 1)) / n + (k % 2 ? off : -off))}`;
+    });
+  const ramped = (...runs: string[][]) => ['N1 G00 G90 X5. Y0 S9000 M03', 'N2 G00 Z2.', 'N3 G01 Z0. F300.', ...runs.flat().map((l, k) => `N${k + 4} ${l}${k === 0 ? ' F900.' : ''}`)].join('\n');
+
+  it('writes a ramp round a quarter circle as one helix (G03 with Z), and leaves it as it is with the helix off', () => {
+    const before = ramped(ramp(0, 28, 0, -1));
+    expect(arcs(before, true).split('\n').slice(3)).toEqual(['N4 G03 X0. Y5. Z-1. I-5. J0. F900.']);
+    expect(arcs(before)).toBe(before);
+  });
+
+  it('writes a ramp that goes on flat round the same circle as a helix, then a flat arc', () => {
+    const before = ramped(ramp(0, 28, 0, -1), ramp(28, 28, -1, -1).map((l) => l.replace(/ Z\S+$/, '')));
+    expect(arcs(before, true).split('\n').slice(3)).toEqual(['N4 G03 X0. Y5. Z-1. I-5. J0. F900.', 'N5 G03 X-5. Y0. I0. J-5.']);
+  });
+
+  it('never writes a loop that goes down as one whole circle (that would cut it flat)', () => {
+    const loop = Array.from({ length: 120 }, (_, k) => `G01 X${fmt(5 * Math.cos(((k + 1) * Math.PI) / 60))} Y${fmt(5 * Math.sin(((k + 1) * Math.PI) / 60))} Z${fmt(-(k + 1) / 120)}`);
+    const out = arcs(ramped(loop), true).split('\n').slice(3);
+    expect(out.length).toBeGreaterThan(1);
+    for (const l of out) expect(l).toMatch(/^N\d+ G03 X\S+ Y\S+ Z\S+ I/);
+    expect(out.at(-1)).toMatch(/G03 X5\. Y0\. Z-1\. /);
+  });
+
+  it('leaves the pieces as they are where Z lies 0.003 mm off the helix', () => {
+    const before = ramped(ramp(0, 28, 0, -1, 0.003));
+    expect(arcs(before, true)).toBe(before);
+  });
+
   it('leaves pieces as they are where they are not a circle, or too coarse for one', () => {
     const line = ['N1 G00 G90 X0 Y0 S9000 M03', 'N2 G01 Z-1. F300.', 'N3 G01 X1. F900.', 'N4 G01 X2.', 'N5 G01 X3.', 'N6 G01 X4.'].join('\n');
     expect(arcs(line)).toBe(line);
