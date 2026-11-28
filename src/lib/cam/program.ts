@@ -1105,8 +1105,20 @@ function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: n
     let where = difference(offset(band, E + 0.3), hit);
     if (t < jawLimit) where = intersection(where, filled(wall));
     const loops = offset(wall, E).map((l) => [...l].reverse());
-    for (const pts of trim(loops, where)) {
-      if (pts.length < 2) continue;
+    // Pieces that meet (a loop's seam): one pass, no lift and plunge at the same point.
+    const pieces: (P2[] | null)[] = trim(loops, where).filter((p) => p.length > 1);
+    const meet = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+    for (let i = 0; i < pieces.length; i++)
+      for (let j = 0; j < pieces.length; j++) {
+        const [a, b] = [pieces[i], pieces[j]];
+        if (i !== j && a && b && meet(a[a.length - 1], b[0])) {
+          pieces[i] = [...a, ...b.slice(1)];
+          pieces[j] = null;
+          j = -1;
+        }
+      }
+    for (const pts of pieces) {
+      if (!pts) continue;
       // A faceted chamfer's bands that share its foot give the same loop at the same depth: once, from the highest approach.
       const key = `${n3(t)}|${pts.map((p) => `${n3(p[0])},${n3(p[1])}`).join(' ')}`;
       const same = out.find((o) => o.key === key);
