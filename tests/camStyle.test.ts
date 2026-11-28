@@ -86,6 +86,22 @@ describe("CAM AI's program in the shop's words", () => {
     expect(at.slice(from, from + 3)).toEqual(['N16 G00 Z4.5', 'N17 G01 Z.5 F400.', 'N18 G01 X10. F1200.']);
   });
 
+  it('with O1, puts the feed of a move to where the tool is on the next feed move (no line of its own), and drops it where none needs it', () => {
+    const head = ['N1 T1 M6', 'N2 G00 G43 H01 Z50. M08', 'N3 G00 G90 X-8.4 Y0. S1000 M03', 'N4 G00 Z2.', 'N5 G01 Z-2.5 F150.', 'N6 G01 X-8.4 Y0. Z-2.5 F300.'];
+    const run = (...rest: string[]) => {
+      const code = [...head, ...rest].join('\n');
+      const r = shopStyle(code, 'HAAS', (c) => shorten(c, true));
+      expect(r.shortened).toBe(true);
+      return r.code.split('\n').slice(5);
+    };
+    expect(run('N7 G01 X-9.2 Y0. Z-2.5 F300.', 'N8 G03 X-9.2 Y0. I.8 J0.', 'N9 G00 Z50.')).toEqual(['N6 G01 X-9.2 F300.', 'N7 G03 X-9.2 Y0. I.8 J0.', 'N8 G00 Z50.']);
+    expect(run('N7 G03 X-10. Y0. I-.8 J0.', 'N8 G00 Z50.')).toEqual(['N6 G03 X-10. Y0. I-.8 J0. F300.', 'N7 G00 Z50.']);
+    // Over a rapid to the next feed move; dropped when that move writes its own feed, or at a tool change.
+    expect(run('N7 G00 Z2.', 'N8 G00 X0.', 'N9 G01 Z-1.')).toEqual(['N6 G00 Z2.', 'N7 G00 X0.', 'N8 G01 Z-1. F300.']);
+    expect(run('N7 G01 X-9.2 Y0. Z-2.5 F200.')).toEqual(['N6 G01 X-9.2 F200.']);
+    expect(run('N7 G00 Z50.', 'N8 T2 M6', 'N9 G00 G43 H02 Z50. M08', 'N10 G01 Z-1. F300.')).toEqual(['N6 G00 Z50.', 'N7 T2 M6', 'N8 G00 G43 H02 Z50. M08', 'N9 G01 Z-1. F300.']);
+  });
+
   it('drills the shop way: one cycle per depth, the further holes with their new X or Y only', () => {
     const at = (re: RegExp) => lines.findIndex((l) => re.test(l));
     const spot = at(/G98 G81/);
@@ -245,6 +261,15 @@ describe('circles written as arcs', () => {
     const feed = (code: string) => parseToolpath(code, speedsFor('HAAS')).moves.filter((m) => m.kind === 'feed').reduce((t, m) => t + m.length, 0);
     expect(feed(after)).toBeCloseTo(feed(before), 2);
     expect(gaps(before, after).worst).toBeLessThanOrEqual(0.012);
+  });
+
+  it('writes a ring of r 0.05 or more once round as one whole circle (a ball end mill’s last ring round a recess bottom)', () => {
+    const ring = Array.from({ length: 14 }, (_, k) => [-24.806 + 0.194 * (Math.cos(((k + 1) * Math.PI) / 7) - 1), -15 + 0.194 * Math.sin(((k + 1) * Math.PI) / 7)]);
+    const before = ['N1 G00 G90 X-24.806 Y-15. S9000 M03', 'N2 G00 Z2.', 'N3 G01 Z-5.981 F300.', ...ring.map(([x, y], k) => `N${k + 4} G01 X${fmt(x)} Y${fmt(y)}${k === 0 ? ' F900.' : ''}`)].join('\n');
+    expect(arcs(before).split('\n').slice(3)).toEqual(['N4 G03 X-24.806 Y-15. I-.194 J0. F900.']);
+    // Under 0.05 the pieces stay (noise loops of a mill, not a ring).
+    const tiny = before.replace(/G01 X(\S+) Y(\S+)/g, (_w, x: string, y: string) => `G01 X${fmt(-24.806 + (Number(x) + 24.806) / 5)} Y${fmt(-15 + (Number(y) + 15) / 5)}`);
+    expect(arcs(tiny)).toBe(tiny);
   });
 
   // A ramp round the same circle: Z from z0 to z1 in step with the angle turned, rounded to 0.001 mm as CAM AI writes it.

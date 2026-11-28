@@ -71,6 +71,8 @@ export function shorten(code: string, still = false): string {
   const out: string[] = [];
   const pos: Record<string, string | null> = { X: null, Y: null, Z: null };
   let feed: string | null = null;
+  // With O1: the feed of a move left out (to where the tool is), for the next feed move.
+  let carry: string | null = null;
   for (let i = 0; i < src.length; i++) {
     const raw = src[i];
     if (raw === '%' || /^O\d/.test(raw) || !raw) {
@@ -89,6 +91,7 @@ export function shorten(code: string, still = false): string {
     if (/(?<![A-Z])(G0*52|G0*53|G0*28|G0*30|M0*6)(?![0-9])/.test(l)) {
       pos.X = pos.Y = pos.Z = null;
       feed = null;
+      carry = null;
       out.push(l);
       continue;
     }
@@ -104,20 +107,30 @@ export function shorten(code: string, still = false): string {
         pos.Y = last.y;
         pos.Z = null;
         feed = null;
+        carry = null;
         i = end;
         continue;
       }
     }
     if (new RegExp(`^G0?[01]( [XYZF]${NUM})+$`).test(l)) {
       const g = l.split(' ')[0];
-      const kept = words(l.slice(g.length)).filter(([k, v]) => (k === 'F' ? g === 'G00' || feed === null || num(v) !== num(feed) : pos[k] === null || num(v) !== num(pos[k]!)));
-      for (const [k, v] of words(l.slice(g.length))) if (k === 'F') feed = v;
+      const ws = words(l.slice(g.length));
+      const kept = ws.filter(([k, v]) => (k === 'F' ? g === 'G00' || feed === null || num(v) !== num(feed) : pos[k] === null || num(v) !== num(pos[k]!)));
+      const own = ws.find(([k]) => k === 'F')?.[1];
+      const written = feed;
+      for (const [k, v] of ws) if (k === 'F') feed = v;
       else pos[k] = v;
-      // A move to where the tool is: kept as written, unless O1 is on (then no line).
+      // A move to where the tool is: kept as written, unless O1 is on (then no line; its feed goes on the next
+      // feed move, unless it is the feed the program has set already).
       if (!kept.some(([k]) => k !== 'F')) {
         if (!still) out.push(l);
-        else if (kept.length && g !== 'G00') out.push(`${g} ${kept.map(([k, v]) => `${k}${v}`).join(' ')}`);
+        else if (own !== undefined && g !== 'G00') [carry, feed] = [written !== null && num(own) === num(written) ? null : own, written];
         continue;
+      }
+      if (own !== undefined) carry = null;
+      else if (carry !== null && g !== 'G00') {
+        kept.push(['F', carry]);
+        [feed, carry] = [carry, null];
       }
       l = `${g} ${kept.map(([k, v]) => `${k}${v}`).join(' ')}`;
     } else {
@@ -127,7 +140,8 @@ export function shorten(code: string, still = false): string {
         feed = null;
       }
       const f = l.match(new RegExp(`(?<![A-Z])F(${NUM})`));
-      if (f) feed = f[1];
+      if (f) [feed, carry] = [f[1], null];
+      else if (carry !== null && /^G0?[23](?![0-9])/.test(l) && /[XYZ]/.test(l)) [l, feed, carry] = [`${l} F${carry}`, carry, null];
     }
     out.push(l);
   }
@@ -303,7 +317,7 @@ function wholeCircle(pts: P[], i: number, j: number): string | null {
   const [I, J] = [Math.round((best[0] - s[0]) * 1000) / 1000, Math.round((best[1] - s[1]) * 1000) / 1000];
   const c: P = [s[0] + I, s[1] + J];
   const r = Math.hypot(I, J);
-  if (r < 0.2 || r > 2000) return null;
+  if (r < 0.05 || r > 2000) return null;
   let [swept, dir, prev] = [0, 0, Math.atan2(s[1] - c[1], s[0] - c[0])];
   for (let k = i + 1; k <= j; k++) {
     const p = pts[k];
