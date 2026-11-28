@@ -438,14 +438,22 @@ export default function CamSim({
             })}
           </div>
           <span className="absolute top-0 w-0.5 h-[26px] rounded bg-white shadow-[0_0_0_2px_rgba(10,15,28,0.7)] pointer-events-none" style={{ left: `${(atSeconds / totalSeconds) * 100}%` }} aria-hidden />
-          {setups.map((s) =>
-            s.moves ? (
-              <span key={s.index} className={`absolute top-6 flex items-center gap-1 text-xs text-[var(--text-secondary)] whitespace-nowrap ${tickAt(s) > 50 ? 'flex-row-reverse' : ''}`} style={tickAt(s) > 50 ? { right: `${100 - tickAt(s)}%` } : { left: `${tickAt(s)}%` }}>
-                <span className="w-px h-2.5 bg-[var(--text-secondary)]" aria-hidden />
-                {stepLabel(s.index)}
-              </span>
-            ) : null,
-          )}
+          {(() => {
+            // Each label only as wide as the room to its neighbour's (halfway where two face each other), cut with an
+            // ellipsis and whole on hover: close clampings printed over each other (hunt A1-13, B1-15, C1-6).
+            const ticks = setups.filter((s) => s.moves).map((s) => ({ s, at: tickAt(s), right: tickAt(s) > 50 }));
+            return ticks.map(({ s, at, right }, i) => {
+              const prev = ticks[i - 1];
+              const next = ticks[i + 1];
+              const room = right ? at - (prev ? (prev.right ? prev.at : (prev.at + at) / 2) : 0) : (next ? (next.right ? (at + next.at) / 2 : next.at) : 100) - at;
+              return (
+                <span key={s.index} title={stepLabel(s.index)} className={`absolute top-6 flex items-center gap-1 text-xs text-[var(--text-secondary)] whitespace-nowrap overflow-hidden ${right ? 'flex-row-reverse' : ''}`} style={{ ...(right ? { right: `${100 - at}%` } : { left: `${at}%` }), maxWidth: `${Math.max(0, room)}%` }}>
+                  <span className="w-px h-2.5 shrink-0 bg-[var(--text-secondary)]" aria-hidden />
+                  <span className="truncate min-w-0">{stepLabel(s.index)}</span>
+                </span>
+              );
+            });
+          })()}
           <input
             type="range"
             className="sr-only"
