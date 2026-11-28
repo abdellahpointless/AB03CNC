@@ -216,7 +216,9 @@ async function assertUsernameFreeEverywhere(env: Env, username: string): Promise
 export async function handleCreateCountryAdmin(ctx: Ctx): Promise<Response> {
   const region = regionParam(ctx);
   const db = await openCountry(ctx.env, region);
-  const body = await readJson<{ username?: unknown; password?: unknown }>(ctx.request, 10_000);
+  const body = await readJson<{ username?: unknown; password?: unknown; currentPassword?: unknown }>(ctx.request, 10_000);
+  // An admin of a country is made with the master's own password, as a master is (an unattended signed-in PC is not enough).
+  await requirePassword(ctx, body.currentPassword);
   const username = validateUsername(body.username);
   const password = validateNewPassword(body.password, username, 'ADMIN');
   await assertUsernameFreeEverywhere(ctx.env, username);

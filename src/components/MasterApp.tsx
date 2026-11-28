@@ -806,8 +806,9 @@ function CreateAdminModal({ region, onClose, onCreated }: { region: RegionId; on
         ) : (
           <AccountForm
             button={t('admins.create')}
-            onSubmit={async (username, password) => {
-              await api(`/countries/${region}/admins`, { method: 'POST', body: { username, password } });
+            confirmWithOwnPassword
+            onSubmit={async (username, password, currentPassword) => {
+              await api(`/countries/${region}/admins`, { method: 'POST', body: { username, password, currentPassword } });
               setDone(t('admins.created', { name: username, country }));
               onCreated();
             }}
