@@ -1825,22 +1825,22 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       <input ref={fileRef} type="file" accept=".pdf,.stl,.step,.stp" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); setDialog(true); e.target.value = ''; }} />
 
       {/* One bar: back to the app, the file, its stock and checks, its time, Download and Send. */}
-      <header className="h-12 shrink-0 flex items-center gap-2 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+      <header className="h-12 shrink-0 flex items-center gap-1 sm:gap-2 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         <button type="button" onClick={() => leave(onExit)} title={t('camAi.ws.backTitle')} aria-label={t('camAi.ws.backTitle')} className="no-glass h-8 flex items-center gap-2 pl-1.5 pr-2.5 rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]">
           <ArrowLeft size={16} stroke={1.8} className="text-[var(--text-secondary)]" aria-hidden />
-          <span className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 grid place-items-center text-white font-mono font-bold text-xs" aria-hidden>//</span>
+          <span className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 hidden sm:grid place-items-center text-white font-mono font-bold text-xs" aria-hidden>//</span>
           <span className="text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap hidden xl:inline">{t('camAi.ws.back')}</span>
         </button>
-        <span className="text-[var(--text-secondary)]" aria-hidden>/</span>
+        <span className="text-[var(--text-secondary)] hidden sm:inline" aria-hidden>/</span>
         <span className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
           <Cpu size={16} stroke={1.6} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
-          <span className="text-[13px] font-semibold">CAM AI</span>
+          <span className="text-[13px] font-semibold sr-only sm:not-sr-only">CAM AI</span>
           <span className="text-xs text-[var(--orange-text)] hidden lg:inline">{t('camAi.beta')}</span>
         </span>
         {prep && (
           <>
-            <span className="text-[var(--text-secondary)]" aria-hidden>/</span>
-            <button type="button" onClick={() => setSel({ kind: result ? 'program' : 'part' })} className="no-glass h-8 px-1.5 rounded-[6px] font-mono text-[13px] truncate min-w-0 max-w-[16rem] hover:bg-[rgba(var(--ov),0.08)]">{result ? fileName : name}</button>
+            <span className="text-[var(--text-secondary)] hidden sm:inline" aria-hidden>/</span>
+            <button type="button" onClick={() => setSel({ kind: result ? 'program' : 'part' })} className="no-glass h-8 px-1.5 rounded-[6px] font-mono text-[13px] truncate min-w-0 max-w-[16rem] hover:bg-[rgba(var(--ov),0.08)] hidden sm:block">{result ? fileName : name}</button>
           </>
         )}
         {chosen && excess && (
@@ -1853,7 +1853,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <Popover.Trigger asChild>
             <button type="button" className={`no-glass h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-[8px] border text-xs font-medium ${run.state === 'busy' || checking || (result && !issues && pendingMake) ? 'border-[var(--blue-500)]/40 text-[var(--blue-text)]' : !result ? 'border-[var(--border-subtle)] text-[var(--text-secondary)]' : !issues ? 'border-[#4ade80]/40 bg-[#4ade80]/10 text-[var(--green-text,#1fb257)]' : 'border-[#f87171]/45 bg-[#f87171]/12 text-[#f87171]'}`}>
               {run.state === 'busy' || checking ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : !result ? null : issues ? <AlertTriangle size={14} stroke={2} aria-hidden /> : pendingMake ? <RefreshCw size={14} stroke={2} aria-hidden /> : <CheckCircle2 size={14} stroke={2} aria-hidden />}
-              {run.state === 'busy' ? t('camAi.ws.checking') : checking ? t('camAi.opEdit.checking') : !result ? t('camAi.ws.notMade') : issues ? t('camAi.ws.issues', { count: issues }) : pendingMake ? t('camAi.ws.waiting') : t('camAi.ws.checked', { pct: fmt(result.match * 100, 1) })}
+              {/* On a phone its icon alone once it has one (the popover says it all): hunt A1-4. */}
+              <span className={run.state === 'busy' || checking || result ? 'sr-only sm:not-sr-only' : ''}>{run.state === 'busy' ? t('camAi.ws.checking') : checking ? t('camAi.opEdit.checking') : !result ? t('camAi.ws.notMade') : issues ? t('camAi.ws.issues', { count: issues }) : pendingMake ? t('camAi.ws.waiting') : t('camAi.ws.checked', { pct: fmt(result.match * 100, 1) })}</span>
             </button>
           </Popover.Trigger>
           <Popover.Portal>
@@ -1896,11 +1897,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         )}
         {!wide && (
           <button type="button" className={barBtn} onClick={toggleInspector} aria-expanded={inspectorOpen}>
-            <SidebarRightExpand size={16} stroke={1.6} aria-hidden /> {t('camAi.ws.inspector')}
+            {/* Under 900 px the bar's buttons show their icon only (their names stay for screen readers): hunt A1-4, B1-8. */}
+            <SidebarRightExpand size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.ws.inspector')}</span>
           </button>
         )}
         <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
-          <Download size={16} stroke={1.6} aria-hidden /> {t('camAi.download')}
+          <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
         </button>
         {result ? (
           <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => onSend(result.code, fileName, machine.id), true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
@@ -1909,11 +1911,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           </button>
         ) : run.state === 'busy' ? (
           <button type="button" className={barBtn} onClick={stop}>
-            <Square size={15} aria-hidden /> {t('camAi.stop')}
+            <Square size={15} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.stop')}</span>
           </button>
         ) : (
           <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={makeAgain} disabled={!ready || busy}>
-            <Play size={16} stroke={1.8} aria-hidden /> {t('camAi.generate')}
+            <Play size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.generate')}</span>
           </button>
         )}
         <Popover.Root>
