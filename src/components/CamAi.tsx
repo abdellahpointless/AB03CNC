@@ -1242,8 +1242,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const row = (active: boolean) => `no-glass w-full h-11 flex items-center gap-2.5 px-2 rounded-[8px] text-left transition-colors ${active ? 'bg-[var(--accent-primary)]/15' : 'hover:bg-[rgba(var(--ov),0.06)]'}`;
   const toolsOpen = narrow ? leftDrawer : leftOpen;
   const inspectorOpen = wide ? rightOpen : rightDrawer;
-  const toggleTools = () => (narrow ? setLeftDrawer((x) => !x) : setLeftOpen(!leftOpen));
-  const toggleInspector = () => (wide ? setRightOpen(!rightOpen) : setRightDrawer((x) => !x));
+  // On a narrow screen both are drawers over the view: one at a time (two covered Play and the clock: hunt B1-9, C1-1).
+  const openRight = () => {
+    if (wide) return setRightOpen(true);
+    setRightDrawer(true);
+    if (narrow) setLeftDrawer(false);
+  };
+  const toggleTools = () => (narrow ? (setLeftDrawer((x) => !x), setRightDrawer(false)) : setLeftOpen(!leftOpen));
+  const toggleInspector = () => (wide ? setRightOpen(!rightOpen) : rightDrawer ? setRightDrawer(false) : openRight());
 
   const toolList = (
     <>
@@ -1262,7 +1268,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 <span className="absolute right-0.5 top-0 bottom-0 flex items-center">
                   <button
                     type="button"
-                    onClick={() => { setOpTab(i); setSel({ kind: 'setup', i }); setSetupOpen(i); if (wide) setRightOpen(true); else setRightDrawer(true); }}
+                    onClick={() => { setOpTab(i); setSel({ kind: 'setup', i }); setSetupOpen(i); openRight(); }}
                     aria-label={t('camAi.ws.opSettings', { op: (i + 1) * 10 })}
                     title={t('camAi.ws.opSettings', { op: (i + 1) * 10 })}
                     className="no-glass grid place-items-center w-7 h-7 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.1)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
@@ -1316,7 +1322,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     // A tool CAM AI took from the database, not in the chosen machine (you): yellow.
                     className={`${row(on)} ${o.inMachine ? '' : 'ring-1 ring-inset ring-[#facc15]/70 bg-[#facc15]/[0.08]'} ${busy ? '' : 'cursor-grab active:cursor-grabbing'}`}
                     aria-current={on || undefined}
-                    onClick={() => { setSwapAsk(null); setSel({ kind: 'tool', i: opNow, code: o.code }); if (!wide) setRightDrawer(true); }}
+                    onClick={() => { setSwapAsk(null); setSel({ kind: 'tool', i: opNow, code: o.code }); if (!wide) openRight(); }}
                     // Right click: straight to changing the tool (you, Beta 2).
                     onContextMenu={(e) => { e.preventDefault(); setSwapAsk(o.code); setSel({ kind: 'tool', i: opNow, code: o.code }); }}
                     // Alt + arrows: the same as dragging it one place.
@@ -1351,7 +1357,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                         <PlayerPlay size={14} stroke={1.8} aria-hidden />
                         {t('camAi.ws.rowPlay')}
                       </button>
-                      <button type="button" className={rowAct} onClick={() => (wide ? setRightOpen(true) : setRightDrawer(true))} aria-label={t('camAi.ws.rowSettings')} title={t('camAi.ws.rowSettings')}>
+                      <button type="button" className={rowAct} onClick={openRight} aria-label={t('camAi.ws.rowSettings')} title={t('camAi.ws.rowSettings')}>
                         <Settings2 size={14} stroke={1.8} aria-hidden />
                       </button>
                       <button type="button" className={rowAct} onClick={() => moveTool(opNow, o.code, idx - 1)} disabled={busy || idx === 0} aria-label={t('camAi.ws.rowUp', { tool: o.tool })} title={t('camAi.ws.rowUp', { tool: o.tool })}>
