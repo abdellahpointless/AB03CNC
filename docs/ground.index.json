@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-29T00:00:00Z",
-  "next_id": 51,
+  "last_updated": "2026-11-28T20:00:00Z",
+  "next_id": 52,
   "assumptions": [
     {
       "id": "A001",
@@ -1220,6 +1220,26 @@
           "from_tier": "WORKING",
           "to_tier": "WORKING",
           "reason": "Owner: a hole under an ignored pocket is drilled"
+        }
+      ]
+    },
+    {
+      "id": "A051",
+      "title": "Rounded edges by a corner-rounding mill (H5)",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "Edges rounded all round a loop, flat in a clamping: one pass of a corner-rounding mill of that radius (UDM: code Ø is the body, tip = body - 2R), tip R under the top and the tip radius off the wall, after the walls, before chamfers. Partial loops, missing radius (asked for: Ø 2R+6) or touching loops: end mills' levels as before.",
+      "source": "CAM AI, H5 asked by the owner; three shop programs measured",
+      "validated": "2026-11-28",
+      "context": "Planner, simulator, shape engine",
+      "created": "2026-11-28T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-28T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "H5 built"
         }
       ]
     }

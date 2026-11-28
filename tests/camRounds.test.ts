@@ -1,0 +1,81 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { stepMesh } from '../src/lib/step';
+import { camProgram } from '../src/lib/cam/program';
+import { haasTools } from '../src/lib/defaultTools';
+import { bounds } from '../src/lib/cam/geom';
+import { roundingRadius, roundTip } from '../src/lib/stockSim';
+import type { Tool } from '../src/types';
+
+/*
+ * H5: rounded top edges by a corner-rounding mill (the shop's UDM), as the shop's programs run it (SCHL-RADIUS): its
+ * code's Ø is the body, its tip the body less twice the radius; one pass the tip's radius off the wall, the tip the
+ * radius under the edge's top. Test parts: tools/test-part/make_round_parts.py.
+ */
+
+const plan = async (name: string, material: string, extra: Tool[] = []) => {
+  const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
+  const b = bounds(tris);
+  const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
+  return camProgram({ material, tools: [...haasTools, ...extra], brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw });
+};
+const rounding = (r: Awaited<ReturnType<typeof plan>>) => r.setups.flatMap((s) => s.ops.filter((o) => o.purpose === 'round'));
+const R2: Tool = { id: 'r2', number: 98, category: 'fraise rayon', description: 'Fraise rayon R2', diameter: 10, length: 30 };
+
+describe('the corner-rounding cutter in the simulation', () => {
+  it('reads the shop code: the body Ø and the radius', () => {
+    expect(roundTip('12MM VIERTELKREISFRAESER/30MM LANG / UDM_12.00_030_R03_KS')).toEqual({ round: 3, d: 12 });
+    expect(roundTip('RADIENFRAESER R2 D10/30MM LANG / UDM_10.00_030_R02_KS')).toEqual({ round: 2, d: 10 });
+    expect(roundTip('SF_08.00_044_000_KS')).toBeNull();
+  });
+  it('is the tip (the body less twice the radius) up a concave quarter circle to the body', () => {
+    expect(roundingRadius(-0.1, 6, 3)).toBe(-1);
+    expect(roundingRadius(0, 6, 3)).toBeCloseTo(3, 9);
+    expect(roundingRadius(3, 6, 3)).toBeCloseTo(6, 9);
+    expect(roundingRadius(10, 6, 3)).toBe(6);
+    // Concave: at half the radius up, more than half way out (6 - √(9 - 2.25) = 3.40).
+    expect(roundingRadius(1.5, 6, 3)).toBeCloseTo(6 - Math.sqrt(6.75), 9);
+  });
+});
+
+describe('rounded edges cut by a corner-rounding mill (H5)', () => {
+  it('a block rounded R3 all round its top: the shop\'s Ø12 R3, its tip 3 under the top and 3 off the wall, nothing cut into the part', async () => {
+    const r = await plan('rnd-top-r3', 'POM');
+    const [op] = rounding(r);
+    expect(op.tool.code).toMatch(/^UDM_12\.00_030_R03/);
+    expect(op.name).toBe('SCHL-RADIUS_R3');
+    // Its plunge to the tip's depth, where it starts: the middle of a long side (the block 36 wide: 18 + 3 off it).
+    expect(op.lines.find((l) => /^G01 Z/.test(l))).toBe('G01 Z-3. F' + op.cut.fz + '.');
+    expect(op.lines[0]).toMatch(/^G00 G90 X0\. Y21\. /);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+    expect(r.check.collisions).toBe(0);
+    // Its facets are the mill's: no graver, no note of a 3D surface left in steps.
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.name === 'FASE')).toBe(false);
+    expect(r.notes.some((n) => n.key === 'surface')).toBe(false);
+    // After the walls, before the chamfers (the shop's order).
+    const names = r.setups[0].ops.map((o) => o.purpose);
+    expect(names.indexOf('round')).toBeGreaterThan(names.indexOf('rough'));
+  }, 240_000);
+  it('aluminium, no corner-rounding mill for it: one asked for (Ø12 R3), the end mills\' levels as before', async () => {
+    const r = await plan('rnd-top-r3', 'ALU');
+    expect(rounding(r)).toEqual([]);
+    expect(r.missing.find((m) => m.category === 'fraise rayon')).toMatchObject({ diameter: 12, why: { key: 'round', r: 3 } });
+  }, 240_000);
+  it('a pocket\'s rim rounded R2: asked for when no R2 mill, made inside the pocket with one in the machine', async () => {
+    const none = await plan('rnd-pocket-rim-r2', 'POM');
+    expect(rounding(none)).toEqual([]);
+    expect(none.missing.find((m) => m.category === 'fraise rayon')?.diameter).toBe(10);
+    const r = await plan('rnd-pocket-rim-r2', 'POM', [R2]);
+    const [op] = rounding(r);
+    expect(op.tool.code).toMatch(/^UDM_10\.00_030_R02/);
+    expect(op.lines.find((l) => /^G01 Z/.test(l))).toMatch(/^G01 Z-2\. /);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+  }, 240_000);
+  it('a loop rounded on two of its four edges only: not run round (the mill would round the sharp ones)', async () => {
+    const r = await plan('rnd-partial-r2', 'POM', [R2]);
+    expect(rounding(r)).toEqual([]);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+  }, 240_000);
+});

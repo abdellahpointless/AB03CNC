@@ -40,6 +40,7 @@ const PATH_COLOR: Record<Purpose, number> = {
   contour: 0x22d3ee,
   thinWalls: 0x22d3ee,
   chamfer: 0x22d3ee,
+  round: 0x22d3ee,
   engrave: 0x22d3ee,
   slope: 0x22d3ee,
   centre: 0xef4444,

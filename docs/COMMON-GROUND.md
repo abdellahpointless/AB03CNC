@@ -392,6 +392,14 @@ High confidence assumptions. Treat as premises.
 
 Medium confidence. Use but flag if contradicted.
 
+### A051: Rounded edges by a corner-rounding mill (H5)
+
+- **Type:** inferred
+- **Assumption:** A STEP model's edges rounded all round a loop (an outline's top edges, a pocket's rim), lying flat in a clamping, are cut by a corner-rounding mill of that radius (the shop's UDM) after the walls and before the chamfers: one pass, climb, its tip the radius under the edge's top and its tip's radius off the wall, plunged where it starts. The UDM code's Ø is the body; its tip is the body less twice the radius (the shop's three programs with one: the path 3 mm off the wall for Ø12 R3 and Ø10 R2, the tip at −R in two of them). A loop rounded on part of its edges only, a radius no mill has (asked for: Ø 2R + 6), or a loop the tool would touch elsewhere is left to the end mills' levels as before. The simulator cuts with its real profile. The shape engine names a round's corner blends (the torus where two rounds meet a corner) as part of the round; a pocket's rim round is still named as part of its pocket.
+- **Source:** CAM AI, H5 asked by the owner (2026-11-28); measured on the shop's programs P6f282071, P20f05293, Pceb187bc
+- **Validated:** 2026-11-28
+- **Context:** Planner (program.ts), simulator (stockSim.ts), shape engine (recognize.ts)
+
 ### A050: The shapes list, ignored and moved shapes (step 4)
 
 - **Type:** inferred
@@ -535,4 +543,5 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: phase 3 (3.1 to 3.4) built: A048.
 - 2026-11-28: step 4 built: A050 (the shapes list; ignore and move for inside shapes).
 - 2026-11-28: from the owner: a hole under an ignored pocket is still drilled (A050); the no-ball rule covers brass and PC GF too (A049).
+- 2026-11-28: H5 built: A051 (rounded edges by a corner-rounding mill).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).

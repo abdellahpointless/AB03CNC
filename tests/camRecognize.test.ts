@@ -5,7 +5,7 @@ import { recognizeFaces, type Feature, type FeatureKind } from '../src/lib/cam/r
 
 /*
  * The shape engine against its answer keys: every test part in tests/models with a key next to it (feat-*: drawn for
- * it by tools/test-part/make_feature_parts.py; step-*: tools/test-part/make_step_parts.py). Each shape found once,
+ * it by tools/test-part/make_feature_parts.py; step-*: tools/test-part/make_step_parts.py; rnd-*: make_round_parts.py). Each shape found once,
  * nothing found that is not there (strict: no field the key does not give), sizes to 0.01 mm, boxes to 0.02 mm; nothing
  * between the part and its box unexplained; the same however the part lies (turned to put each side up); and the check
  * names what a shape left out would have explained.
@@ -14,7 +14,7 @@ import { recognizeFaces, type Feature, type FeatureKind } from '../src/lib/cam/r
 type Want = Omit<Feature, 'faces'>;
 type V = [number, number, number];
 const PARTS = readdirSync('tests/models')
-  .filter((f) => (f.startsWith('feat-') || f.startsWith('step-')) && f.endsWith('.step') && existsSync(`tests/models/${f.slice(0, -5)}.json`))
+  .filter((f) => (f.startsWith('feat-') || f.startsWith('step-') || f.startsWith('rnd-')) && f.endsWith('.step') && existsSync(`tests/models/${f.slice(0, -5)}.json`))
   .map((f) => f.slice(0, -5));
 
 /** Why a found shape is not the one wanted ('' when it is). */

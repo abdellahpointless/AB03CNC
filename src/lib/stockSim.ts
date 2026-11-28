@@ -32,10 +32,11 @@ export const FLIP_MS = 2200;
 
 /**
  * A tool's tip: pointed (how fast the radius grows per mm above the tip, tan of half the point angle); 'drop': the
- * eyedrop ball cutter; { corner }: a corner-radius end mill, its bottom edge rounded by that radius (mm); null: flat.
+ * eyedrop ball cutter; { corner }: a corner-radius end mill, its bottom edge rounded by that radius (mm); { round }: a
+ * corner-rounding cutter, a concave quarter circle of that radius from its tip up to its body; null: flat.
  */
-export type Tip = number | 'drop' | { corner: number } | null;
-type Profiled = 'drop' | { corner: number };
+export type Tip = number | 'drop' | { corner: number } | { round: number } | null;
+type Profiled = 'drop' | { corner: number } | { round: number };
 const profiled = (t: Tip): t is Profiled => t === 'drop' || (t !== null && typeof t === 'object');
 
 export interface SimTool {
@@ -77,9 +78,14 @@ export interface Grid {
 /** How a tool cuts, from its description and diameter. */
 const simTool = (tool: number | null, label: string, diameter: number | null): SimTool => ({
   tool,
-  radius: Math.max(0.3, (diameter ?? guessDiameter(label)) / 2),
-  slope: tipSlope(label) ?? (isBall(label) ? 'drop' : cornerTip(label)),
+  // A corner-rounding cutter's code gives its body's Ø (a shop program's tool line says 0 for it).
+  radius: Math.max(0.3, (diameter || roundTip(label)?.d || (diameter ?? guessDiameter(label))) / 2),
+  slope: tipSlope(label) ?? (isBall(label) ? 'drop' : (cornerTip(label) ?? roundOf(label))),
 });
+const roundOf = (label: string) => {
+  const t = roundTip(label);
+  return t ? { round: t.round } : null;
+};
 
 /** Moves of a parsed program, ready to cut (drilling becomes a straight plunge). */
 export function simMoves(tp: Toolpath): SimInput['moves'] {
@@ -122,8 +128,24 @@ export function cornerRadius(h: number, r: number, corner: number): number {
   const c = Math.min(corner, r);
   return h >= c ? r : r - c + Math.sqrt(Math.max(0, c * c - (c - h) * (c - h)));
 }
-/** A profiled tip's radius at height h above it (ball or corner radius); -1 below it. */
-export const profileRadius = (t: Profiled, h: number, r: number) => (t === 'drop' ? dropRadius(h, r) : cornerRadius(h, r, t.corner));
+/**
+ * A corner-rounding cutter (the shop's UDM, "UDM_12.00_030_R03": its body Ø12, its quarter circle R3, its tip Ø12 less
+ * twice R3, as the shop's programs run it: 3 mm off the wall, the tip R under the edge): its radius at height h above
+ * the tip, the tip's up the concave quarter to the body's; -1 below the tip.
+ */
+export function roundingRadius(h: number, r: number, round: number): number {
+  if (h < 0) return -1;
+  const c = Math.min(round, r);
+  return h >= c ? r : r - Math.sqrt(Math.max(0, c * c - h * h));
+}
+/** A corner-rounding cutter from its code ("UDM_12.00_030_R03": body Ø12, R3), else null. */
+export function roundTip(label: string): { round: number; d: number } | null {
+  const m = label.toUpperCase().match(/\bUDM_(\d+(?:\.\d+)?)_\d{3}_R(\d+(?:\.\d+)?)(?![\d.])/);
+  return m && Number(m[2]) > 0 ? { round: Number(m[2]), d: Number(m[1]) } : null;
+}
+
+/** A profiled tip's radius at height h above it (ball, corner or rounding radius); -1 below it. */
+export const profileRadius = (t: Profiled, h: number, r: number) => (t === 'drop' ? dropRadius(h, r) : 'corner' in t ? cornerRadius(h, r, t.corner) : roundingRadius(h, r, t.round));
 
 /**
  * A corner-radius end mill from its name: an end mill code with its radius ("SF_10.00_040_R02_ALHS": R 2 mm, the

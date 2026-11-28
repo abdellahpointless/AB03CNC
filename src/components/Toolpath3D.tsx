@@ -5,7 +5,7 @@ import { PARALLEL_LENGTH } from '../lib/cam/physics';
 import { Orbit } from '../lib/orbit';
 import type { Toolpath, Vec } from '../lib/toolpath';
 import { CALE_MS, caleSlide, calesKey, nestBlock, parallelWidth, spacerAt, turnMs, viseSpans, type Face, type ProgramSetups, type SetupInfo } from '../lib/setups';
-import { buildInput, cornerRadius, cornerTip, DROP_TOP, dropRadius, FLIP_MS, holderOf, instant, isBall, SUB, tipSlope, type ChunkMesh, type Hole } from '../lib/stockSim';
+import { buildInput, cornerRadius, cornerTip, DROP_TOP, dropRadius, FLIP_MS, holderOf, instant, isBall, roundingRadius, roundTip, SUB, tipSlope, type ChunkMesh, type Hole } from '../lib/stockSim';
 import { holeAt, holeAxis, holeOfMesh, type MeasureMode } from '../lib/measure';
 import { attachMeasure, disposeTree, ring, type Measurement } from '../lib/measure3d';
 import { movePath, runShares, toolAlong } from '../lib/playback';
@@ -389,7 +389,7 @@ if (uFH > 0.5) {
   return m;
 }
 
-type ToolShape = 'flat' | 'ball' | 'point' | 'face' | 'corner';
+type ToolShape = 'flat' | 'ball' | 'point' | 'face' | 'corner' | 'rounding';
 const P2 = (x: number, y: number) => new THREE.Vector2(x, y);
 /** The cutter's outline from the tip up, as (radius, height) pairs, turned round its axis. */
 function cutterProfile(shape: ToolShape, r: number, len: number, tipH: number, corner = 0): THREE.Vector2[] {
@@ -400,6 +400,14 @@ function cutterProfile(shape: ToolShape, r: number, len: number, tipH: number, c
     return [P2(0, 0), ...Array.from({ length: 13 }, (_, i) => {
       const h = c * (1 - Math.cos((Math.PI / 2) * (i / 12)));
       return P2(cornerRadius(h, r, c), h);
+    }), P2(r, len), P2(0, len)];
+  }
+  if (shape === 'rounding') {
+    // The tip, then the concave quarter circle up to the body (as the simulation cuts with it).
+    const c = Math.min(corner, r, len);
+    return [P2(0, 0), ...Array.from({ length: 13 }, (_, i) => {
+      const h = c * Math.sin((Math.PI / 2) * (i / 12));
+      return P2(roundingRadius(h, r, c), h);
     }), P2(r, len), P2(0, len)];
   }
   if (shape === 'ball') {
@@ -427,6 +435,7 @@ function shapeOf(label: string, r: number): ToolShape {
   if (tipSlope(label)) return 'point';
   if (isBall(label)) return 'ball';
   if (cornerTip(label)) return 'corner';
+  if (roundTip(label)) return 'rounding';
   if (r >= 12 || /MESSERKOPF|PLANFR/i.test(label)) return 'face';
   return 'flat';
 }
@@ -1378,7 +1387,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
           const len = cur.reach ?? (big ? Math.min(Math.max(info?.length ?? 30, 12), 40) : Math.min(Math.max(info?.length ?? r * 8, r * 3, 12), 80));
           const slope = tipSlope(info?.label ?? '');
           const tipH = slope ? Math.min(r / slope, len * 0.8) : 0;
-          turned(cutter, cutterEdges, cutterProfile(shapeOf(info?.label ?? '', r), r, len, tipH, cornerTip(info?.label ?? '')?.corner));
+          turned(cutter, cutterEdges, cutterProfile(shapeOf(info?.label ?? '', r), r, len, tipH, cornerTip(info?.label ?? '')?.corner ?? roundTip(info?.label ?? '')?.round));
           const { radius: hr, height: hh } = holderOf(r * 2);
           turned(holder, holderEdges, holderProfile(hr, hh, len));
         }

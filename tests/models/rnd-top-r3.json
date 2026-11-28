@@ -1,0 +1,47 @@
+{
+ "size": [
+  50,
+  36,
+  20
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    25,
+    18
+   ],
+   "d": 6,
+   "depth": 20,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ]
+  },
+  {
+   "kind": "round",
+   "from": [
+    "X+",
+    "X-",
+    "Y+",
+    "Y-"
+   ],
+   "r": 4,
+   "count": 4
+  },
+  {
+   "kind": "round",
+   "from": [
+    "X+",
+    "X-",
+    "Y+",
+    "Y-",
+    "Z+"
+   ],
+   "r": 3,
+   "count": 4
+  }
+ ]
+}

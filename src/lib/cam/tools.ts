@@ -164,7 +164,10 @@ export function catalog(material: string, machine: Tool[], opts: { exclude?: str
     const type = TYPE_OF[m.category];
     if (used.has(m) || !type || !(m.diameter > 0)) continue;
     if (m.materials?.length && !m.materials.some((x) => INVENTORY[fam].includes(x))) continue;
-    const code = `${type}_${m.diameter.toFixed(2).padStart(5, '0')}_${String(Math.round(m.length || 0)).padStart(3, '0')}_000_${SUFFIX[fam]}`;
+    // A corner-rounding mill's radius from its description ("R3"), as the shop's codes write it (UDM_12.00_030_R03).
+    const rad = type === 'UDM' ? m.description?.match(/\bR\s*(\d+(?:[.,]\d+)?)/i)?.[1]?.replace(',', '.') : undefined;
+    const third = rad ? `R${String(Math.round(Number(rad))).padStart(2, '0')}` : '000';
+    const code = `${type}_${m.diameter.toFixed(2).padStart(5, '0')}_${String(Math.round(m.length || 0)).padStart(3, '0')}_${third}_${SUFFIX[fam]}`;
     if (opts.exclude?.includes(code)) continue;
     out.push({ ...m, code, type, template: null, inMachine: true, ...(opts.cuts?.[code] ? { edit: opts.cuts[code] } : {}) });
   }
@@ -364,6 +367,13 @@ function learnedCut(fam: Family, type: string, d: number, kind: string, limits: 
 }
 
 /** The tool comment of the programs: "8MM FRAESER/44MM LANG / SF_08.00_044_000_KS". */
+/** A corner-rounding mill's radius (its code's R03: 3 mm), else null. */
+export function roundingOf(t: CamTool): number | null {
+  if (t.type !== 'UDM') return null;
+  const m = t.code.match(/_R(\d+(?:\.\d+)?)(?=_|$)/);
+  return m && Number(m[1]) > 0 ? Number(m[1]) : null;
+}
+
 export function toolComment(t: CamTool): string {
   return `${String(Math.round(t.diameter * 100) / 100).replace('.', ',')}MM ${CODE_NAME[t.type] ?? 'WERKZEUG'}/${Math.round(t.length || 0)}MM LANG / ${t.code}`;
 }
@@ -374,7 +384,7 @@ export interface Need {
   diameter: number;
   minLength: number;
   /** What for (camAi.why.* on the page): with a hole's Ø and depth, a volume, a count. */
-  why: { key: 'face' | 'hole' | 'holeMilled' | 'holeSmaller' | 'narrow' | 'chamfer' | 'slope'; d?: number; depth?: number; mm3?: number; count?: number; used?: number };
+  why: { key: 'face' | 'hole' | 'holeMilled' | 'holeSmaller' | 'narrow' | 'chamfer' | 'slope' | 'round'; d?: number; depth?: number; mm3?: number; count?: number; used?: number; r?: number };
 }
 
 /** What CAM AI did not program (camAi.note.* on the page). */

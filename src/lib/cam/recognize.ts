@@ -34,7 +34,7 @@
 import type { Vec } from '../toolpath';
 import { apply, transpose, type Mat3 } from '../orient';
 import { SIDES, upTurn } from './features';
-import { exactFaces, type ExactFace } from './faces';
+import { exactFaces, faceEdges, type ExactFace } from './faces';
 import { area, bounds, components, difference, inside, intersection, offset, rect, turnTris, union, type P2, type Region } from './geom';
 
 export type FeatureKind =
@@ -345,6 +345,24 @@ interface Rec {
 export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, faces: ExactFace[] = exactFaces(P, faceOf), opts: { leaveOut?: FeatureKind[]; rooms?: boolean } = {}): Recognition {
   const bb = bounds(P);
   const byId = new Map(faces.map((f) => [f.id, f]));
+  // A round's corner blend (a torus where two rounds and a corner meet: an "other" face, convex, no ball): the radius
+  // of the convex rounds it meets most (two top edges' R3 at a corner R4: 3), else undefined.
+  let meets: Map<number, number[]> | undefined;
+  const blendR = (f: ExactFace): number | undefined => {
+    if (f.kind !== 'other' || hollow(P, f) || fitSphere(P, f)) return undefined;
+    if (!meets) {
+      meets = new Map();
+      for (const e of faceEdges(P, faceOf)) {
+        (meets.get(e.a) ?? meets.set(e.a, []).get(e.a)!).push(e.b);
+        (meets.get(e.b) ?? meets.set(e.b, []).get(e.b)!).push(e.a);
+      }
+    }
+    const rs = (meets.get(f.id) ?? []).map((id) => byId.get(id)).filter((g): g is ExactFace => !!g && g.kind === 'cylinder' && !g.concave && g.r! <= EDGE_R).map((g) => r3(g.r!));
+    if (!rs.length) return undefined;
+    const count = new Map<number, number>();
+    for (const r of rs) count.set(r, (count.get(r) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  };
   const features: Feature[] = [];
 
   // 1. Holes: the concave cylinders along an axis, one per surface; on one axis line, a stack (counterbores over a hole,
@@ -741,7 +759,7 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
     const { r, kind: k0 } = named.filter((x) => !x.r.through && x.r.faces.length).sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || b.floor - a.floor)[0] ?? named.filter((x) => x.r.faces.length)[0] ?? named[0];
     // Made only of an edge's faces (a chamfer's, a round's): that edge's shape (6), not a milled one.
     const narrowTilt = (f: ExactFace) => f.kind === 'plane' && axisOf(f.n) < 0 && narrow(P, f);
-    if (gf.length && gf.every((f) => narrowTilt(f) || f.kind === 'cone' || (f.kind === 'cylinder' && !f.concave && f.r! <= EDGE_R))) {
+    if (gf.length && gf.every((f) => narrowTilt(f) || f.kind === 'cone' || (f.kind === 'cylinder' && !f.concave && f.r! <= EDGE_R) || blendR(f) !== undefined)) {
       // Its room past the edge (beside a tab the edge's chamfer runs out at) is the shape's it was cut from.
       for (const x of g.recs) {
         let p = x.parent;
@@ -922,6 +940,10 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       const size = (f.hi ?? 0) - (f.lo ?? 0);
       edges.push({ kind: 'chamfer', key: `${f.id}`, f, angle: r3(f.half ?? 0), size: r3(size), from: lookTo(P, f) });
       reach.set(f.id, size * Math.sin(((f.half ?? 45) * Math.PI) / 180));
+    } else if (blendR(f) !== undefined) {
+      // A round's corner blend: part of the rounds it joins (same radius), no surface of its own.
+      edges.push({ kind: 'round', key: `blend|${f.id}`, f, r: blendR(f), from: lookTo(P, f) });
+      reach.set(f.id, blendR(f)! * (Math.SQRT2 - 1));
     } else if (fitSphere(P, f)) {
       // A ball's face standing up on no floor of its own (a dome is a boss's): a dome, from the side it looks to.
       const b = fitSphere(P, f)!;
@@ -941,7 +963,8 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
     // A chamfer, a round, a fillet: alike ones together (by size), each surface once; a slope or a surface: by itself.
     const group = e.kind === 'chamfer' ? `${e.kind}|${e.size}|${e.angle}` : e.kind === 'round' || e.kind === 'fillet' ? `${e.kind}|${e.r}` : `${e.kind}|${e.key}`;
     const g = byKind.get(group) ?? byKind.set(group, { e, surfaces: new Set(), faces: [], from: new Set() }).get(group)!;
-    g.surfaces.add(e.key);
+    // A corner blend is no edge of its own.
+    if (!e.key.startsWith('blend|')) g.surfaces.add(e.key);
     g.faces.push(e.f.id);
     for (const x of e.from ?? []) g.from.add(x);
   }

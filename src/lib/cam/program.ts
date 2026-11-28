@@ -9,14 +9,14 @@ import { analyseProgram, jawsFrom, OVERHANG, parallelWidth, stopHits, VISE, vise
 import { CALE_HEIGHTS } from '../cales';
 import { turnPhrase } from '../fixTurns';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
-import { exactFaces, faceEdges } from './faces';
+import { exactFaces, faceEdges, type ExactFace } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, shopStyle, shorten } from './style';
-import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
+import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
 import type { PartType } from './partType';
@@ -197,7 +197,7 @@ export function opSegments(lines: string[]): number[] {
 }
 
 /** What an operation is for, in plain words (camAi.purpose.* on the page). */
-export type Purpose = 'face' | 'centre' | 'drill' | 'pinHoles' | 'outline' | 'rough' | 'rest' | 'finish' | 'contour' | 'thinWalls' | 'chamfer' | 'engrave' | 'slope';
+export type Purpose = 'face' | 'centre' | 'drill' | 'pinHoles' | 'outline' | 'rough' | 'rest' | 'finish' | 'contour' | 'thinWalls' | 'chamfer' | 'round' | 'engrave' | 'slope';
 
 export interface CamOp {
   /** Stable name of the operation in the program (its setup's side, its name, its tool, which one of those): what the operator removes by. */
@@ -241,6 +241,8 @@ export interface CamSetup {
   sloped?: number[];
   /** The model's round 3D shapes (their index in its shapes) its ball end mill made: never again later. */
   balled?: number[];
+  /** The rounded edges' faces (a STEP model's exact faces) its corner-rounding mill made: never again later. */
+  rounded?: number[];
   /** The model's countersinks of another angle (their index in its shapes) its 90° graver made: never again later. */
   sunk?: number[];
   /** The parallels the designer may choose here (the jaws grip 3 mm or more, under the part's top, never all of it). */
@@ -1118,6 +1120,68 @@ function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[
   }
   lines.push(`G00 Z${n3(clear)}`);
   return { kind: 'chamfer', purpose: 'chamfer', name: 'FASE', tool, cut, lines };
+}
+
+/**
+ * H5 (you): a corner-rounding mill round a rounded edge's loop, as the shop's programs run it (SCHL-RADIUS, R2 and R3):
+ * one pass, its tip the radius under the edge's top and its tip's radius off the wall. Plunged where it starts: its
+ * profile widens upward, so a plunge takes no more than the pass. Climb milling, the material on its right.
+ */
+function rounding(tool: CamTool, paths: { z: number; top: number; pts: P2[] }[], mat: string, limits: Limits, clear: number): CamOp {
+  const cut = cutData(tool, 'radius', mat, limits);
+  const lines = [`G00 G90 X${n3(paths[0].pts[0][0])} Y${n3(paths[0].pts[0][1])} S${cut.s} M03`];
+  for (const { z, top, pts } of paths) {
+    lines.push(`G00 Z${n3(clear)}`, `G00 X${n3(pts[0][0])} Y${n3(pts[0][1])}`, `G00 Z${n3(top + 1)}`, `G01 Z${n3(z)} F${cut.fz}.`);
+    pts.slice(1).forEach((p, i) => lines.push(`G01 X${n3(p[0])} Y${n3(p[1])}${i ? '' : ` F${cut.f}.`}`));
+  }
+  lines.push(`G00 Z${n3(clear)}`);
+  return { kind: 'finish', purpose: 'round', name: `SCHL-RADIUS_R${mm(roundingOf(tool) ?? 0)}`, tool, cut, lines };
+}
+
+/** A loop's signed area: positive anticlockwise (an outside), negative clockwise (a hole). */
+const signedArea = (l: P2[]) => l.reduce((a, p, i) => a + p[0] * l[(i + 1) % l.length][1] - l[(i + 1) % l.length][0] * p[1], 0) / 2;
+
+/** The largest edge round a corner-rounding mill makes (the shape engine's: over it, the outline's own arc). */
+const ROUND_MAX = 5;
+
+/**
+ * H5: a clamping's rounded loops: a STEP model's convex rounds lying flat in it on an edge's top side, by radius and
+ * top; of the part's loops under them (its wall's), those rounded all round (every mm, just inside the edge 0.26 × the
+ * radius under the top: no material, as an equal round leaves; a smaller one or a sharp edge leaves some), each as the
+ * corner-rounding mill's path: the loop its tip's radius off the wall, climb, from the middle of its longest side.
+ * Skipped: a loop the tip or the body (over the top) would touch the part on the way round.
+ */
+function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done: Set<number>): { r: number; top: number; faces: number[]; loops: { wall: P2[] }[] }[] {
+  const groups = new Map<string, { r: number; top: number; faces: ExactFace[] }>();
+  for (const e of exact) {
+    if (e.kind !== 'cylinder' || e.concave || !e.r || e.r > ROUND_MAX || done.has(e.id) || Math.abs(apply(R, e.n)[2]) > 1e-3) continue;
+    const zs = e.tris.flatMap((q) => [P[q * 9 + 2], P[q * 9 + 5], P[q * 9 + 8]]);
+    const zt = Math.max(...zs);
+    // The edge's top side: its top tangent a radius over its axis (a round under an edge: its axis at its top).
+    if (zt - (apply(R, e.at)[2] + t[2]) < 0.9 * e.r) continue;
+    const key = `${e.r.toFixed(3)}|${zt.toFixed(2)}`;
+    (groups.get(key) ?? groups.set(key, { r: e.r, top: zt, faces: [] }).get(key)!).faces.push(e);
+  }
+  return [...groups.values()].map((g) => {
+    const tops = slice(P, g.top - 0.26 * g.r);
+    const loops = slice(P, g.top - g.r - 0.05).filter((ring) => {
+      let n = 0;
+      let bad = 0;
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L < 1e-6) return;
+        // Away from the material: the material lies left of every loop (outside CCW, holes CW).
+        const [nx, ny] = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
+        for (let s = Math.min(0.5, L / 2); s < L; s += 1) {
+          n++;
+          if (inside(tops, [a[0] + ((b[0] - a[0]) * s) / L - nx * 0.26 * g.r, a[1] + ((b[1] - a[1]) * s) / L - ny * 0.26 * g.r]) !== 0) bad++;
+        }
+      });
+      return n > 0 && bad <= 0.02 * n;
+    });
+    return { r: g.r, top: g.top, faces: g.faces.map((f) => f.id), loops: loops.map((wall) => ({ wall })) };
+  }).filter((g) => g.loops.length);
 }
 
 /**
@@ -3399,10 +3463,62 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
       }
     }
+    // H5 (you): a STEP model's rounded edges, each loop rounded all round, by a corner-rounding mill of their radius
+    // (the shop's UDM): after the walls, before the chamfers. None of that radius: asked for, the end mills' levels left.
+    let rounded: number[] | undefined;
+    const roundTris = new Set<number>();
+    if (exact) {
+      const doneR = new Set(setups.flatMap((x) => x.rounded ?? []));
+      const udms = usable(tools, ['UDM']);
+      const byTool = new Map<CamTool, { z: number; top: number; pts: P2[] }[]>();
+      for (const g of roundedLoops(P, exact, R, t, doneR)) {
+        const zTip = g.top - g.r;
+        const tool = udms.find((u) => Math.abs((roundingOf(u) ?? 0) - g.r) < 0.01 && u.length >= stockTop - zTip + 2);
+        if (!tool) {
+          needOnce({ category: 'fraise rayon', diameter: Math.round(2 * g.r + 6), minLength: Math.ceil(stockTop - zTip + 2), why: { key: 'round', r: Math.round(g.r * 100) / 100, count: g.loops.length } });
+          continue;
+        }
+        const rho = tool.diameter / 2 - g.r;
+        if (zTip < jawLimit + 0.5 || rho < 0.5) continue;
+        // Clear of the part: the tip at its level, the body over the edge's top.
+        const atTip = offset(slice(P, zTip + 0.02), rho - 0.03);
+        let over: Region = [];
+        for (let z = g.top + 0.05; z <= Math.max(g.top + 0.05, 0); z += 0.5) over = union(over, slice(P, z));
+        const body = over.length ? offset(over, tool.diameter / 2 - 0.03) : [];
+        const grown = offset(slice(P, zTip - 0.05), rho);
+        for (const l of g.loops) {
+          // Its path: the grown loop nearest it (as far as the tip's radius), the same way round.
+          const sign = Math.sign(signedArea(l.wall));
+          const q = grown
+            .filter((x) => Math.sign(signedArea(x)) === sign)
+            .map((x) => ({ x, d: Math.min(...x.map((p) => Math.hypot(p[0] - l.wall[0][0], p[1] - l.wall[0][1]))) }))
+            .sort((a, b) => a.d - b.d)[0];
+          if (!q || Math.abs(q.d - rho) > 0.05) continue;
+          if (q.x.some((p) => inside(atTip, p) !== 0 || (body.length && inside(body, p) !== 0))) continue;
+          // Climb: the material on its right, the loop reversed; from the middle of its longest side.
+          const pts = [...q.x].reverse();
+          const longest = pts.map((p, i) => ({ i, L: Math.hypot(pts[(i + 1) % pts.length][0] - p[0], pts[(i + 1) % pts.length][1] - p[1]) })).sort((a, b) => b.L - a.L)[0].i;
+          const a = pts[longest];
+          const b = pts[(longest + 1) % pts.length];
+          const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const ring = [mid, ...pts.slice(longest + 1), ...pts.slice(0, longest + 1), mid];
+          (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: ring });
+          rounded = [...(rounded ?? []), ...g.faces];
+          // Every facet of its band (the rounds and the blends at its corners) is the mill's: no chamfer for the graver.
+          const own: Region = sign > 0 ? [l.wall] : [[...l.wall].reverse()];
+          const band = sign > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05));
+          for (let k = 0; k * 9 < P.length; k++) {
+            const z = (P[k * 9 + 2] + P[k * 9 + 5] + P[k * 9 + 8]) / 3;
+            if (z >= zTip - 0.01 && z <= g.top + 0.01 && inside(band, [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]) !== 0) roundTris.add(k);
+          }
+        }
+      }
+      for (const [tool, paths] of byTool) ops.push(rounding(tool, paths, mat, limits, plane));
+    }
     // You (Beta 2): a chamfer is cut once. A 45° face is a chamfer from two sides; one a clamping before cut is done.
     const cutBefore = new Set(setups.flatMap((x) => x.chamfered ?? []));
     const keptTris = new Set(kept.flatMap((i) => shapeTrisOf(input)?.[i] ?? []));
-    const fresh = f.chamfers.filter((c) => c.tris.some((k) => !cutBefore.has(k)) && !c.tris.every((k) => keptTris.has(k)));
+    const fresh = f.chamfers.filter((c) => c.tris.some((k) => !cutBefore.has(k)) && !c.tris.every((k) => keptTris.has(k) || roundTris.has(k)));
     let chamfered: number[] | undefined;
     // The owner (2026-11-28): a countersink of another angle than 90° is made with the 90° tool, to its Ø at the face.
     // A STEP model's, this clamping facing it, once: the graver round the hole as for a 90° one (its tip 0.3 under, 0.3
@@ -3472,7 +3588,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const thinLevels = [...perTool.values()].flat().filter((w) => w.thin && area(w.thin) > 0.5);
       if (thinLevels.length) zones.push({ kind: 'thinWall', loops: union(thinLevels.flatMap((w) => w.thin!)), lo: Math.min(...thinLevels.map((w) => w.z)), hi: Math.max(...thinLevels.map((w) => w.above)) });
     }
-    if (f.freeform > 20) notes.push({ key: 'surface', side: side.name, mm2: Math.round(f.freeform) });
+    // Less the rounded loops the corner-rounding mill finished (their facets counted as 3D surface).
+    let freeform = f.freeform;
+    for (const k of roundTris) {
+      const [u, v] = [[P[k * 9 + 3] - P[k * 9], P[k * 9 + 4] - P[k * 9 + 1], P[k * 9 + 5] - P[k * 9 + 2]], [P[k * 9 + 6] - P[k * 9], P[k * 9 + 7] - P[k * 9 + 1], P[k * 9 + 8] - P[k * 9 + 2]]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const len = Math.hypot(n[0], n[1], n[2]);
+      if (len < 1e-12) continue;
+      const nv = n.map((c) => c / len);
+      if (nv[2] > 0.02 && nv[2] <= 0.999 && !(nv[2] > 0.69 && nv[2] < 0.72) && nv.every((c) => Math.abs(c) > 0.02 && Math.abs(Math.abs(c) - Math.SQRT1_2) > 0.01)) freeform -= len / 2;
+    }
+    if (freeform > 20) notes.push({ key: 'surface', side: side.name, mm2: Math.round(freeform) });
 
     // Each operation gets its name in the program, then the ones the operator removed go.
     const seen = new Map<string, number>();
@@ -3615,7 +3741,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const viseIn = nest
       ? { material: mat, length: hold[0], width: hold[1], height: stockH, grip, thin, contact: null, squeeze, left: sb.lo[0], limits, screws: nest.screws.length, floor: viseFloor }
       : { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact, squeeze, left: sb.lo[0] - spacerX, limits, floor: viseFloor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, ...(nest ? { nest } : {}), zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length && !nested ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, ...(nest ? { nest } : {}), zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length && !nested ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);
