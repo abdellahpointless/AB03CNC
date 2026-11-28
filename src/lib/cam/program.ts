@@ -1092,7 +1092,7 @@ export function cutTris(P: ArrayLike<number>, tris: number[], paths: { pts: P2[]
  */
 function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: number, jawLimit: number): { z: number; pts: P2[]; top: number }[] {
   const E = 0.3;
-  const out: { z: number; pts: P2[]; top: number }[] = [];
+  const out: { z: number; pts: P2[]; top: number; key: string }[] = [];
   for (const { lo, hi } of bands) {
     const t = lo - E;
     if (hi - t > R) continue; // wider than the graver's cone
@@ -1105,9 +1105,16 @@ function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: n
     let where = difference(offset(band, E + 0.3), hit);
     if (t < jawLimit) where = intersection(where, filled(wall));
     const loops = offset(wall, E).map((l) => [...l].reverse());
-    for (const pts of trim(loops, where)) if (pts.length > 1) out.push({ z: t, pts, top: hi });
+    for (const pts of trim(loops, where)) {
+      if (pts.length < 2) continue;
+      // A faceted chamfer's bands that share its foot give the same loop at the same depth: once, from the highest approach.
+      const key = `${n3(t)}|${pts.map((p) => `${n3(p[0])},${n3(p[1])}`).join(' ')}`;
+      const same = out.find((o) => o.key === key);
+      if (same) same.top = Math.max(same.top, hi);
+      else out.push({ z: t, pts, top: hi, key });
+    }
   }
-  return out;
+  return out.map(({ z, pts, top }) => ({ z, pts, top }));
 }
 
 function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[], mat: string, limits: Limits, clear: number): CamOp {

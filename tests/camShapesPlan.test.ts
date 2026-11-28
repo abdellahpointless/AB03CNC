@@ -128,6 +128,18 @@ describe('phase 3: holes from the shapes, a ball end mill for round 3D shapes', 
   }, 180_000);
 });
 
+describe('the graver (FASE)', () => {
+  it('a faceted chamfer\'s bands that share a foot: each loop cut once, nothing cut into the part', async () => {
+    const r = await plan('feat-chamfer-holes', 'POM');
+    const fase = r.setups.flatMap((s) => s.ops.filter((o) => o.name === 'FASE'));
+    // Each pass: from its plunge to the next lift; no two the same.
+    const passes = fase.flatMap((o) => o.lines.join('\n').split(/\nG00 Z/).map((p) => p.split('\n').filter((l) => /^G01 [XY]/.test(l)).join(' ')).filter(Boolean));
+    expect(new Set(passes).size).toBe(passes.length);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+  }, 180_000);
+});
+
 describe('the owner’s tool rules (2026-11-28)', () => {
   it('countersinks of 60° and 100°: made with the 90° graver, the difference accepted, nothing named', async () => {
     const r = await plan('feat-countersinks', 'POM');
