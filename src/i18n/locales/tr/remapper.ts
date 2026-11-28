@@ -30,7 +30,7 @@ const remapper: Translation<typeof en> = {
   },
   alerts: {
     nothingToRemap: 'Bu programda eşleştirilecek kod yok: boş ya da yalnızca yorumlardan oluşuyor.',
-    notGcode: 'Bu dosya bir G kodu programı değil (bir 3D model, bir resim veya başka bir dosya): eşleştirilecek bir şey yok.',
+    notGcode: 'Bu dosya bir G kodu programı değil (bir 3B model, bir resim veya başka bir dosya): eşleştirilecek bir şey yok.',
     resolveMissing: 'Kodu oluşturmadan önce lütfen tüm eksik takımları eşleştirin.',
     installFailed:
       'Yeni takımlar {{machine}} takım listesine kaydedilemedi:\n{{error}}\n\nBağlantıyı kontrol edin ve "Onayla ve Yükle" düğmesine tekrar basın.',
