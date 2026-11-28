@@ -700,6 +700,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Leaving CAM AI (back, or Send to the remapper) keeps nothing of it: with a program made or being made, asked first.
   const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean } | null>(null);
   const leave = (go: () => void, send = false) => (result || busy ? setLeaveAsk({ go, send }) : go());
+  // Reload or closing the tab with a program made or being made: the browser asks first (hunt A1-5).
+  useEffect(() => {
+    if (!result && !busy) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [result, busy]);
   // New program over a program made: asked first, as leaving (the dialog's choices replace it at once; hunt A1-2).
   const askNew = (opener?: HTMLElement | null) => (result ? setLeaveAsk({ go: () => openDialog(opener ?? undefined), send: false, fresh: true }) : openDialog(opener ?? undefined));
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
