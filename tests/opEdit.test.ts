@@ -80,6 +80,11 @@ describe('a made program edited by hand, checked again whole (you, Beta 2: items
     expect(cuts({})).toBe(0);
   }, 600_000);
 
+  it('writes the time it was checked at on its M30 line, not the placeholder', () => {
+    const r = editProgram(input, made, { [POCKET]: { dz: 0.1 } });
+    expect(r.code).toMatch(/M30 \( Gesamt-Bearbeitungszeit =\d+\.\dMIN \)/);
+  }, 300_000);
+
   it('gives a changed tool its Ø and length in the program, a code and a number no machine has, and slower speeds for a bigger one', () => {
     const r = editProgram(input, made, { [POCKET]: { tool: { d: 10, l: 40 } } });
     const op = r.setups[0].ops.find((o) => o.name === 'FRAESEN_8MM')!;

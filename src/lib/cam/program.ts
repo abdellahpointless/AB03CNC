@@ -1993,8 +1993,10 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     return { ...s, ops, physics };
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
-  // As the make: once more on the finer grid, its cuts into the part count as gouges (the check's grid misses them under 2 mm).
-  return { ...c, check: { ...c.check, pieces: [...c.check.pieces, ...fineCuts(input.tris, c.code, input.brand, input.speeds, r.pose)] } };
+  // As the make: once more on the finer grid, its cuts into the part count as gouges (the check's grid misses them under 2 mm);
+  // the time it was checked at on its M30 line (it shipped the placeholder).
+  const code = c.code.replace(`=${TIME}MIN`, `=${(Math.round(c.check.minutes * 10) / 10).toFixed(1)}MIN`);
+  return { ...c, code, check: { ...c.check, pieces: [...c.check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)] } };
 }
 
 /** The lowest Z an operation's lines go to (its own frame): its moves and drill cycles, not a machine position. */
