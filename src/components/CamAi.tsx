@@ -710,7 +710,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const result = run.state === 'done' ? run.result : null;
   // Leaving CAM AI (back, or Send to the remapper) keeps nothing of it: with a program made or being made, asked first.
   const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean; change?: boolean } | null>(null);
-  const leave = (go: () => void, send = false) => (result || busy ? setLeaveAsk({ go, send }) : go());
+  // An opened program too (its changes by hand go with it: hunt B1-12).
+  const leave = (go: () => void, send = false) => (result || busy || opened ? setLeaveAsk({ go, send }) : go());
   // Reload or closing the tab with a program made or being made: the browser asks first (hunt A1-5).
   useEffect(() => {
     if (!result && !busy) return;
