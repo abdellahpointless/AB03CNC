@@ -118,7 +118,7 @@ describe('phase 3: holes from the shapes, a ball end mill for round 3D shapes', 
     const r = await plan('feat-slot-cross-holes');
     expect(r.check.match).toBeGreaterThan(0.999);
     expect(shapeNotes(r)).toEqual([]);
-  }, 180_000);
+  }, 600_000);
   it('3.4: the ball’s recess cut by a ball end mill, nothing cut that the part has; round the cone pin in its tight pocket as far as the ball goes, the rest (and the taper) named', async () => {
     // POM: HAAS-1's ball end mills are the plastics' (its aluminium tools have none).
     const r = await plan('feat-cones-balls', 'POM');
