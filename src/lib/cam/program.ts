@@ -3908,7 +3908,7 @@ function post(input: CamInput, setups: CamSetup[], size: Vec, raw: Vec): string 
     });
   }
   // The shop's HAAS end: table out, offset cancelled, through-spindle coolant off; the time (set once checked).
-  out.push('M09', 'G0 G53 G49 Y0 Z0 M89', `( Gesamt-Bearbeitungszeit =${TIME}MIN )`, 'M30');
+  out.push('M09', 'G0 G53 G49 Y0 Z0 M89', `M30 ( Gesamt-Bearbeitungszeit =${TIME}MIN )`);
   // The coolant off on the retract to SAFE before it, as the tool leaves the cut (the first one, after the G52, stays).
   const lines: string[] = [];
   for (const l of out)
