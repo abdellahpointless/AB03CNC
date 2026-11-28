@@ -74,7 +74,8 @@ export function parseTool(body: any, idOverride?: string): Tool {
   const pocket = optNum(body.pocket, 'Pocket', { min: 0, max: 9999, integer: true });
   const tool: Tool = {
     id,
-    number: num(body.number, 'Tool number', { min: 0, max: 999_999_999, integer: true }),
+    // T0 calls no tool (an empty slot may carry it).
+    number: num(body.number, 'Tool number', { min: category === 'empty' ? 0 : 1, max: 999_999_999, integer: true }),
     category: category as Tool['category'],
     description: typeof body.description === 'string' ? body.description.trim().slice(0, 200) : '',
     diameter: num(body.diameter ?? 0, 'Diameter', { min: 0, max: 10_000 }),
@@ -216,6 +217,16 @@ export async function handlePutTool(ctx: Ctx): Promise<Response> {
     .bind(machine, tool.number, tool.id)
     .first();
   if (conflict) throw new HttpError(409, `T-number ${tool.number} is already used by another tool!`);
+  // One tool per slot (its pocket, else its T-number): two in one, the remapper would call a tool the machine does not
+  // hold there (hunt D1-6). A tool already sharing one (older data) keeps its place.
+  const slot = tool.pocket ?? tool.number;
+  const was = await ctx.env.DB.prepare('SELECT COALESCE(pocket, number) AS s FROM tools WHERE machine = ? AND id = ?').bind(machine, tool.id).first<{ s: number }>();
+  if (tool.category !== 'empty' && was?.s !== slot) {
+    const taken = await ctx.env.DB.prepare(`SELECT number FROM tools WHERE machine = ? AND id != ? AND number != ? AND category != 'empty' AND COALESCE(pocket, number) = ? LIMIT 1`)
+      .bind(machine, tool.id, tool.number, slot)
+      .first<{ number: number }>();
+    if (taken) throw new HttpError(409, `Slot ${slot} already holds T${taken.number}`);
+  }
 
   const isNew = !(await ctx.env.DB.prepare('SELECT 1 AS x FROM tools WHERE machine = ? AND id = ?').bind(machine, tool.id).first());
   if (isNew) await assertRoom(ctx.env, machine, 1);
@@ -241,10 +252,18 @@ export async function handleBatchTools(ctx: Ctx): Promise<Response> {
   const tools = pick ? await Promise.all(body.tools.map((t) => pick(t))) : body.tools.map((t) => parseTool(t));
   const stmts: D1PreparedStatement[] = [];
   // One query for every existing row of this machine (instead of one query per tool).
-  const { results: rows } = await ctx.env.DB.prepare('SELECT id, number, sort_order FROM tools WHERE machine = ?')
+  const { results: rows } = await ctx.env.DB.prepare('SELECT id, number, pocket, category, sort_order FROM tools WHERE machine = ?')
     .bind(machine)
-    .all<{ id: string; number: number; sort_order: number }>();
-  const byId = new Map(rows.map((r) => [r.id, r]));
+    .all<{ id: string; number: number; pocket: number | null; category: string; sort_order: number }>();
+  // One tool per slot (hunt D1-6): a new one in a slot another tool holds is refused (one of the same T-number it replaces).
+  for (const [k, tool] of tools.entries()) {
+    if (tool.category === 'empty') continue;
+    const slot = tool.pocket ?? tool.number;
+    const other = rows.find((r) => r.id !== tool.id && r.number !== tool.number && r.category !== 'empty' && (r.pocket ?? r.number) === slot && !tools.some((t) => t.number === r.number || t.id === r.id))
+      ?? tools.find((t, j) => j < k && t.category !== 'empty' && (t.pocket ?? t.number) === slot);
+    if (other) throw new HttpError(409, `Slot ${slot} already holds T${other.number}`);
+  }
+  const byId = new Map<string, { id: string; number: number; sort_order: number }>(rows.map((r) => [r.id, r]));
   const byNumber = new Map<number, { id: string; number: number; sort_order: number }>();
   for (const r of rows) if (!byNumber.has(r.number)) byNumber.set(r.number, r);
   let maxOrder = rows.reduce((m, r) => Math.max(m, r.sort_order), -1);

@@ -159,6 +159,17 @@ export default function ToolDatabase({
       setErrorMsg(t('errors.numberUsed', { number: num }));
       return;
     }
+    // T0 calls no tool; one tool per slot (the server holds both too). A tool already sharing a slot keeps it.
+    if (categoryToUse !== 'empty' && !(num >= 1)) {
+      setErrorMsg(t('errors.numberZero'));
+      return;
+    }
+    const slotNow = toolForm.pocket ? Number(toolForm.pocket) : num;
+    const was = toolsForMachine.find((x) => x.id === editingId);
+    if (categoryToUse !== 'empty' && (!was || slotOf(was) !== slotNow) && toolsForMachine.some((x) => slotOf(x) === slotNow && x.category !== 'empty' && x.id !== editingId && x.number !== num)) {
+      setErrorMsg(t('add.slotUsed', { slot: slotNow }));
+      return;
+    }
 
     // Ensure tool description has a fallback name if left empty
     const resolvedDescription = toolForm.description?.trim() 

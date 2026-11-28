@@ -104,3 +104,29 @@ describe('a machinist adds a tool only from the database (A034)', () => {
     expect((await put(ali, 't5', { number: 6, category: 'foret', description: 'TYPED', diameter: 4, length: 40 })).status).toBe(403);
   });
 });
+
+describe('one tool per slot, and no T0 (hunt D1-6)', () => {
+  const put = (id: string, body: object) => call(handlePutTool, admin, { method: 'PUT', body, params: { machine: 'HAAS-F', id } });
+  const tool = { category: 'fraise', description: 'SLOT TEST', diameter: 6, length: 40 };
+
+  it('refuses a second tool in a slot another tool holds, by its pocket or its T-number', async () => {
+    expect((await put('s20', { ...tool, number: 20, pocket: 20 })).status).toBe(200);
+    expect(await put('s21', { ...tool, number: 21, pocket: 20 })).toEqual({ status: 409, data: 'Slot 20 already holds T20' });
+    expect(await put('s22', { ...tool, number: 20 + 2, pocket: 23 })).toMatchObject({ status: 200 });
+    expect(await put('s24', { ...tool, number: 23 })).toEqual({ status: 409, data: 'Slot 23 already holds T22' });
+    // Its own slot, saved again: fine.
+    expect((await put('s20', { ...tool, number: 20, pocket: 20, diameter: 8 })).status).toBe(200);
+  });
+
+  it('refuses T0 for a tool (an empty slot may carry it)', async () => {
+    expect((await put('z0', { ...tool, number: 0, pocket: 30 })).status).toBe(400);
+    expect((await put('z0', { category: 'empty', number: 0, pocket: 30, diameter: 0, length: 0 })).status).toBe(200);
+  });
+
+  it('holds for the remapper\'s Add tool too', async () => {
+    const batch = (tools: object[]) => call(handleBatchTools, admin, { method: 'POST', body: { tools }, params: { machine: 'HAAS-F' } });
+    expect((await batch([{ id: 'b25', ...tool, number: 25, pocket: 20 }])).status).toBe(409);
+    expect((await batch([{ id: 'b26', ...tool, number: 26, pocket: 26 }, { id: 'b27', ...tool, number: 27, pocket: 26 }])).status).toBe(409);
+    expect((await batch([{ id: 'b28', ...tool, number: 28, pocket: 28 }])).status).toBe(200);
+  });
+});

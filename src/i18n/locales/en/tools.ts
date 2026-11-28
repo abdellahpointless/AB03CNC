@@ -121,6 +121,7 @@ const tools = {
   errors: {
     maxSlots: '{{machine}} has a maximum of {{max}} tool slots!',
     numberUsed: 'T-number {{number}} is already used by another tool!',
+    numberZero: 'T0 calls no tool: give the tool a T-number from 1.',
     saveFailed: 'Could not save the tool. Check the connection and try again.',
     deleteFailed: 'Could not delete the tool.',
   },

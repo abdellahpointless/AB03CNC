@@ -25,6 +25,7 @@ describe('Turkish server messages', () => {
     );
     expect(tr('A machine called "HAAS VF-2" already exists')).toBe('"HAAS VF-2" adlı bir tezgah zaten var.');
     expect(tr('T-number 12 is already used by another tool!')).toBe('T numarası 12 zaten başka bir takımda kullanılıyor!');
+    expect(tr('Slot 3 already holds T4')).toBe('3. cepte zaten T4 var.');
     expect(tr('DMG1: T7 appears twice (entry 3)')).toBe('DMG1: T7 iki kez geçiyor (3. kayıt).');
     expect(tr('HAAS2 is locked for you: you are responsible for other machines.')).toBe(
       'HAAS2 tezgahı sizin için kilitli: siz başka tezgahlardan sorumlusunuz.',
