@@ -200,6 +200,23 @@ describe('a drill moved to another clamping (you, 2026-11-27)', () => {
     expect(r.check.collisions).toBe(0);
   }, 900_000);
 
+  it('leaves the holes solid through and under the part in its own clamping: no smaller end mill goes down one (hunt B1-3)', () => {
+    // A Ø6 hole a Ø5 end mill fits: it plunged through it to under the part's bottom (the level 0.5 under it).
+    const wide: CamInput = { ...base, tris: plateWithHoles(40, 30, 12, [{ c: [20, 15], d: 6 }]), tools: [...haasTools, { id: 'd6', number: 39, category: 'foret', description: 'Foret 6', diameter: 6, length: 50 }] };
+    const made = camProgram(wide);
+    const drill = made.setups[0].ops.find((o) => o.kind === 'drill')!;
+    const at = drill.lines.find((l) => /^G9[89] G(73|8[13]) /.test(l))!;
+    const [hx, hy] = ['X', 'Y'].map((k) => Number(at.match(new RegExp(` ${k}(-?[\\d.]+)`))![1]));
+    const r = camProgram({ ...wide, moves: [{ from: made.setups[0].side, code: drill.tool.code, to: made.setups[1].side }] });
+    expect(r.setups[1].ops.some((o) => o.kind === 'drill')).toBe(true);
+    for (const o of r.setups[0].ops.filter((x) => x.kind !== 'drill' && x.kind !== 'centre')) {
+      const s = opSegments(o.lines);
+      for (let i = 0; i < s.length; i += 3) if (s[i + 2] < -0.05) expect(Math.hypot(s[i] - hx, s[i + 1] - hy), o.name).toBeGreaterThan(3 + o.tool.diameter / 2 - 0.02);
+    }
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.check.collisions).toBe(0);
+  }, 900_000);
+
   it('keeps a blind hole the clamping asked cannot reach where it was, and says so', () => {
     const blind: CamInput = { ...base, tris: plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 3.3, depth: 6, point: false }) };
     const made = camProgram(blind);

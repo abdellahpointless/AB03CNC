@@ -2957,7 +2957,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // A hole clear of both by half a mm: drilled out over the gap between them.
     const betweenCales = (h: Hole) => flat && h.c[1] - h.r - 0.5 > held.lo[1] + 0.3 + caleW && h.c[1] + h.r + 0.5 < held.hi[1] - 0.3 - caleW;
     const keepHoles: Hole[] = [];
-    // Holes made from the other side with their counterbore (you): solid here down through their bottom, so no mill
+    // Holes made from the other side with their counterbore (you), or in the clamping a drill's holes were moved to:
+    // solid here down through their bottom, so no mill
     // goes down one to what lies under it (an end mill of the hole's Ø would drill it, and take the levels under it).
     const otherSide = new Set<Hole>();
     // You: a hole with a bigger one round it (a counterbore) is made in the same clamping as that one. One opening
@@ -3041,9 +3042,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       const move = d ? moveOf(d.code, k) : null;
       if (move?.ok) {
-        // Kept here (solid, no mill into it): the clamping asked drills it.
+        // Kept here, solid down through its bottom (no mill into it or under it): the clamping asked drills it.
         movedIn.add(k);
         keepHoles.push(h);
+        otherSide.add(h);
         continue;
       }
       if (move && !notes.some((n) => n.key === 'moveRefused' && n.side === move.to && n.d === d!.diameter)) notes.push({ key: 'moveRefused', setup: setups.length + 1, side: move.to, d: d!.diameter });
