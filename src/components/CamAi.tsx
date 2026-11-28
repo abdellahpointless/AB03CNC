@@ -709,7 +709,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   generateRef.current = generate;
   const result = run.state === 'done' ? run.result : null;
   // Leaving CAM AI (back, or Send to the remapper) keeps nothing of it: with a program made or being made, asked first.
-  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean } | null>(null);
+  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean; change?: boolean } | null>(null);
   const leave = (go: () => void, send = false) => (result || busy ? setLeaveAsk({ go, send }) : go());
   // Reload or closing the tab with a program made or being made: the browser asks first (hunt A1-5).
   useEffect(() => {
@@ -927,7 +927,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // not like the model until accepted (hunt B1-1). CAM AI's own leftovers (ignored, a ball too big...) were left then too.
   const lostShapes = result && madeLeft.current?.model === model ? result.notes.filter((n) => n.key === 'shapeLeft' && n.i !== undefined && !madeLeft.current!.left.has(n.i)).length : 0;
   const judged = result && lostShapes ? { ...result, lost: lostShapes } : result;
-  const mayAccept = (handEdited || lostShapes > 0) && accepted;
+  // Operations removed (made again without them) may leave what the operator finishes by hand: accepted so too (hunt B1-14).
+  const mayAccept = (handEdited || lostShapes > 0 || skip.length > 0) && accepted;
   // A tool changed by hand has no machine number: only the remapper gives it one (Send), never Download.
   const handTool = !!result?.setups.some((s) => s.ops.some((o) => o.code.endsWith('_HAND')));
   // The owner's rule: T and H a Haas takes (1-200), else no file (the remapper gives the tool a machine number).
@@ -951,12 +952,17 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   };
   // Another machine, material or stock: the program made (its tools, speeds, coolant, blank) is not for it.
   const choose = (set: () => void) => {
-    set();
-    if (result) {
-      setRun({ state: 'idle' });
-      // Later clampings' parallels were chosen on that program: their panels go with it.
-      resetLater();
-    }
+    const go = () => {
+      set();
+      if (result) {
+        setRun({ state: 'idle' });
+        // Later clampings' parallels were chosen on that program: their panels go with it.
+        resetLater();
+      }
+    };
+    // A program made goes with a change of the part's settings: asked first (in New program, asked when it opened): hunt B1-13.
+    if (result && !dialog) setLeaveAsk({ go, send: false, change: true });
+    else go();
   };
   // The clamping editor (3D view, keys and buttons): taller or shorter parallels (none below the lowest), the part
   // back or toward the operator between the jaws, the moving jaw open or closed (pushing the part back to the fixed one).
@@ -1626,7 +1632,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               </>
             )}
 
-            {judged && (handEdited || lostShapes > 0) && (
+            {judged && (handEdited || lostShapes > 0 || skip.length > 0) && (
               <section className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/40 p-2.5" aria-live="polite">
                 <p className="text-[var(--text-primary)]">
                   {[
@@ -2497,8 +2503,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
           <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[26rem] max-w-[calc(100vw-2rem)] p-5 space-y-4">
-            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(leaveAsk?.fresh ? 'camAi.ws.newAskTitle' : 'camAi.ws.leaveTitle')}</Dialog.Title>
-            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(leaveAsk?.fresh ? 'camAi.ws.newAskBody' : 'camAi.ws.leaveBody')}</Dialog.Description>
+            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(leaveAsk?.change ? 'camAi.ws.changeAskTitle' : leaveAsk?.fresh ? 'camAi.ws.newAskTitle' : 'camAi.ws.leaveTitle')}</Dialog.Title>
+            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(leaveAsk?.change ? 'camAi.ws.changeAskBody' : leaveAsk?.fresh ? 'camAi.ws.newAskBody' : 'camAi.ws.leaveBody')}</Dialog.Description>
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>
                 <button type="button" className="btn-secondary text-xs min-h-11 px-4">{t('camAi.ws.leaveStay')}</button>
@@ -2512,7 +2518,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   go?.();
                 }}
               >
-                {leaveAsk?.send ? t('camAi.send') : leaveAsk?.fresh ? t('camAi.ws.new') : t('camAi.ws.leaveConfirm')}
+                {leaveAsk?.send ? t('camAi.send') : leaveAsk?.change ? t('camAi.ws.changeAskGo') : leaveAsk?.fresh ? t('camAi.ws.new') : t('camAi.ws.leaveConfirm')}
               </button>
             </div>
           </Dialog.Content>
