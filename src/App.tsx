@@ -292,6 +292,7 @@ function Workspace() {
   const [detectedMat, setDetectedMat] = useState<string | undefined>(undefined);
   const [resolutions, setResolutions] = useState<Record<string, Tool>>({});
   const [analyzedSignature, setAnalyzedSignature] = useState<string>('');
+  const [blocksSignature, setBlocksSignature] = useState<string>('');
 
   const handleNavigateToDatabase = (machine: MachineId) => {
     setDatabaseMachine(machine);
@@ -837,6 +838,8 @@ function Workspace() {
                 setResolutions={setResolutions}
                 analyzedSignature={analyzedSignature}
                 setAnalyzedSignature={setAnalyzedSignature}
+                blocksSignature={blocksSignature}
+                setBlocksSignature={setBlocksSignature}
               />
               </motion.div>
             )}

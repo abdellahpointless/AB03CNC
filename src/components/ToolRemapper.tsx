@@ -47,6 +47,9 @@ interface ToolRemapperProps {
   /** machine + source the current analysis/output was produced from (detects stale output) */
   analyzedSignature?: string;
   setAnalyzedSignature?: (sig: string) => void;
+  /** machine + source the tool blocks were analysed from (Change tool choices never reuses another program's) */
+  blocksSignature?: string;
+  setBlocksSignature?: (sig: string) => void;
   /** Admins: opens the export History (it lives here, not in the tab bar). */
   onOpenHistory?: () => void;
 }
@@ -73,6 +76,8 @@ export default function ToolRemapper({
   setResolutions: propSetResolutions,
   analyzedSignature,
   setAnalyzedSignature,
+  blocksSignature: propBlocksSignature,
+  setBlocksSignature: propSetBlocksSignature,
   onOpenHistory,
 }: ToolRemapperProps) {
   const { t } = useT('remapper');
@@ -134,6 +139,11 @@ export default function ToolRemapper({
   const [internalBlocks, setInternalBlocks] = useState<ToolChangeBlock[]>([]);
   const blocks = propBlocks ?? internalBlocks;
   const setBlocks = propSetBlocks ?? setInternalBlocks;
+  const [internalBlocksSignature, setInternalBlocksSignature] = useState('');
+  const blocksSignature = propBlocksSignature ?? internalBlocksSignature;
+  const setBlocksSignature = propSetBlocksSignature ?? setInternalBlocksSignature;
+  // The tool blocks are the program on screen, on this machine (another program or machine: analyse again).
+  const blocksCurrent = blocks.length > 0 && blocksSignature === signatureOf(selectedMachine, sourceCode);
 
   const [internalResolutions, setInternalResolutions] = useState<Record<string, Tool>>({});
   const resolutions = propResolutions ?? internalResolutions;
@@ -248,6 +258,7 @@ N190 M30`;
     const analysis = analyzeGCode(currentSource, toolsForMachine, engineId);
     setBlocks(analysis.blocks);
     setLines(analysis.lines);
+    setBlocksSignature(signatureOf(selectedMachine, currentSource));
     setDetectedMat(analysis.detectedMaterial);
     setResolutions({}); // Reset prior manual resolutions
     setPendingToolboxAdditions([]); // Reset pending additions
@@ -348,6 +359,7 @@ N190 M30`;
   };
 
   const finalizeCodeGeneration = () => {
+    if (!blocksCurrent) { setShowConfirm(false); handleProcess(); return; }
     const { finalCode, addedFanucOffsets } = generateRemappedCode(lines, blocks, resolutions, engineId);
     if (addedFanucOffsets) {
        alert(t('alerts.fanucOffsetsAdded'));
@@ -816,7 +828,7 @@ N190 M30`;
         {/* Selector 2: Modify Resolutions button (always stable in DOM to prevent layout jitter) */}
         <button 
           onClick={() => {
-            if (blocks.length > 0 && !isStale) {
+            if (blocksCurrent && !isStale) {
               setShowModal(true);
             } else {
               handleProcess();
