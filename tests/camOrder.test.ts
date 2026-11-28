@@ -131,3 +131,32 @@ describe('operations in the order the operator gives', () => {
     expect(r.notes).toContainEqual(expect.objectContaining({ key: 'orderLocked', setup: 1 }));
   });
 });
+
+// Hunt B1-6: an operation deleted (or moved) between two of one tool's runs left that tool changed in twice in a row.
+describe('one tool change for a tool whose runs come together', () => {
+  it('goes on with the same tool, its spindle set again, when the drill between its two runs is deleted', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { stepMesh } = await import('../src/lib/step');
+    const { bounds } = await import('../src/lib/cam/geom');
+    const { haasTools } = await import('../src/lib/defaultTools');
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-pocket-hole.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
+    const part: CamInput = { tris, faces, raw, material: 'POM', brand: 'HAAS', orient: { side: 'Z+', spin: false }, tools: [...haasTools, { id: 'd6', number: 39, category: 'foret', description: 'Foret 6', diameter: 6, length: 50 }] };
+    const r0 = camProgram(part);
+    const ops = r0.setups[0].ops;
+    const k = ops.findIndex((o) => o.purpose === 'drill');
+    expect(k).toBeGreaterThan(0);
+    const twice = ops[k - 1].tool;
+    expect(ops.slice(k + 1).some((o) => o.tool.code === twice.code)).toBe(true);
+    const r = editProgram(part, r0, { [ops[k].key!]: { off: true } });
+    const changes = (code: string) => (code.match(new RegExp(`^N\\d+ T${twice.number} M6$`, 'gm')) ?? []).length;
+    // Its two runs now one after the other (the drill gone): one tool change, not two.
+    const runs = r.setups[0].ops.flatMap((o, i) => (o.tool.code === twice.code ? [i] : []));
+    expect(runs).toEqual([runs[0], runs[0] + 1]);
+    expect(changes(r.code)).toBe(1);
+    expect(changes(r0.code)).toBe(2);
+    expect(r.check.collisions).toBe(0);
+    expect(r.check.rapids).toBe(r0.check.rapids);
+  }, 900_000);
+});

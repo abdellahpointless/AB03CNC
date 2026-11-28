@@ -3894,6 +3894,16 @@ function post(input: CamInput, setups: CamSetup[], size: Vec, raw: Vec): string 
       const legacy = !!input.holes?.legacy;
       const at = !legacy && /^G00 G90 X\S+ Y\S+ S\d+ M0?3$/.test(op.lines[0] ?? '') ? 1 : 0;
       const g43 = `G00 G43 H${String(t.number).padStart(2, '0')} Z${SAFE}.${COOLANT[input.coolant ?? 'flood']}`;
+      // The same tool again right after itself in this clamping (an operation moved or deleted between): no second tool
+      // change; it goes on from SAFE, its first line setting the spindle again (hunt B1-6).
+      const prev = k > 0 ? s.ops[k - 1].tool : undefined;
+      if (at && prev && prev.number === t.number && prev.code === t.code) {
+        out.push(`(TOOLPATH ${op.name})`, SAFE_START, op.lines[0]);
+        const end = op.lines.length - (endsUp(op.lines) ? 1 : 0);
+        for (let i = 1; i < end; i++) out.push(op.lines[i]);
+        out.push(`G00 Z${SAFE}.`);
+        return;
+      }
       out.push(
         'M09',
         `(TOOLPATH ${op.name})`,
