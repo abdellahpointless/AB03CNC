@@ -187,6 +187,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Edits sent to the worker and not answered yet: checking until the last one is (two quick Undos send two).
   const pendingEdits = useRef(0);
   const [accepted, setAccepted] = useState(false);
+  const madeLeft = useRef<{ model: Model | null; left: Set<number> } | null>(null);
   const [editsDropped, setEditsDropped] = useState(false);
   // A change by hand the worker refused: the program shown stays, without it (never thrown away, nor carried on).
   const [editRefused, setEditRefused] = useState(false);
@@ -623,6 +624,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       endRemake();
       setRun({ state: 'done', result: m.result });
       plain.current = m.result;
+      // What this make leaves in the shapes, when no operation is removed: what a removed one may not lose (hunt B1-1).
+      if (!skips.length) madeLeft.current = { model, left: new Set(m.result.notes.flatMap((n) => (n.key === 'shapeLeft' && n.i !== undefined ? [n.i] : []))) };
       checkedEdits.current = { edits: {}, order: {} };
       sentEdits.current = [];
       setEditRefused(false);
@@ -700,9 +703,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
   const engineId = machine ? engineMachineId(currentRegion().id, machine) : '';
   const download = () => {
-    if (!result || !machine || checking || waiting || handTool || badNumber !== undefined || !passed(result, handEdited && accepted)) return;
+    if (!judged || !machine || checking || waiting || handTool || badNumber !== undefined || !passed(judged, mayAccept)) return;
     // The material it was cut as (for OTHER the chosen family), as the program's header names it.
-    downloadBlob(fileName, new Blob([forMachine(result.code, engineId, fileName, templatesFor ?? undefined)], { type: 'text/plain' }));
+    downloadBlob(fileName, new Blob([forMachine(judged.code, engineId, fileName, templatesFor ?? undefined)], { type: 'text/plain' }));
   };
   const storeSideStock = (v: number) => {
     setSideStock(v);
@@ -900,11 +903,16 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const toolName = useToolName();
   // A part changed by hand may be accepted as it is (the tick), never what could hit the machine (safe()).
   const handEdited = Object.keys(opEdits).length > 0 || Object.values(opOrder).some((c) => c.length > 0);
+  // Shapes the last make with no operation removed cut whole, now keeping material (an operation removed or deleted):
+  // not like the model until accepted (hunt B1-1). CAM AI's own leftovers (ignored, a ball too big...) were left then too.
+  const lostShapes = result && madeLeft.current?.model === model ? result.notes.filter((n) => n.key === 'shapeLeft' && n.i !== undefined && !madeLeft.current!.left.has(n.i)).length : 0;
+  const judged = result && lostShapes ? { ...result, lost: lostShapes } : result;
+  const mayAccept = (handEdited || lostShapes > 0) && accepted;
   // A tool changed by hand has no machine number: only the remapper gives it one (Send), never Download.
   const handTool = !!result?.setups.some((s) => s.ops.some((o) => o.code.endsWith('_HAND')));
   // The owner's rule: T and H a Haas takes (1-200), else no file (the remapper gives the tool a machine number).
   const badNumber = result ? badToolNumber(result, machine?.brand) : undefined;
-  const verdict = useVerdictOrNull(result, changed.length + pendingSkips, handEdited && accepted);
+  const verdict = useVerdictOrNull(judged, changed.length + pendingSkips, mayAccept);
   // The first side CAM AI suggests when a clamping holds badly with this one (camProgram: holdOther), as one of the ways it can lie.
   const holdOther = result?.notes.find((n) => n.key === 'holdOther');
   const holdAt = holdOther && prep ? [...prep.layouts.keys()].sort((a, b) => Number(prep.layouts[a].spin) - Number(prep.layouts[b].spin)).find((i) => prep.layouts[i].side === holdOther.side) ?? -1 : -1;
@@ -1190,6 +1198,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         { label: t('camAi.ws.check.stops'), value: result.stops ? String(result.stops) : t('camAi.ws.check.none'), bad: result.stops > 0 },
         { label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 },
         { label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !accepted },
+        { label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !accepted },
         { label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : 'camAi.ws.check.no'), bad: !result.setups.every((s) => s.physics.ok) },
         { label: t('camAi.ws.check.cutting'), value: t(result.setups.some((s) => s.ops.some((o) => o.unsafe)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.unsafe)) },
         { label: t('camAi.ws.check.order'), value: t(result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) },
@@ -1198,7 +1207,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Changes waiting for Make again (any kind: typed, removed, a clamping) are no issue: the chip says they wait, alike for all.
   const pendingMake = waiting || changed.length + pendingSkips > 0;
   // A lock with no row of its own (a hold refused, the floor hit) stays an issue: only the changes waiting are not.
-  const issues = Math.max(result && !passed(result, handEdited && accepted) ? 1 : 0, checks.filter((c) => c.bad).length);
+  const issues = Math.max(judged && !passed(judged, mayAccept) ? 1 : 0, checks.filter((c) => c.bad).length);
   const collapseBtn = 'no-glass w-8 h-8 grid place-items-center rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]';
   const barBtn = 'no-glass h-8 shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 rounded-[8px] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40 disabled:hover:bg-transparent';
   const menuItem = 'no-glass w-full flex items-center gap-2.5 h-9 px-2.5 rounded-[6px] text-[13px] text-left text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40';
@@ -1597,16 +1606,17 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               </>
             )}
 
-            {result && handEdited && (
+            {judged && (handEdited || lostShapes > 0) && (
               <section className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/40 p-2.5" aria-live="polite">
                 <p className="text-[var(--text-primary)]">
                   {[
                     Object.keys(opEdits).length ? t('camAi.opEdit.changed', { count: Object.keys(opEdits).length }) : '',
                     Object.values(opOrder).some((c) => c.length > 0) ? t('camAi.opEdit.moved') : '',
-                    alike(result) ? t('camAi.opEdit.alike', { pct: fmt(result.match * 100, 1) }) : t('camAi.opEdit.differs', { pct: fmt(result.match * 100, 1), mm3: fmt(result.gouge, 0) }),
+                    alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
+                    lostShapes ? t('camAi.shapesLost', { count: lostShapes }) : '',
                   ].filter(Boolean).join(' ')}
                 </p>
-                {safeButHold(result) && (!alike(result) || result.misplaced > 0) && (
+                {safeButHold(judged) && (!alike(judged) || judged.misplaced > 0) && (
                   <label className="flex items-center gap-2 min-h-9 text-[var(--text-primary)]">
                     <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
                     {t('camAi.opEdit.accept')}

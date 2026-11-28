@@ -71,6 +71,8 @@ export interface ShapeRow {
 export interface CamSummary {
   code: string;
   match: number;
+  /** The page's (never the worker's): shapes the last make with no operation removed cut whole that keep material now. */
+  lost?: number;
   minutes: number;
   toolChanges: number;
   collisions: number;
