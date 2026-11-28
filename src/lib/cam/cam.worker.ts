@@ -9,7 +9,7 @@ import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
-import { recognizeFaces, shapeSize, type FeatureKind } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, type FeatureKind } from './recognize';
 import { bounds } from './geom';
 import { pdfInfo } from '../pdfTitle';
 import { partTypeOf, type PartType } from './partType';
@@ -61,6 +61,8 @@ export interface ShapeRow {
   count: number;
   /** Its exact faces (faceOf's ids). */
   faces: number[];
+  /** The operator may ignore it or move it to another clamping (recognize.ts: shapeEditable). */
+  editable: boolean;
 }
 
 /** What the page shows of the result (the program and its proof, without the paths). */
@@ -245,7 +247,7 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
     let features: ShapeRow[] | null = null;
     try {
-      if (faces) features = recognizeFaces(tris, faces).features.map((f) => ({ kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces }));
+      if (faces) features = recognizeFaces(tris, faces).features.map((f) => ({ kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces, editable: shapeEditable(f, bounds(tris)) }));
     } catch (err) {
       console.error(err);
     }

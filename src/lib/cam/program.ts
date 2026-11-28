@@ -10,7 +10,7 @@ import { CALE_HEIGHTS } from '../cales';
 import { turnPhrase } from '../fixTurns';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
 import { exactFaces, faceEdges } from './faces';
-import { recognizeFaces, shapeSize, type Feature } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, type Feature, type Recognition } from './recognize';
 import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
@@ -60,6 +60,13 @@ export interface CamInput {
   /** A drill's holes made in another clamping (you): the clamping's side up it was made in, the drill's code, the side up of
    * the clamping to drill them in. Left where that clamping reaches the hole (the same hole from its side), else refused (moveRefused). */
   moves?: { from: string; code: string; to: string }[];
+  /**
+   * Step 4 (you): a STEP model's shapes (recognizeFaces' features, by index) left as they are: never cut, their room
+   * kept as stock (the check accepts what is left in them, nothing cut into them).
+   */
+  ignoreShapes?: number[];
+  /** Step 4 (you): a shape made in the clamping with that side up (one of the sides it is reached from); the clampings before keep its room as stock. */
+  moveShapes?: { i: number; to: string }[];
   /** A STEP model's exact face of each triangle of tris (-1: none; step.ts: stepMesh): its shapes fitted exactly (faces.ts). */
   faces?: Int32Array;
   /** Template tool codes the operator does not have, and the ones picked in their place. */
@@ -1603,7 +1610,7 @@ function madeBy(tris: ArrayLike<number>, list: number[][], g: ReturnType<typeof 
   });
 }
 
-export function checkProgram(tris: ArrayLike<number>, code: string, brand?: string, speeds?: MachineSpeeds, pose?: CamResult['pose'], corners?: Corner[], shapeTris?: number[][]): CamCheck {
+export function checkProgram(tris: ArrayLike<number>, code: string, brand?: string, speeds?: MachineSpeeds, pose?: CamResult['pose'], corners?: Corner[], shapeTris?: number[][], keepLeft?: (p: Vec) => boolean): CamCheck {
   const tp = parseToolpath(code, speeds ?? speedsFor(brand));
   const an = analyseProgram(tp, { jawHeight: JAW });
   const sim = buildInput(tp, an);
@@ -1624,7 +1631,11 @@ export function checkProgram(tris: ArrayLike<number>, code: string, brand?: stri
         const q = apply(c.M, p).map((v, k) => v + c.b[k]);
         return q[2] > c.z - e && q[2] < c.above + e && inside(c.region, [q[0], q[1]]) !== 0;
       });
-    const accepted = grown?.length ? within(grown) : undefined;
+    // Step 4: what is left in an ignored shape's room (keepLeft, the model's frame) is accepted as well.
+    const Rt = transpose(pose.R);
+    const kept = keepLeft && ((p: Vec) => keepLeft(apply(Rt, [p[0] - pose.t[0], p[1] - pose.t[1], p[2] - pose.t[2]])));
+    const inCorner = grown?.length ? within(grown) : undefined;
+    const accepted = inCorner && kept ? (p: Vec) => inCorner(p) || kept(p) : (inCorner ?? kept);
     const cutOk = grown?.some((c) => c.cut) ? within(grown.filter((c) => c.cut)) : undefined;
     const occ = voxelize(tris, pose.R, pose.t, g);
     diff = differences({ g, occ }, 2, accepted, cutOk);
@@ -1903,7 +1914,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   // The simulation has no vise floor (docs/knowledge): a clamping with a cut within 0.5 mm of it is noted, and locks the program.
   const floorHits: CamNote[] = r.setups.flatMap((s, i) => (s.vise && s.ops.some((op) => lowest(op.lines) < s.vise!.floor + 0.5 - 1e-6) ? [{ key: 'floorHit' as const, setup: i + 1 }] : []));
   r = { ...r, notes: [...r.notes.filter((n) => n.key !== 'floorHit'), ...floorHits] };
-  const again = (code: string) => checkProgram(input.tris, code, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
+  const again = (code: string) => checkProgram(input.tris, code, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
   let code = r.code;
   let check = again(code);
   if (check.rapids && check.grazes.length === check.rapids) {
@@ -1952,6 +1963,100 @@ function shapeTrisOf(input: CamInput): number[][] | undefined {
 }
 const trisOf = new WeakMap<Int32Array, number[][]>();
 
+/** A STEP model's shapes' rooms (recognize.ts, opts.rooms: the same shapes, in the same order): step 4's kept rooms. */
+function modelRooms(input: CamInput): Recognition['rooms'] {
+  const f = input.faces;
+  if (!f || f.length !== input.tris.length / 9) return undefined;
+  if (!roomsOf.has(f)) roomsOf.set(f, recognizeFaces(input.tris, f, undefined, { rooms: true }).rooms);
+  return roomsOf.get(f);
+}
+const roomsOf = new WeakMap<Int32Array, Recognition['rooms']>();
+
+/** Step 4: only the shapes the operator may change (shapeEditable), each once, a move only to a side the shape is reached from. */
+function shapeEditsOf(input: CamInput): CamInput {
+  if (!input.ignoreShapes?.length && !input.moveShapes?.length) return input;
+  const shapes = modelShapes(input);
+  if (!shapes) return { ...input, ignoreShapes: undefined, moveShapes: undefined };
+  const box = bounds(input.tris);
+  const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < shapes.length && shapeEditable(shapes[i], box);
+  const ignore = [...new Set(input.ignoreShapes ?? [])].filter(ok);
+  const move = (input.moveShapes ?? []).filter((m, j, all) => ok(m.i) && !ignore.includes(m.i) && shapes[m.i].from.includes(m.to) && all.findIndex((x) => x.i === m.i) === j);
+  return { ...input, ignoreShapes: ignore.length ? ignore : undefined, moveShapes: move.length ? move : undefined };
+}
+
+/** Step 4: the shapes a clamping keeps as stock: those ignored, and those moved to a clamping still to come (not this one). */
+export function keptShapes(input: Pick<CamInput, 'ignoreShapes' | 'moveShapes'>, side: string, before: string[]): number[] {
+  const out = new Set(input.ignoreShapes ?? []);
+  for (const m of input.moveShapes ?? []) if (m.to !== side && !before.includes(m.to)) out.add(m.i);
+  return [...out];
+}
+
+/**
+ * Step 4: a clamping's kept rooms (keptShapes) as stock seen from its top (frame: the model's point -> the clamping's):
+ * at a level, each column of their cells (the recognizer's grid) whose top is at or over it (nothing is cut under kept
+ * stock either), joined, less half a cell (a neighbour's room is never held). Null: none kept here.
+ */
+function keptRooms(input: CamInput, kept: number[], frame: (p: Vec) => Vec): ((z: number) => Region) | null {
+  const rooms = kept.length ? modelRooms(input) : undefined;
+  if (!rooms) return null;
+  const { min, st, off, n } = rooms;
+  const centre = (i: number, j: number, k: number): Vec => [min[0] + (i + 0.5 + off[0]) * st[0], min[1] + (j + 0.5 + off[1]) * st[1], min[2] + (k + 0.5 + off[2]) * st[2]];
+  // Which model axis lies along the clamping's X, Y, Z (a turn of the 24), and the cells' size along them.
+  const o = frame(centre(0, 0, 0));
+  const ax = [0, 1, 2].map((a) => [0, 1, 2].find((k) => Math.abs(frame(centre(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0))[a] - o[a]) > 1e-9)!);
+  const ext = ax.map((k) => st[k]);
+  const cols = new Map<number, { x: number; y: number; top: number }>();
+  for (const i of kept)
+    for (const id of rooms.cells[i] ?? []) {
+      const idx = [id % n[0], Math.floor(id / n[0]) % n[1], Math.floor(id / (n[0] * n[1]))];
+      const q = frame(centre(idx[0], idx[1], idx[2]));
+      const key = idx[ax[0]] * n[ax[1]] + idx[ax[1]];
+      const c = cols.get(key);
+      if (!c) cols.set(key, { x: q[0], y: q[1], top: q[2] + ext[2] / 2 });
+      else c.top = Math.max(c.top, q[2] + ext[2] / 2);
+    }
+  if (!cols.size) return null;
+  const list = [...cols.values()].sort((p, q) => p.y - q.y || p.x - q.x);
+  const e = Math.min(ext[0], ext[1]) / 2;
+  return (z: number) => {
+    // Runs along X in each row, one rectangle each.
+    const rects: Region = [];
+    let run: { x0: number; x1: number; y: number } | null = null;
+    for (const c of list) {
+      if (c.top < z - 1e-6) continue;
+      if (run && Math.abs(c.y - run.y) < 1e-6 && Math.abs(c.x - ext[0] - run.x1) < 1e-6) run.x1 = c.x;
+      else {
+        if (run) rects.push([[run.x0 - ext[0] / 2, run.y - ext[1] / 2], [run.x1 + ext[0] / 2, run.y - ext[1] / 2], [run.x1 + ext[0] / 2, run.y + ext[1] / 2], [run.x0 - ext[0] / 2, run.y + ext[1] / 2]]);
+        run = { x0: c.x, x1: c.x, y: c.y };
+      }
+    }
+    if (run) rects.push([[run.x0 - ext[0] / 2, run.y - ext[1] / 2], [run.x1 + ext[0] / 2, run.y - ext[1] / 2], [run.x1 + ext[0] / 2, run.y + ext[1] / 2], [run.x0 - ext[0] / 2, run.y + ext[1] / 2]]);
+    return rects.length ? offset(union(rects, []), -e) : [];
+  };
+}
+
+/** Step 4: whether a point of the model's frame lies in an ignored shape's room (a cell of it, or next to one). */
+function ignoredAt(input: CamInput): ((p: Vec) => boolean) | undefined {
+  const rooms = input.ignoreShapes?.length ? modelRooms(input) : undefined;
+  if (!rooms) return undefined;
+  const { min, st, off, n } = rooms;
+  const mask = new Uint8Array(n[0] * n[1] * n[2]);
+  for (const i of input.ignoreShapes!)
+    for (const id of rooms.cells[i] ?? []) {
+      const [a, b, c] = [id % n[0], Math.floor(id / n[0]) % n[1], Math.floor(id / (n[0] * n[1]))];
+      for (let dk = -1; dk <= 1; dk++)
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const [i2, j2, k2] = [a + di, b + dj, c + dk];
+            if (i2 >= 0 && j2 >= 0 && k2 >= 0 && i2 < n[0] && j2 < n[1] && k2 < n[2]) mask[(k2 * n[1] + j2) * n[0] + i2] = 1;
+          }
+    }
+  return (p) => {
+    const q = [0, 1, 2].map((k) => Math.round((p[k] - min[k]) / st[k] - 0.5 - off[k]));
+    return q.every((v, k) => v >= 0 && v < n[k]) && mask[(q[2] * n[1] + q[1]) * n[0] + q[0]] === 1;
+  };
+}
+
 /**
  * Phase 3's check (A045): each of the model's shapes against the simulated part. The material left (the check's pieces,
  * in the program's frame: pose) goes to the shape whose box holds most of it; a shape left with 1 mm³ or more is named,
@@ -1986,7 +2091,7 @@ export function shapeNotes(input: CamInput, pose: CamResult['pose'], pieces: Pie
   }
   const r1 = (v: number) => Math.round(v * 10) / 10;
   return [...left]
-    .filter(([, mm3]) => mm3 >= 1)
+    .filter(([i, mm3]) => mm3 >= 1 && !input.ignoreShapes?.includes(i))
     .map(([i, mm3]) => {
       const f = shapes[i];
       const b = boxes[i]!;
@@ -2067,6 +2172,7 @@ export const gougeOf = (c: CamCheck) => Math.round(c.pieces.reduce((t, p) => t +
  * collision, held safely) that takes the least time kept. `progress` after each try.
  */
 export function camProgram(input: CamInput, progress: (done: number, of: number) => void = () => {}): CamResult & { check: CamCheck } {
+  input = shapeEditsOf(input);
   const r = planOnce(input, progress);
   // You (2026-11-27): a clamping with no good way of holding the part (only the POM nest, or the vise does not hold it) with
   // the operator's side up first is an error, and the first side that holds every clamping in the vise is suggested
@@ -2078,7 +2184,7 @@ export function camProgram(input: CamInput, progress: (done: number, of: number)
   for (const side of [flip, ...SIDES.map((x) => x.name).filter((x) => x !== flip && x !== up.name)]) {
     let alt: CamResult & { check: CamCheck };
     try {
-      alt = planOnce({ ...input, orient: { side, spin: false }, noNest: true, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, skip: undefined, finish: undefined, reserve: undefined }, () => {});
+      alt = planOnce({ ...input, orient: { side, spin: false }, noNest: true, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }, () => {});
     } catch {
       continue;
     }
@@ -2156,7 +2262,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
     const words = shopStyle(r.code, input.brand, (c) => shorten(c, true)).code;
     const arced = arcs(words);
     const was = r.check;
-    const c = arced === words ? was : checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
+    const c = arced === words ? was : checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
     // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
     const ok =
       arced !== words &&
@@ -2174,7 +2280,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
     // way (checked again, kept when nothing is worse).
     const finer = finerRapids(code, input.brand, input.speeds);
     if (finer !== code) {
-      const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
+      const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
       if (f.match >= check.match - 0.0005 && f.collisions <= check.collisions && f.rapids <= check.rapids && f.cales <= check.cales && f.misplaced <= check.misplaced && gougeOf(f) <= gougeOf(check)) [code, check] = [finer, f];
     }
     // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too.
@@ -2266,7 +2372,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const edges = exact && input.faces ? faceEdges(tris, input.faces) : [];
   // Its shapes (recognize.ts): its holes taken from them (phase 3).
   const shapes = exact ? modelShapes(input) : undefined;
-  const featuresOf = (side: (typeof SIDES)[number], spin = false, turn?: Mat3) => sideFeatures(tris, side, spin, turn, exact, shapes);
+  // Step 4 (you): a shape ignored is no side's; one moved, only the side it was moved to's (its holes drilled there).
+  const shapesFor = (side: string) => shapes?.filter((_, i) => !input.ignoreShapes?.includes(i) && !input.moveShapes?.some((m) => m.i === i && m.to !== side));
+  const featuresOf = (side: (typeof SIDES)[number], spin = false, turn?: Mat3) => sideFeatures(tris, side, spin, turn, exact, shapesFor(side.name));
   const feats = SIDES.map((s, si) => featuresOf(s, spun(si)));
   // The operator's turn of clamping 1 (its side up the one asked, orient), used as given.
   const frame0 = frameAt(input, 0);
@@ -2928,9 +3036,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const samples = [...new Set([...Array.from({ length: Math.ceil(H / 0.5) + 1 }, (_, i) => -i * 0.5), ...floors.flatMap((z) => [z + 0.002, z - 0.002])])].filter((z) => z <= 0 && z >= -H).sort((p, q) => q - p);
     let above: Region = [];
     let si2 = 0;
+    // Step 4 (you): the shapes ignored, or moved to a clamping still to come: their rooms kept as stock here.
+    const kept = shapes ? keptShapes(input, side.name, setups.map((x) => x.side)) : [];
+    const keptAt = keptRooms(input, kept, (p) => apply(R, [p[0] + c0[0], p[1] + c0[1], p[2] + c0[2]]).map((v, k) => v + t[k]) as Vec);
     const keepAt = (z: number): Region => {
       while (si2 < samples.length && samples[si2] > z + 0.001) above = union(above, slice(P, samples[si2++]));
       let k = union(above, slice(P, z + 0.001));
+      if (keptAt) k = union(k, keptAt(z));
       const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h))).map((h) => circle(h.c, h.r));
       if (disks.length) k = union(k, disks);
       // The operator's side stock: the walls are left that much out.
@@ -3245,6 +3357,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         return room;
       };
       const items = shapes.flatMap((sh, i): BallItem[] => {
+        if (kept.includes(i)) return [];
         if (doneBall.has(i) || sh.from[0] !== side.name || !['sphere', 'dome', 'cone'].includes(sh.kind) || sh.d === undefined) return [];
         const b = sh.box ? [0, 1, 2, 3, 4, 5, 6, 7].map((q) => toFrame([0, 1, 2].map((k) => sh.box![(q >> k) & 1 ? k + 3 : k]) as Vec)) : [];
         const lo = b.length ? [0, 1, 2].map((k) => Math.min(...b.map((p) => p[k]))) : [];
@@ -3278,7 +3391,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     // You (Beta 2): a chamfer is cut once. A 45° face is a chamfer from two sides; one a clamping before cut is done.
     const cutBefore = new Set(setups.flatMap((x) => x.chamfered ?? []));
-    const fresh = f.chamfers.filter((c) => c.tris.some((k) => !cutBefore.has(k)));
+    const keptTris = new Set(kept.flatMap((i) => shapeTrisOf(input)?.[i] ?? []));
+    const fresh = f.chamfers.filter((c) => c.tris.some((k) => !cutBefore.has(k)) && !c.tris.every((k) => keptTris.has(k)));
     let chamfered: number[] | undefined;
     // The owner (2026-11-28): a countersink of another angle than 90° is made with the 90° tool, to its Ø at the face.
     // A STEP model's, this clamping facing it, once: the graver round the hole as for a 90° one (its tip 0.3 under, 0.3
@@ -3289,7 +3403,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const done = new Set(setups.flatMap((x) => x.sunk ?? []));
       const byId = new Map(exact.map((e) => [e.id, e]));
       shapes.forEach((sh, i) => {
-        if (sh.kind !== 'countersink' || Math.abs((sh.angle ?? 90) - 90) <= 1 || done.has(i) || sh.from[0] !== side.name || sh.d === undefined) return;
+        if (sh.kind !== 'countersink' || Math.abs((sh.angle ?? 90) - 90) <= 1 || done.has(i) || kept.includes(i) || sh.from[0] !== side.name || sh.d === undefined) return;
         const cone = byId.get(sh.faces[0]);
         const hole = shapes.find((x) => (x.kind === 'hole' || x.kind === 'bore') && x.axis === sh.axis && x.at && sh.at && Math.hypot(x.at[0] - sh.at[0], x.at[1] - sh.at[1]) < 0.01);
         if (!cone || !hole?.d) return;

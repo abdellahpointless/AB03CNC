@@ -142,6 +142,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const finishTris = useMemo(() => finishWalls.flat(), [finishWalls]);
   // A STEP model's shapes, alike ones (kind, sizes, sides) in one row; the row picked (or under the mouse) shown pink.
   const [shapeOn, setShapeOn] = useState<string | null>(null);
+  // Step 4 (you): shapes left uncut, and shapes made in another clamping (by the side it has up).
+  const [shapeIgnore, setShapeIgnore] = useState<number[]>([]);
+  const [shapeMove, setShapeMove] = useState<{ i: number; to: string }[]>([]);
   const [shapeHover, setShapeHover] = useState<string | null>(null);
   const shapeRows = useMemo(() => {
     const rows = new Map<string, { key: string; ids: number[] } & NonNullable<Prepared['features']>[number]>();
@@ -426,6 +429,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setPickWalls(false);
     setShapeOn(null);
     setShapeHover(null);
+    setShapeIgnore([]);
+    setShapeMove([]);
     setWhite(undefined);
     setPickWhite(false);
     setLocked1(false);
@@ -559,6 +564,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       sideStock: sideStock || undefined,
       jawGap: gapMm,
       moves: moves.length ? moves : undefined,
+      ignoreShapes: shapeIgnore.length ? shapeIgnore : undefined,
+      moveShapes: shapeMove.length ? shapeMove : undefined,
       exclude: with_.exclude,
       prefer: with_.prefer,
       second: turned[1] ? upOf(turned[1].R) : second && second.side !== opposite(chosen.side) ? second.side : undefined,
@@ -768,6 +775,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       setLaterX({});
       setTurned({});
       setMoves([]);
+      setShapeMove([]);
     }
     if (prep) setTotals(prep.layouts[i].size.map((v, k) => String(Math.round((v + AUTO_EXCESS[k]) * 10) / 10)));
   };
@@ -2247,6 +2255,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 const on = shapeOn === r.key;
                 const mm3 = r.ids.reduce((sum, i) => sum + (left.get(i) ?? 0), 0);
                 const ops = [...new Set(r.ids.flatMap((i) => result?.made?.[i] ?? []))].sort((p, q) => p - q).map((k) => `OP${(k + 1) * 10}`).join(' · ');
+                const ignored = r.ids.every((i) => shapeIgnore.includes(i));
                 return (
                   <li key={r.key}>
                     <button
@@ -2266,7 +2275,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                         {(r.ids.length > 1 || r.count > 1) && <span className="text-xs text-[var(--text-secondary)] tabular-nums">{t('camAi.shape.count', { n: r.ids.length * r.count })}</span>}
                       </span>
                       <span className="flex items-center gap-1 text-xs">
-                        {result ? (
+                        {ignored ? (
+                          <span className="text-[var(--text-secondary)]">{t('camAi.shape.ignored')}</span>
+                        ) : result ? (
                           mm3 >= 1 ? (
                             <span className="text-[var(--orange-text)]"><AlertTriangle size={12} className="inline -mt-0.5 mr-1" aria-hidden />{t('camAi.shape.left', { mm3: fmt(mm3, 0) })}{ops && ` · ${ops}`}</span>
                           ) : (
@@ -2277,6 +2288,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                         )}
                       </span>
                     </button>
+                    {on && shapeActions(r, ignored)}
                   </li>
                 );
               })}
@@ -2286,6 +2298,58 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <p className="text-[var(--text-secondary)]">{t('camAi.shape.none')}</p>
         )}
       </section>
+    );
+  }
+
+  /**
+   * Step 4 (you): a picked shape left uncut, or made in another clamping that reaches all of it (once a program is made);
+   * a change to a made program goes in the change list (Make again), before one it is simply used.
+   */
+  function shapeActions(r: (typeof shapeRows)[number], ignored: boolean) {
+    if (!r.editable) return <p className="px-2 pt-1 pb-2 text-xs text-[var(--text-secondary)]">{t('camAi.shape.fixed')}</p>;
+    const what = { shape: t(`camAi.kind.${r.kind}`), size: r.size };
+    const to = shapeMove.find((m) => r.ids.includes(m.i))?.to ?? '';
+    const sides = result ? result.setups.map((x, j) => ({ side: x.side, op: (j + 1) * 10 })).filter((x) => r.from.includes(x.side)) : [];
+    return (
+      <div className="px-2 pt-1.5 pb-2 space-y-2">
+        <label className="flex items-center gap-2 min-h-9 text-[13px] text-[var(--text-primary)]">
+          <input
+            type="checkbox"
+            className="w-4 h-4 accent-[#ec4899]"
+            checked={ignored}
+            disabled={busy}
+            onChange={(e) => {
+              const was = { ignore: shapeIgnore, move: shapeMove };
+              const on = e.target.checked;
+              setShapeIgnore(on ? [...new Set([...shapeIgnore, ...r.ids])] : shapeIgnore.filter((i) => !r.ids.includes(i)));
+              if (on) setShapeMove(shapeMove.filter((m) => !r.ids.includes(m.i)));
+              if (result) addChange({ label: t(on ? 'camAi.changes.shapeIgnored' : 'camAi.changes.shapeKept', what), undo: () => { setShapeIgnore(was.ignore); setShapeMove(was.move); } });
+            }}
+          />
+          {t('camAi.shape.ignore')}
+        </label>
+        {!ignored && sides.length > 1 && (
+          <label className="block space-y-1">
+            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.shape.makeIn')}</span>
+            <select
+              className="aurora-input w-full h-9 py-0 text-[13px]"
+              value={to}
+              disabled={busy}
+              onChange={(e) => {
+                const v = e.target.value;
+                const was = shapeMove;
+                setShapeMove([...shapeMove.filter((m) => !r.ids.includes(m.i)), ...(v ? r.ids.map((i) => ({ i, to: v })) : [])]);
+                const op = sides.find((x) => x.side === v)?.op;
+                addChange({ label: v ? t('camAi.changes.shapeMoved', { ...what, op }) : t('camAi.changes.shapeMovedBack', what), undo: () => setShapeMove(was) });
+              }}
+            >
+              <option value="">{t('camAi.shape.makeHere')}</option>
+              {sides.map((x) => <option key={x.side} value={x.side}>{t('camAi.shape.makeOp', { op: x.op, side: x.side })}</option>)}
+            </select>
+            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.shape.moveHint')}</span>
+          </label>
+        )}
+      </div>
     );
   }
 

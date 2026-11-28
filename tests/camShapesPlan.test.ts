@@ -1,19 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram } from '../src/lib/cam/program';
+import { camProgram, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { exactFaces } from '../src/lib/cam/faces';
 import { SIDES, sideFeatures } from '../src/lib/cam/features';
-import { recognizeFaces, shapeSize } from '../src/lib/cam/recognize';
+import { recognizeFaces, shapeEditable, shapeSize } from '../src/lib/cam/recognize';
 
 /** Phase 3, step 1: every shape of a STEP model checked against the simulated program; one left uncut is named. */
-const plan = async (name: string, material = 'MS') => {
+const plan = async (name: string, material = 'MS', edits: Pick<CamInput, 'ignoreShapes' | 'moveShapes'> = {}) => {
   const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
   const b = bounds(tris);
   const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
-  return camProgram({ material, tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw });
+  return camProgram({ material, tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw, ...edits });
 };
 const shapeNotes = (r: Awaited<ReturnType<typeof plan>>) => r.notes.filter((n) => n.key === 'shapeLeft' || n.key === 'shapeNoReach');
 
@@ -54,6 +54,44 @@ describe('step 4: the shapes list', () => {
     expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
     const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/step-foot-under-body.step')));
     expect(recognizeFaces(tris, faces).features.map((f, i) => `${f.kind} ${r.check.made?.[i]?.join(',')}`)).toEqual(['hole 0', 'countersink 0', 'step 1', 'boss 1', 'notch 0']);
+  }, 180_000);
+});
+
+describe('step 4: a shape ignored or made in another clamping (you)', () => {
+  // feat-pocket-hole: 0 the Ø6 hole through the pocket's floor (from Z+ and Z-), 1 the pocket (from Z+).
+  const ops = (r: Awaited<ReturnType<typeof plan>>) => r.setups.map((s) => `${s.side}: ${s.ops.map((o) => o.name).join(' ')}`);
+  it('the pocket ignored: not milled, what stays in it accepted and not named; the hole still drilled', async () => {
+    const r = await plan('feat-pocket-hole', 'POM', { ignoreShapes: [1] });
+    expect(ops(r)).toEqual(['Z+: PLAN FRAESEN_20MM BOHREN_6MM', 'Z-: PLAN']);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.pieces).toEqual([]);
+    expect(r.check.collisions).toBe(0);
+    expect(shapeNotes(r)).toEqual([]);
+    expect(r.check.made).toEqual([[0], []]);
+  }, 180_000);
+  it('the hole ignored: not drilled', async () => {
+    const r = await plan('feat-pocket-hole', 'POM', { ignoreShapes: [0] });
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill')).toBe(false);
+    expect(r.check.pieces).toEqual([]);
+    expect(r.check.made).toEqual([[], [0]]);
+  }, 180_000);
+  it('the hole made with Z- up: drilled in the second clamping, the first keeps it as stock', async () => {
+    const r = await plan('feat-pocket-hole', 'POM', { moveShapes: [{ i: 0, to: 'Z-' }] });
+    expect(r.setups[0].ops.some((o) => o.purpose === 'drill')).toBe(false);
+    expect(r.setups[1].ops.some((o) => o.purpose === 'drill')).toBe(true);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.collisions).toBe(0);
+    expect(r.check.made).toEqual([[1], [0]]);
+  }, 180_000);
+  it('only inside shapes: one on the outline (a step, a notch, a boss) is made as planned, whatever is asked', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/step-foot-under-body.step')));
+    const b = bounds(tris);
+    expect(recognizeFaces(tris, faces).features.map((f) => `${f.kind} ${shapeEditable(f, b)}`)).toEqual(['hole true', 'countersink true', 'step false', 'boss false', 'notch false']);
+    // The notch asked to be ignored, and to be made in a side it is not reached from: neither is.
+    const r = await plan('step-foot-under-body', 'POM', { ignoreShapes: [4], moveShapes: [{ i: 0, to: 'X+' }] });
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.check.match).toBeGreaterThan(0.999);
+    expect(r.check.made?.[4]).toEqual([0]);
   }, 180_000);
 });
 

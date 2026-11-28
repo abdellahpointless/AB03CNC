@@ -392,6 +392,14 @@ High confidence assumptions. Treat as premises.
 
 Medium confidence. Use but flag if contradicted.
 
+### A050: The shapes list, ignored and moved shapes (step 4)
+
+- **Type:** inferred
+- **Assumption:** A STEP model's shapes are listed with their sizes (A047), the sides a straight tool reaches each from, and once made, the clampings that cut it (from the check's grid) or what it leaves. The operator may ignore a shape (never cut, its room kept as stock in every clamping, what stays in it accepted by the check, nothing cut into it) or make it in another clamping that reaches all of it (the clampings before keep its room as stock). Only shapes inside the part: holes, bores, counterbores, countersinks, tapers, ball recesses, and pockets, recesses, slots and windows off the outline. A shape on the outline (a step, a notch, an open slot) keeps its plan: ignoring a through notch made CAM AI hold the part in the POM nest.
+- **Source:** CAM AI, step 4 asked by the owner (2026-11-28)
+- **Validated:** 2026-11-28
+- **Context:** Page (CamAi.tsx), planner (program.ts), shape engine (recognize.ts)
+
 ### A048: Planning from the shapes (phase 3)
 
 - **Type:** inferred
@@ -525,4 +533,5 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: A045 from the owner (step 2 of the shape engine); A046 the rule CAM AI wrote for shapes that meet, with 24 test parts and their answer keys.
 - 2026-11-28: the owner's list of geometries to detect; A047 the sizes CAM AI chose to name them (bores, slots, recesses, ribs, arcs, drafts). Threads are not in STEP geometry.
 - 2026-11-28: phase 3 (3.1 to 3.4) built: A048.
+- 2026-11-28: step 4 built: A050 (the shapes list; ignore and move for inside shapes).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).

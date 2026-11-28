@@ -129,12 +129,32 @@ export function shapeSize(f: Feature): string {
   return [0, 1, 2].map((k) => n(f.box![k + 3] - f.box![k])).join(' × ') + (f.corner !== undefined ? ` R${n(f.corner)}` : '');
 }
 
+/**
+ * Step 4: a shape the operator may ignore or move to another clamping: one inside the part (a hole not broken open, a
+ * pocket, recess, slot or window whose room keeps off the part's outline: bb, the model's box), reached along an axis.
+ * Not a shape on the outline (a step, a notch, an open slot: keeping it as stock changed how the part is held), nor
+ * T-slots, angled holes, grooves, the edges' shapes or the 3D ones (the owner, 2026-11-28: for now).
+ */
+export function shapeEditable(f: Feature, bb: { min: Vec; max: Vec }): boolean {
+  if (!f.from.length) return false;
+  if (['hole', 'bore', 'counterbore', 'countersink', 'taper', 'sphere'].includes(f.kind)) return !f.open;
+  if (!['pocket', 'recess', 'slot', 'window'].includes(f.kind) || !f.box) return false;
+  const k = AX.indexOf(f.from[0][0] as 'X');
+  return others(k).every((q) => f.box![q] > bb.min[q] + 0.01 && f.box![q + 3] < bb.max[q] - 0.01);
+}
+
 export interface Recognition {
   features: Feature[];
   /** Material between the part and its box no shape explains (mm³ and where): to name, never to clean up blind. */
   unexplained: { mm3: number; box: Box6 }[];
   /** Faces no shape is made of (other than the box's own: the stock's faces). */
   unowned: number[];
+  /**
+   * Asked for (opts.rooms): each shape's room, the empty cells of the check's grid it removes (cell (i, j, k) is id
+   * (k * n[1] + j) * n[0] + i, its centre min + (i + 0.5 + off) * st...); null for a shape made after the check (a T-slot's
+   * wings, an undercut, a groove round a pin).
+   */
+  rooms?: { min: Vec; st: Vec; off: Vec; n: number[]; cells: (Int32Array | null)[] };
 }
 
 const AX = ['X', 'Y', 'Z'] as const;
@@ -314,7 +334,7 @@ interface Rec {
 }
 
 /** The shapes of a STEP model: P its triangles (the model's frame), faceOf each one's exact face. */
-export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, faces: ExactFace[] = exactFaces(P, faceOf), opts: { leaveOut?: FeatureKind[] } = {}): Recognition {
+export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, faces: ExactFace[] = exactFaces(P, faceOf), opts: { leaveOut?: FeatureKind[]; rooms?: boolean } = {}): Recognition {
   const bb = bounds(P);
   const byId = new Map(faces.map((f) => [f.id, f]));
   const features: Feature[] = [];
@@ -931,7 +951,8 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
   // 7. The check: the material between the part and its box, every bit of it explained by a shape (a test leaves some
   // out to see the check name them).
   const kept = features.filter((f) => !opts.leaveOut?.includes(f.kind));
-  const { unexplained, undercuts } = check(P, grid, kept, cellsOf, byId, reach);
+  const roomOf = opts.rooms ? new Map<Feature, number[]>() : undefined;
+  const { unexplained, undercuts } = check(P, grid, kept, cellsOf, byId, reach, roomOf);
   // Undercuts: room no straight tool along any axis reaches, under the part, next to a milled shape a side-cutting tool
   // (a T-slot cutter) comes in through; made of the faces left there.
   const wings = new Map<Feature, { u: (typeof undercuts)[number]; faces: number[] }[]>();
@@ -978,7 +999,8 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       ...(lean.length ? { angle: r3((Math.asin(Math.min(1, Math.max(...lean.map((f) => Math.abs(f.n[k]))))) * 180) / Math.PI) } : {}),
     });
   }
-  return { features: kept, unexplained, unowned };
+  const cells = roomOf && { min: grid.bb.min, st: grid.st as Vec, off: OFF as Vec, n: grid.n, cells: kept.map((f) => (roomOf.has(f) ? Int32Array.from(new Set(roomOf.get(f))) : null)) };
+  return { features: kept, unexplained, unowned, ...(cells ? { rooms: cells } : {}) };
 }
 
 const triArea = (T: ArrayLike<number>, t: number) => {
@@ -1189,17 +1211,31 @@ function prismCells(g: Grid, r: Rec): Int32Array {
 }
 
 /** The material between the part and its box that no shape removes: cells, joined; what is over 1 mm³. */
-function check(P: ArrayLike<number>, g: Grid, features: Feature[], cellsOf: Map<Feature, Uint8Array>, byId: Map<number, ExactFace>, reach: Map<number, number>): { unexplained: { mm3: number; box: Box6 }[]; undercuts: { box: Box6; pad: number; from: string[]; near: Feature[] }[] } {
+function check(P: ArrayLike<number>, g: Grid, features: Feature[], cellsOf: Map<Feature, Uint8Array>, byId: Map<number, ExactFace>, reach: Map<number, number>, rooms?: Map<Feature, number[]>): { unexplained: { mm3: number; box: Box6 }[]; undercuts: { box: Box6; pad: number; from: string[]; near: Feature[] }[] } {
   const { bb, n, st, part } = g;
   const idx = (i: number, j: number, k: number) => (k * n[1] + j) * n[0] + i;
   const done = new Uint8Array(part.length);
   // Milled shapes: their rooms (from every side they are seen from).
   for (const f of features) {
     const m = cellsOf.get(f);
-    if (m) for (let id = 0; id < m.length; id++) if (m[id]) done[id] = 1;
+    if (!m) continue;
+    const own = rooms ? (rooms.get(f) ?? rooms.set(f, []).get(f)!) : null;
+    for (let id = 0; id < m.length; id++)
+      if (m[id]) {
+        done[id] = 1;
+        own?.push(id);
+      }
   }
+  // Each shape's own room (rooms asked for): all its cells, also those another shape's room holds too.
+  let at: Feature | null = null;
+  const mark = (done: Uint8Array, part: Uint8Array, n: number[], st: number[], bb: { min: Vec; max: Vec }, inSide: (p: Vec) => boolean, ...ranges: [number, number, number][]) => {
+    const ids = cellsIn(rooms ? null : done, part, n, st, bb, inSide, ...ranges);
+    for (const id of ids) done[id] = 1;
+    if (rooms && at) (rooms.get(at) ?? rooms.set(at, []).get(at)!).push(...ids);
+  };
   // Holes, counterbores, countersinks: round their axis over their length; the edges' shapes: near their face.
   for (const f of features) {
+    at = f;
     const fs = f.faces.map((id) => byId.get(id)!).filter(Boolean);
     if (f.kind === 'sphere' && f.on) {
       // A ball's recess: inside its sphere.
@@ -1249,6 +1285,7 @@ function check(P: ArrayLike<number>, g: Grid, features: Feature[], cellsOf: Map<
       }
     }
   }
+  at = null;
   // What is left, joined (6 neighbours); the grid's own fringe along the part (cells touching it) left out.
   const left = new Uint8Array(part.length);
   for (let id = 0; id < part.length; id++) if (!part[id] && !done[id]) left[id] = 1;
@@ -1329,6 +1366,12 @@ function check(P: ArrayLike<number>, g: Grid, features: Feature[], cellsOf: Map<
 }
 
 function mark(done: Uint8Array, part: Uint8Array, n: number[], st: number[], bb: { min: Vec; max: Vec }, inSide: (p: Vec) => boolean, ...ranges: [number, number, number][]) {
+  for (const id of cellsIn(done, part, n, st, bb, inSide, ...ranges)) done[id] = 1;
+}
+
+/** The empty cells (not the part's) in the ranges that inSide holds; with `done`, those not done yet only. */
+function cellsIn(done: Uint8Array | null, part: Uint8Array, n: number[], st: number[], bb: { min: Vec; max: Vec }, inSide: (p: Vec) => boolean, ...ranges: [number, number, number][]): number[] {
+  const out: number[] = [];
   const lim: [number, number][] = [
     [0, n[0] - 1],
     [0, n[1] - 1],
@@ -1339,9 +1382,10 @@ function mark(done: Uint8Array, part: Uint8Array, n: number[], st: number[], bb:
     for (let j = lim[1][0]; j <= lim[1][1]; j++)
       for (let i = lim[0][0]; i <= lim[0][1]; i++) {
         const id = (k * n[1] + j) * n[0] + i;
-        if (part[id] || done[id]) continue;
-        if (inSide([bb.min[0] + (i + 0.5 + OFF[0]) * st[0], bb.min[1] + (j + 0.5 + OFF[1]) * st[1], bb.min[2] + (k + 0.5 + OFF[2]) * st[2]])) done[id] = 1;
+        if (part[id] || done?.[id]) continue;
+        if (inSide([bb.min[0] + (i + 0.5 + OFF[0]) * st[0], bb.min[1] + (j + 0.5 + OFF[1]) * st[1], bb.min[2] + (k + 0.5 + OFF[2]) * st[2]])) out.push(id);
       }
+  return out;
 }
 
 /** Distance from a point to a triangle. */
