@@ -392,6 +392,14 @@ High confidence assumptions. Treat as premises.
 
 Medium confidence. Use but flag if contradicted.
 
+### A052: Shorter G-code, the same moves (night of 2026-11-28)
+
+- **Type:** inferred
+- **Assumption:** CAM AI writes the same tool movement in fewer lines: a ramp round a circle as one helix (G02/G03 with Z) a turn at most, a feed-only F on the next feed move, whole circles from r 0.05, straight moves along one line as one (rapids along one axis only), M09 on the retract before a tool change, M01 on the tool's comment line, the time on the M30 line, one tool change for a tool whose runs come together. Accepted only where the app's reader reads every machine's export back as the same moves and each tool block runs alone from its tool change. No subprograms or macros (the reader refuses them).
+- **Source:** the owner asked for less code for the same movement (2026-11-28); proof test tests/camLines.test.ts; blind review of 62 programs x 3 machines
+- **Validated:** 2026-11-28 (the app's reader); the real controls not yet: the shop's programs use almost no helical arcs, and a FANUC takes a helix's F along the arc in the plane by default (recalled), up to 3.6 % faster on the steepest ramp
+- **Context:** style.ts, program.ts post
+
 ### A051: Rounded edges by a corner-rounding mill (H5)
 
 - **Type:** inferred

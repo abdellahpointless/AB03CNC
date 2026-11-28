@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-28T20:00:00Z",
-  "next_id": 52,
+  "last_updated": "2026-11-28T23:00:00Z",
+  "next_id": 53,
   "assumptions": [
     {
       "id": "A001",
@@ -1242,6 +1242,16 @@
           "reason": "H5 built"
         }
       ]
+    },
+    {
+      "id": "A052",
+      "title": "Shorter G-code, the same moves",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "Helix ramps (a turn at most), feed-only F moved, whole circles from r 0.05, collinear moves joined, M09 on the retract, M01 on the tool comment, time on M30, one tool change for adjacent runs; only where every machine's export reads back as the same moves and each tool block runs alone. No subprograms.",
+      "source": "Owner's request 2026-11-28; camLines proof test; blind review",
+      "validated": "2026-11-28",
+      "context": "style.ts, program.ts post"
     }
   ],
   "archived": [
