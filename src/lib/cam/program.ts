@@ -1992,7 +1992,9 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     const physics = v.screws !== undefined ? checkNest({ material: v.material, loads, screws: v.screws }) : checkSetup({ material: v.material, length: v.length, width: v.width, height: v.height, grip: v.grip, thin: v.thin, contact: v.contact!, loads, squeeze: v.squeeze, span: v.span });
     return { ...s, ops, physics };
   });
-  return checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
+  const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
+  // As the make: once more on the finer grid, its cuts into the part count as gouges (the check's grid misses them under 2 mm).
+  return { ...c, check: { ...c.check, pieces: [...c.check.pieces, ...fineCuts(input.tris, c.code, input.brand, input.speeds, r.pose)] } };
 }
 
 /** The lowest Z an operation's lines go to (its own frame): its moves and drill cycles, not a machine position. */

@@ -73,6 +73,13 @@ describe('a made program edited by hand, checked again whole (you, Beta 2: items
     expect(r.check.collisions + r.check.cales).toBeGreaterThan(0);
   }, 300_000);
 
+  it('sees a cut into the part of 1 mm (a tool 2 mm wider on the same path, or the path moved 1 mm), as the make does (hunt B1-2)', () => {
+    const cuts = (e: Parameters<typeof editProgram>[2]) => editProgram(input, made, e).check.pieces.filter((p) => p.kind === 'cut').reduce((t, p) => t + p.mm3, 0);
+    expect(cuts({ [POCKET]: { tool: { d: 10, l: 40 } } })).toBeGreaterThan(10);
+    expect(cuts({ [POCKET]: { dx: 1 } })).toBeGreaterThan(10);
+    expect(cuts({})).toBe(0);
+  }, 600_000);
+
   it('gives a changed tool its Ø and length in the program, a code and a number no machine has, and slower speeds for a bigger one', () => {
     const r = editProgram(input, made, { [POCKET]: { tool: { d: 10, l: 40 } } });
     const op = r.setups[0].ops.find((o) => o.name === 'FRAESEN_8MM')!;
