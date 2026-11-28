@@ -102,7 +102,7 @@ describe('a program made with the shop’s tool database', () => {
   const passes = (r: ReturnType<typeof camProgram>) => r.check.match >= 0.99 && r.check.collisions === 0 && r.check.misplaced === 0 && r.setups.every((s) => !s.ops.some((o) => o.cut.unsafe));
   const millsIn = (r: ReturnType<typeof camProgram>) => [...new Set(r.setups.flatMap((s) => s.ops.map((o) => o.tool)).filter((t) => t.type === 'SF' || t.type === 'SFH').map((t) => t.code))];
   /** Each tool change's T number with the code in the comment on the line after it. */
-  const changes = (code: string) => [...code.matchAll(/T(\d+) M6\nN\d+ \([^)\n]*?([A-Z]{2,3}_[\d.]+_\d{3}_[A-Z0-9.]+_[A-Z]+)\)/g)].map((m) => [Number(m[1]), m[2]] as const);
+  const changes = (code: string) => [...code.matchAll(/T(\d+) M6\nN\d+ (?:M01 )?\([^)\n]*?([A-Z]{2,3}_[\d.]+_\d{3}_[A-Z0-9.]+_[A-Z]+)\)/g)].map((m) => [Number(m[1]), m[2]] as const);
   let base: ReturnType<typeof camProgram>;
 
   it('removes a tool from the program, which still passes every check', () => {

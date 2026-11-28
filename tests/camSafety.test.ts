@@ -194,7 +194,8 @@ describe('rapids the check is too coarse to see', () => {
     // After the facing, a rapid down 1 mm into the outside stock (cut only later), beside the part's X- face.
     const lines = r.code.split('\n');
     const at = lines.findIndex((l, i) => i > lines.findIndex((x) => /TOOLPATH FRAESEN/.test(x)) && /^N\d+ G00 Z/.test(l));
-    const bad = [...lines.slice(0, at + 1), 'N0 G00 X-21. Y0.', 'N0 G00 Z-1.', 'N0 G00 Z2.', ...lines.slice(at + 1)].join('\n');
+    // From 2 mm up (the approach there may go straight on lower, written as one line).
+    const bad = [...lines.slice(0, at + 1), 'N0 G00 Z2.', 'N0 G00 X-21. Y0.', 'N0 G00 Z-1.', 'N0 G00 Z2.', ...lines.slice(at + 1)].join('\n');
     const fixed = finerRapids(bad, 'HAAS').split('\n');
     const k = fixed.findIndex((l) => / G00 X-21\. Y0\.$/.test(l));
     // The stock's top is Z0 (faced): the rapid stops 1 mm over it, plus up to a cell of the finer grid.
@@ -204,7 +205,7 @@ describe('rapids the check is too coarse to see', () => {
     expect(fixed[k + 2]).toMatch(/ G01 Z-1\. F\d+\.?$/);
     // The rest at the feed in force, when the moves after it go on without one (a review finding: it took the
     // next F written further on, 1680, and the moves after it ran at that instead of 840).
-    const modal = [...lines.slice(0, at + 1), 'N0 G00 X-21. Y0.', 'N0 G01 X-21. Y.5 F840.', 'N0 G00 Z-1.', 'N0 G01 Z-1.5', 'N0 G01 X-21.1 Y0.', 'N0 G01 X-21. Y1. F1680.', 'N0 G00 Z2.', ...lines.slice(at + 1)].join('\n');
+    const modal = [...lines.slice(0, at + 1), 'N0 G00 Z2.', 'N0 G00 X-21. Y0.', 'N0 G01 X-21. Y.5 F840.', 'N0 G00 Z-1.', 'N0 G01 Z-1.5', 'N0 G01 X-21.1 Y0.', 'N0 G01 X-21. Y1. F1680.', 'N0 G00 Z2.', ...lines.slice(at + 1)].join('\n');
     const out = finerRapids(modal, 'HAAS').split('\n');
     const j = out.findIndex((l) => / G01 X-21\. Y\.5 F840\.$/.test(l));
     expect(out[j + 1]).toMatch(/ G00 Z/);
