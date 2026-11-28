@@ -159,6 +159,13 @@ const cam = {
     },
     shape: {
       title: 'Shapes',
+      from: 'from {{sides}}',
+      through: 'through',
+      noReach: 'no straight tool along an axis reaches it',
+      made: 'made',
+      madeIn: 'made in {{ops}}',
+      left: '{{mm3}} mm³ not cut',
+      showHint: 'Pick a shape to see it on the part.',
       throughHole: 'Through hole Ø{{d}}',
       blindHole: 'Blind hole Ø{{d}}, {{depth}} deep',
       counterbore: 'Counterbore Ø{{d}}, {{depth}} deep',

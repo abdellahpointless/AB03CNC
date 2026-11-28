@@ -6,7 +6,7 @@ import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { exactFaces } from '../src/lib/cam/faces';
 import { SIDES, sideFeatures } from '../src/lib/cam/features';
-import { recognizeFaces } from '../src/lib/cam/recognize';
+import { recognizeFaces, shapeSize } from '../src/lib/cam/recognize';
 
 /** Phase 3, step 1: every shape of a STEP model checked against the simulated program; one left uncut is named. */
 const plan = async (name: string, material = 'MS') => {
@@ -26,16 +26,35 @@ describe('the program against the model’s shapes', () => {
   it('holes at an angle: each named as no straight tool reaching it, the general undercut note dropped', async () => {
     const r = await plan('feat-tilted-holes');
     expect(shapeNotes(r).map(({ key, shape, size, side }) => ({ key, shape, size, side }))).toEqual([
-      { key: 'shapeNoReach', shape: 'hole', size: 'Ø6 × 23.1', side: '' },
+      { key: 'shapeNoReach', shape: 'hole', size: 'Ø6 × 23.09', side: '' },
       { key: 'shapeNoReach', shape: 'hole', size: 'Ø5 × 8', side: '' },
     ]);
     expect(r.notes.some((n) => n.key === 'undercut')).toBe(false);
+    // Each note points at its shape (the shapes list's index: the planner's order, as the page gets it).
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-tilted-holes.step')));
+    const shapes = recognizeFaces(tris, faces).features;
+    for (const n of shapeNotes(r)) expect({ kind: shapes[n.i!].kind, size: shapeSize(shapes[n.i!]), from: shapes[n.i!].from }).toEqual({ kind: n.shape, size: n.size, from: [] });
   }, 120_000);
+  it('the shapes list (step 4): each shape’s sizes as named (A047)', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-countersinks.step')));
+    expect(recognizeFaces(tris, faces).features.map((f) => `${f.kind} ${shapeSize(f)}`)).toEqual(['hole Ø6 × 8', 'hole Ø5 × 9.9', 'countersink Ø10 100°', 'hole Ø4 × 8.54', 'countersink Ø8 60°']);
+    const c = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-chamfer-holes.step')));
+    expect(recognizeFaces(c.tris, c.faces).features.map((f) => `${f.kind} ${shapeSize(f)}`)).toEqual(['hole Ø6 × 15', 'hole Ø8 × 14', 'countersink Ø10 90°', 'chamfer 1 × 45°']);
+  }, 60_000);
   it('a blind T-slot: its wings (no T-slot cutter here) named on the T-slot', async () => {
     const [n] = shapeNotes(await plan('feat-blind-t-slot'));
     expect({ key: n.key, shape: n.shape, size: n.size, side: n.side }).toEqual({ key: 'shapeLeft', shape: 'tslot', size: '40 × 14 × 12', side: 'Z+' });
     expect(n.mm3).toBeGreaterThan(1800);
   }, 120_000);
+});
+
+describe('step 4: the shapes list', () => {
+  it('each shape’s clampings, from what cut its faces: the step and the boss under the body in the second, the rest in the first', async () => {
+    const r = await plan('step-foot-under-body', 'POM');
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/step-foot-under-body.step')));
+    expect(recognizeFaces(tris, faces).features.map((f, i) => `${f.kind} ${r.check.made?.[i]?.join(',')}`)).toEqual(['hole 0', 'countersink 0', 'step 1', 'boss 1', 'notch 0']);
+  }, 180_000);
 });
 
 describe('phase 3: holes from the shapes, a ball end mill for round 3D shapes', () => {

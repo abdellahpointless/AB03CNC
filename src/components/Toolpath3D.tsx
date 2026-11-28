@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { box, buildParallels, buildVise, JAW_TOPS, JAW_TRAVEL, PLANE_EPS, steel, STEEL, STEEL_DARK, v3, VISE_DEPTH } from '../lib/vise3d';
 import { PARALLEL_LENGTH } from '../lib/cam/physics';
@@ -110,6 +110,8 @@ interface Props {
   diffColors?: { left: string; cut: string };
   /** The differences to draw, already known (the planner's own check, in the part frame): drawn even where the model cannot be laid by its size. */
   diffPieces?: { kind: 'left' | 'cut'; min: number[]; max: number[] }[];
+  /** The model's triangles (as read) to show on the laid model, pink and seen through the part (a shape picked in a list). */
+  marked?: number[];
   onModel?: (s: ModelState) => void;
   /** The NX view (you, Beta 2): every path of the setup over the finished part; nothing is cut away as the tool goes. */
   pathsOnly?: boolean;
@@ -571,7 +573,7 @@ interface Api {
 /** Most pixels one frame draws: what the earlier, smaller window drew on a 1080p screen (about 980 x 800 at 1.5x). */
 const MAX_PIXELS = 1_800_000;
 
-export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, onModel, pathsOnly = false, showAll = false, onPickTool, hull = false, turnAlways = false, offAxisLight = false }: Props) {
+export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, hull = false, turnAlways = false, offAxisLight = false }: Props) {
   const modelViewRef = useRef(modelView);
   modelViewRef.current = modelView;
   const diffsRef = useRef(diffs);
@@ -579,6 +581,9 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
   const diffColorsRef = useRef(diffColors);
   diffColorsRef.current = diffColors;
   const diffPiecesRef = useRef(diffPieces);
+  // The model as laid (part frame, the triangles in the order read), for the marked ones.
+  const laidRef = useRef<Float32Array | null>(null);
+  const [laid, setLaid] = useState(0);
   diffPiecesRef.current = diffPieces;
   const onModelRef = useRef(onModel);
   onModelRef.current = onModel;
@@ -996,6 +1001,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       const msg = e.data as { tris?: Float32Array; overlap?: number; match?: number; pieces?: Piece[]; error?: ModelError };
       worker.terminate();
       if (!msg.tris) return onModelRef.current?.({ state: 'error', error: msg.error ?? 'unreadable' });
+      laidRef.current = msg.tris;
+      setLaid((n) => n + 1);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(msg.tris, 3));
       geo.computeVertexNormals();
@@ -1048,6 +1055,28 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
   useEffect(() => {
     if (api.current) showModel(api.current, modelView, diffs);
   }, [modelView, diffs]);
+
+  // The marked triangles of the laid model: pink, seen through the part.
+  useEffect(() => {
+    const a = api.current;
+    const all = laidRef.current;
+    if (!a || !all || !marked?.length) return;
+    const pos = new Float32Array(marked.length * 9);
+    marked.forEach((t, i) => pos.set(all.subarray(t * 9, t * 9 + 9), i * 9));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    m.matrixAutoUpdate = false;
+    m.renderOrder = 10;
+    a.solid.add(m);
+    a.invalidate();
+    return () => {
+      a.solid.remove(m);
+      geo.dispose();
+      (m.material as THREE.Material).dispose();
+      a.invalidate();
+    };
+  }, [marked, laid]);
 
   // The differences given (diffPieces): outlined and lightly filled in their colours, seen through the part.
   useEffect(() => {

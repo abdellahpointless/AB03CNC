@@ -52,6 +52,8 @@ const PICKED = 0x22c55e;
 const AMBER = 0xf5a524;
 /** Walls picked to finish (the finishing paths' cyan). */
 const FINISH = 0x22d3ee;
+/** The shape picked in the shapes list (no path or pick has this colour). */
+const MARKED = 0xec4899;
 
 /**
  * The model's walls as setup 1 stands (`up`: its Z in the model's frame): triangles facing sideways, joined
@@ -289,6 +291,7 @@ export default function CamPartView({
   onPick,
   finish,
   white,
+  marked,
   paths = [],
   measure = null,
   ghosts = [],
@@ -315,6 +318,8 @@ export default function CamPartView({
   finish?: { on: boolean; picked: number[]; onToggle: (tris: number[]) => void };
   /** A top plate's white face: picking it (a click on a flat face gives its side), and the one picked (shown white). */
   white?: { on: boolean; side?: string; onPick: (side: string) => void };
+  /** A shape's triangles to show (the shapes list), pink. */
+  marked?: number[];
   paths?: LivePath[];
   /** Measuring on the model, as in a CAD program (lib/measure3d.ts): what a click picks, and what it measured. */
   measure?: { mode: MeasureMode; onMeasure: (m: Measurement) => void } | null;
@@ -601,8 +606,9 @@ export default function CamPartView({
     if (picked?.length) a.walls.add(overlay(a.pos, picked, FINISH, 0.6));
     const face = whiteSide ? faceFor(a.faces, { side: whiteSide, locked: true }) : null;
     if (face) a.walls.add(overlay(a.pos, face[1].tris, 0xffffff, 0.85));
+    if (marked?.length) a.walls.add(overlay(a.pos, marked, MARKED, 0.75));
     a.invalidate();
-  }, [picked, whiteSide, tris]);
+  }, [picked, whiteSide, marked, tris]);
 
   // The paths as they come.
   useEffect(() => {

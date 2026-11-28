@@ -162,6 +162,13 @@ const cam: Translation<typeof en> = {
     },
     shape: {
       title: 'Şekiller',
+      from: '{{sides}} tarafından',
+      through: 'boydan boya',
+      noReach: 'eksen boyunca düz bir takım ulaşamıyor',
+      made: 'yapıldı',
+      madeIn: '{{ops}} içinde yapıldı',
+      left: '{{mm3}} mm³ kesilmedi',
+      showHint: 'Parçada görmek için bir şekil seçin.',
       throughHole: 'Boydan boya delik Ø{{d}}',
       blindHole: 'Kör delik Ø{{d}}, {{depth}} derin',
       counterbore: 'Havşa Ø{{d}}, {{depth}} derin',

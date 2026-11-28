@@ -383,6 +383,8 @@ export interface CamNote {
   /** shapeLeft, shapeNoReach: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
   shape?: string;
   size?: string;
+  /** shapeLeft, shapeNoReach: the shape's index (recognizeFaces' features of the model, as the page lists them). */
+  i?: number;
   side?: string;
   /** The clamping (1, 2, ...) and the designer's parallels (mm) a clamp note is about. */
   setup?: number;

@@ -116,6 +116,19 @@ export interface Feature {
   count?: number;
 }
 
+/** A shape's sizes as named (A047): Ø (and the narrow end's), depth and angle; a radius; a chamfer's leg; else its box (and corner). */
+export function shapeSize(f: Feature): string {
+  const n = (v: number) => String(Math.round(v * 100) / 100);
+  if (f.d !== undefined) {
+    const angled = f.angle !== undefined && ['countersink', 'taper', 'cone'].includes(f.kind) ? ` ${n(f.angle)}°` : '';
+    return `Ø${n(f.d)}${f.d2 !== undefined ? `/Ø${n(f.d2)}` : ''}${f.depth !== undefined ? ` × ${n(f.depth)}` : ''}${angled}`;
+  }
+  if (f.r !== undefined) return `R${n(f.r)}`;
+  if (f.size !== undefined) return `${n(f.size)} × ${n(f.angle ?? 45)}°`;
+  if (!f.box) return '';
+  return [0, 1, 2].map((k) => n(f.box![k + 3] - f.box![k])).join(' × ') + (f.corner !== undefined ? ` R${n(f.corner)}` : '');
+}
+
 export interface Recognition {
   features: Feature[];
   /** Material between the part and its box no shape explains (mm³ and where): to name, never to clean up blind. */

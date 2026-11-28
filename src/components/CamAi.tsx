@@ -28,7 +28,7 @@ import CamStockBox, { STOCK_SIDES } from './CamStockBox';
 import CamSim, { COLORS as SIM_COLORS, type SimFocus } from './CamSim';
 import CamOpened from './CamOpened';
 import CamToolDb, { loadToolDb, type Stored as StoredToolDb } from './CamToolDb';
-import { FRENCH as SHAPE_FR, type Shape } from '../lib/cam/shapes';
+import { FEATURE_FR, FRENCH as SHAPE_FR, type Shape } from '../lib/cam/shapes';
 import { allowedCales, blankSides, clearOf, firstPick, GRIP_WANT, JAW, JAW_GAP, JAW_GAP_MAX, jawGap, jawMove, refusedHold, stepCale, TOP_MIN, underNeed, underStock, whyNot } from '../lib/cam/clamp';
 import type { CutEdit } from '../lib/cam/tools';
 import type { OpEdit } from '../lib/cam/opEdit';
@@ -140,6 +140,28 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // The walls the operator picks to finish (each its model triangles): only those get a finishing pass.
   const [finishWalls, setFinishWalls] = useState<number[][]>([]);
   const finishTris = useMemo(() => finishWalls.flat(), [finishWalls]);
+  // A STEP model's shapes, alike ones (kind, sizes, sides) in one row; the row picked (or under the mouse) shown pink.
+  const [shapeOn, setShapeOn] = useState<string | null>(null);
+  const [shapeHover, setShapeHover] = useState<string | null>(null);
+  const shapeRows = useMemo(() => {
+    const rows = new Map<string, { key: string; ids: number[] } & NonNullable<Prepared['features']>[number]>();
+    prep?.features?.forEach((f, i) => {
+      const key = `${f.kind}|${f.size}|${f.from.join(' ')}|${f.through}`;
+      const row = rows.get(key);
+      if (row) row.ids.push(i);
+      else rows.set(key, { ...f, key, ids: [i] });
+    });
+    return [...rows.values()];
+  }, [prep]);
+  const shapeTris = useMemo(() => {
+    const row = shapeRows.find((r) => r.key === (shapeHover ?? shapeOn));
+    const faceOf = prep?.faceOf;
+    if (!row || !faceOf) return undefined;
+    const ids = new Set(row.ids.flatMap((i) => prep!.features![i].faces));
+    const out: number[] = [];
+    for (let k = 0; k < faceOf.length; k++) if (ids.has(faceOf[k])) out.push(k);
+    return out;
+  }, [shapeRows, shapeHover, shapeOn, prep]);
   const [pickWalls, setPickWalls] = useState(false);
   // A top plate's white face (a side name), never faced: picked on the model.
   const [white, setWhite] = useState<string | undefined>();
@@ -402,6 +424,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setFace1(undefined);
     setFinishWalls([]);
     setPickWalls(false);
+    setShapeOn(null);
+    setShapeHover(null);
     setWhite(undefined);
     setPickWhite(false);
     setLocked1(false);
@@ -2023,6 +2047,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     brand={machine?.brand}
                     model={model}
                     pieces={result.pieces}
+                    marked={shapeTris}
                     focus={simFocus}
                     onPickTool={(i, tool) => {
                       const op = result.setups[i]?.ops.find((o) => o.tool === tool);
@@ -2053,6 +2078,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 picking={result ? null : picking}
                 onPick={pickFace}
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
+                marked={shapeTris}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
                 measure={measuring ? { mode: measureMode, onMeasure: setMeasured } : null}
                 paths={paths.filter((p) => !p.key || !skipDraft.includes(p.key))}
@@ -2177,6 +2203,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
 
   /** What the part is made of (shapes.ts): each named, the shop's French word beside it in grey (you). */
   function shapesList() {
+    if (prep?.features) return featuresList();
     if (!prep?.shapes) return null;
     const label = (x: Shape) => t(`camAi.shape.${x.kind}`, { d: fmt(x.d ?? 0, 2), depth: fmt(x.depth ?? 0, 1), r: fmt(x.r ?? 0, 1), thread: x.thread ?? '', side: x.side, area: fmt(x.area ?? 0, 0) });
     return (
@@ -2197,6 +2224,67 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <p className="text-[var(--text-secondary)]">{t('camAi.shape.none')}</p>
         )}
         {prep.shapes.some((x) => x.kind === 'tapped') && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.shape.tappedHint')}</p>}
+      </section>
+    );
+  }
+
+  /**
+   * A STEP model's shapes (recognize.ts): each named with its sizes and the shop's French word, the sides a straight tool
+   * reaches it from; once made, whether the program cut it (the check's material left, named by shape). A row picked
+   * (or under the mouse, or focused) shows its faces pink on the part.
+   */
+  function featuresList() {
+    const left = new Map<number, number>();
+    for (const n of result?.notes ?? []) if (n.i !== undefined && n.mm3) left.set(n.i, (left.get(n.i) ?? 0) + n.mm3);
+    return (
+      <section className="space-y-1.5" aria-labelledby="cam-shapes">
+        <h4 id="cam-shapes" className="section-label">{t('camAi.shape.title')}</h4>
+        {shapeRows.length ? (
+          <>
+            <p className="text-xs text-[var(--text-secondary)]">{t('camAi.shape.showHint')}</p>
+            <ul className="space-y-0.5" onMouseLeave={() => setShapeHover(null)}>
+              {shapeRows.map((r) => {
+                const on = shapeOn === r.key;
+                const mm3 = r.ids.reduce((sum, i) => sum + (left.get(i) ?? 0), 0);
+                const ops = [...new Set(r.ids.flatMap((i) => result?.made?.[i] ?? []))].sort((p, q) => p - q).map((k) => `OP${(k + 1) * 10}`).join(' · ');
+                return (
+                  <li key={r.key}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setShapeOn(on ? null : r.key)}
+                      onMouseEnter={() => setShapeHover(r.key)}
+                      onFocus={() => setShapeHover(r.key)}
+                      onBlur={() => setShapeHover(null)}
+                      className={`no-glass w-full min-h-9 text-left px-2 py-1 rounded-[8px] border ${on ? 'border-[#ec4899]/60 bg-[#ec4899]/10' : 'border-transparent hover:bg-[rgba(var(--ov),0.06)]'}`}
+                    >
+                      <span className="flex items-baseline gap-2">
+                        <span className="flex-1 min-w-0 text-[var(--text-primary)]">
+                          {t(`camAi.kind.${r.kind}`)} <span className="tabular-nums">{r.size}</span>
+                          {r.through && ` ${t('camAi.shape.through')}`} <span className="text-[var(--text-secondary)]">({FEATURE_FR[r.kind]})</span>
+                        </span>
+                        {(r.ids.length > 1 || r.count > 1) && <span className="text-xs text-[var(--text-secondary)] tabular-nums">{t('camAi.shape.count', { n: r.ids.length * r.count })}</span>}
+                      </span>
+                      <span className="flex items-center gap-1 text-xs">
+                        {result ? (
+                          mm3 >= 1 ? (
+                            <span className="text-[var(--orange-text)]"><AlertTriangle size={12} className="inline -mt-0.5 mr-1" aria-hidden />{t('camAi.shape.left', { mm3: fmt(mm3, 0) })}{ops && ` · ${ops}`}</span>
+                          ) : (
+                            <span className="text-[var(--text-secondary)]"><Check size={12} className="inline -mt-0.5 mr-1" aria-hidden />{ops ? t('camAi.shape.madeIn', { ops }) : t('camAi.shape.made')}</span>
+                          )
+                        ) : (
+                          <span className="text-[var(--text-secondary)]">{r.from.length ? t('camAi.shape.from', { sides: r.from.join(' ') }) : t('camAi.shape.noReach')}</span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : (
+          <p className="text-[var(--text-secondary)]">{t('camAi.shape.none')}</p>
+        )}
       </section>
     );
   }
@@ -2666,7 +2754,7 @@ type Sel = { kind: 'part' } | { kind: 'stock' } | { kind: 'program' } | { kind: 
 
 /** The verdict, once there is a program. */
 function useVerdictOrNull(result: CamSummary | null, changed: number, accepted = false) {
-  const empty: CamSummary = { code: '', match: 0, minutes: 0, toolChanges: 0, collisions: 0, stops: 0, cales: 0, misplaced: 0, sized: false, gouge: 0, pieces: [], size: [], raw: [], blank: { lo: [], hi: [] }, missing: [], notes: [], nests: [], setups: [] };
+  const empty: CamSummary = { code: '', match: 0, minutes: 0, toolChanges: 0, collisions: 0, stops: 0, cales: 0, misplaced: 0, sized: false, gouge: 0, pieces: [], made: null, size: [], raw: [], blank: { lo: [], hi: [] }, missing: [], notes: [], nests: [], setups: [] };
   const v = useVerdict(result ?? empty, changed, accepted);
   return result ? v : null;
 }

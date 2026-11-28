@@ -10,7 +10,7 @@ import { CALE_HEIGHTS } from '../cales';
 import { turnPhrase } from '../fixTurns';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
 import { exactFaces, faceEdges } from './faces';
-import { recognizeFaces, type Feature } from './recognize';
+import { recognizeFaces, shapeSize, type Feature } from './recognize';
 import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
@@ -1435,6 +1435,8 @@ export interface CamCheck {
    * stock stands out of it (stubs left where two clampings' cuts meet). Blocks the program, as the viewer then says it is not this part.
    */
   sized: boolean;
+  /** A STEP model's shapes (recognize.ts, in order): the clampings (0, 1, ...) that cut each (madeBy). */
+  made?: number[][];
 }
 
 /** How far the held faces may lie from where the program puts them (mm): the simulation's grid. */
@@ -1562,7 +1564,46 @@ export function oneClamping(tris: ArrayLike<number>, code: string, brand: string
   return { reserve: [...reserve].map(([side, t]) => ({ side, tris: t })), splitMm2: Math.round(splitMm2), uncutMm2: Math.round(uncutMm2) };
 }
 
-export function checkProgram(tris: ArrayLike<number>, code: string, brand?: string, speeds?: MachineSpeeds, pose?: CamResult['pose'], corners?: Corner[]): CamCheck {
+/**
+ * Step 4: which clampings cut each shape (its model triangles): samples on its faces (every ~0.5 mm, 12 a side at most),
+ * each a cell out of the part, and the clamping of the move that took that cell in the check's grid. The clampings
+ * (0, 1, ...) with a tenth of its samples or more; none: nothing of it cut (the check names what is left).
+ */
+function madeBy(tris: ArrayLike<number>, list: number[][], g: ReturnType<typeof carve>, occ: Uint8Array, setupOf: (m: number) => number | undefined, pose: NonNullable<CamResult['pose']>): number[][] {
+  const [nx, ny, nz] = g.n;
+  const out = 0.7 * Math.max(...g.step);
+  const at = (q: Vec) => {
+    const i = [0, 1, 2].map((k) => Math.round((q[k] - g.origin[k]) / g.step[k]));
+    return i[0] < 0 || i[1] < 0 || i[2] < 0 || i[0] >= nx || i[1] >= ny || i[2] >= nz ? -1 : (i[2] * ny + i[1]) * nx + i[0];
+  };
+  return list.map((ts) => {
+    const count = new Map<number, number>();
+    let all = 0;
+    for (const t of ts) {
+      const a = [0, 1, 2].map((k) => tris[t * 9 + k]);
+      const u = [0, 1, 2].map((k) => tris[t * 9 + 3 + k] - a[k]);
+      const w = [0, 1, 2].map((k) => tris[t * 9 + 6 + k] - a[k]);
+      const x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const len = Math.hypot(x[0], x[1], x[2]);
+      if (len < 1e-9) continue;
+      const np = apply(pose.R, x.map((v) => v / len) as Vec);
+      const steps = Math.min(12, Math.max(1, Math.ceil(Math.sqrt(len / 2) / 0.5)));
+      for (let i = 0; i < steps; i++)
+        for (let j = 0; j < steps - i; j++) {
+          const [p1, p2] = [(i + 0.33) / steps, (j + 0.33) / steps];
+          const q = apply(pose.R, [0, 1, 2].map((k) => a[k] + u[k] * p1 + w[k] * p2) as Vec).map((v, k) => v + pose.t[k] + np[k] * out) as Vec;
+          const v = at(q);
+          if (v < 0 || occ[v]) continue;
+          all++;
+          const s = g.removed[v] === KEPT ? undefined : setupOf(g.removed[v]);
+          if (s !== undefined) count.set(s, (count.get(s) ?? 0) + 1);
+        }
+    }
+    return [...count].filter(([, c]) => c >= 0.1 * all).map(([s]) => s).sort((p, q) => p - q);
+  });
+}
+
+export function checkProgram(tris: ArrayLike<number>, code: string, brand?: string, speeds?: MachineSpeeds, pose?: CamResult['pose'], corners?: Corner[], shapeTris?: number[][]): CamCheck {
   const tp = parseToolpath(code, speeds ?? speedsFor(brand));
   const an = analyseProgram(tp, { jawHeight: JAW });
   const sim = buildInput(tp, an);
@@ -1570,6 +1611,7 @@ export function checkProgram(tris: ArrayLike<number>, code: string, brand?: stri
   // part the wrong way round and hide or invent differences); anyone else's: the best fit.
   let diff: ReturnType<typeof differences> | null = null;
   let sized = false;
+  let made: number[][] | undefined;
   if (sim && pose) {
     const base = { ...sim, maxVoxels: 300_000, surfaceMoves: false };
     const g = carve(base);
@@ -1584,7 +1626,9 @@ export function checkProgram(tris: ArrayLike<number>, code: string, brand?: stri
       });
     const accepted = grown?.length ? within(grown) : undefined;
     const cutOk = grown?.some((c) => c.cut) ? within(grown.filter((c) => c.cut)) : undefined;
-    diff = differences({ g, occ: voxelize(tris, pose.R, pose.t, g) }, 2, accepted, cutOk);
+    const occ = voxelize(tris, pose.R, pose.t, g);
+    diff = differences({ g, occ }, 2, accepted, cutOk);
+    if (shapeTris?.length) made = madeBy(tris, shapeTris, g, occ, (m) => sim.moves[m]?.setup, pose);
   } else if (sim) {
     const laid = layModel(tris, sim, an.setups);
     diff = 'mismatch' in laid ? null : differences(laid);
@@ -1621,6 +1665,7 @@ export function checkProgram(tris: ArrayLike<number>, code: string, brand?: stri
   return {
     match: diff?.match ?? 0,
     pieces: diff?.pieces ?? [],
+    ...(made ? { made } : {}),
     sized,
     minutes: tp.totalSeconds / 60,
     toolChanges: tp.toolChanges,
@@ -1858,7 +1903,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   // The simulation has no vise floor (docs/knowledge): a clamping with a cut within 0.5 mm of it is noted, and locks the program.
   const floorHits: CamNote[] = r.setups.flatMap((s, i) => (s.vise && s.ops.some((op) => lowest(op.lines) < s.vise!.floor + 0.5 - 1e-6) ? [{ key: 'floorHit' as const, setup: i + 1 }] : []));
   r = { ...r, notes: [...r.notes.filter((n) => n.key !== 'floorHit'), ...floorHits] };
-  const again = (code: string) => checkProgram(input.tris, code, input.brand, input.speeds, r.pose, r.corners);
+  const again = (code: string) => checkProgram(input.tris, code, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
   let code = r.code;
   let check = again(code);
   if (check.rapids && check.grazes.length === check.rapids) {
@@ -1892,6 +1937,20 @@ function modelShapes(input: CamInput): Feature[] | undefined {
   if (!f || f.length !== input.tris.length / 9) return undefined;
   return shapesOf.get(f) ?? shapesOf.set(f, recognizeFaces(input.tris, f).features).get(f)!;
 }
+
+/** A STEP model's shapes' triangles, in their order (step 4: which clampings cut each). */
+function shapeTrisOf(input: CamInput): number[][] | undefined {
+  const found = modelShapes(input);
+  if (!found || !input.faces) return undefined;
+  const hit = trisOf.get(input.faces);
+  if (hit) return hit;
+  const of = new Map<number, number[]>();
+  input.faces.forEach((f, t) => (of.get(f) ?? of.set(f, []).get(f)!).push(t));
+  const out = found.map((f) => f.faces.flatMap((id) => of.get(id) ?? []));
+  trisOf.set(input.faces, out);
+  return out;
+}
+const trisOf = new WeakMap<Int32Array, number[][]>();
 
 /**
  * Phase 3's check (A045): each of the model's shapes against the simulated part. The material left (the check's pieces,
@@ -1931,8 +1990,8 @@ export function shapeNotes(input: CamInput, pose: CamResult['pose'], pieces: Pie
     .map(([i, mm3]) => {
       const f = shapes[i];
       const b = boxes[i]!;
-      const size = f.d !== undefined ? `Ø${r1(f.d)}${f.depth !== undefined ? ` × ${r1(f.depth)}` : ''}` : [0, 1, 2].map((k) => r1(b.hi[k] - b.lo[k])).join(' × ');
-      return { key: f.from.length ? ('shapeLeft' as const) : ('shapeNoReach' as const), shape: f.kind, size, side: f.from.join(' '), mm3: Math.round(mm3) };
+      const size = shapeSize(f) || [0, 1, 2].map((k) => r1(b.hi[k] - b.lo[k])).join(' × ');
+      return { key: f.from.length ? ('shapeLeft' as const) : ('shapeNoReach' as const), shape: f.kind, size, side: f.from.join(' '), mm3: Math.round(mm3), i };
     });
 }
 
@@ -2097,7 +2156,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
     const words = shopStyle(r.code, input.brand, (c) => shorten(c, true)).code;
     const arced = arcs(words);
     const was = r.check;
-    const c = arced === words ? was : checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners);
+    const c = arced === words ? was : checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
     // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
     const ok =
       arced !== words &&
@@ -2115,7 +2174,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
     // way (checked again, kept when nothing is worse).
     const finer = finerRapids(code, input.brand, input.speeds);
     if (finer !== code) {
-      const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners);
+      const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input));
       if (f.match >= check.match - 0.0005 && f.collisions <= check.collisions && f.rapids <= check.rapids && f.cales <= check.cales && f.misplaced <= check.misplaced && gougeOf(f) <= gougeOf(check)) [code, check] = [finer, f];
     }
     // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too.

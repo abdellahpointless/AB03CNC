@@ -6,6 +6,7 @@
  */
 import { cylinders, SIDES, sideFeatures, toModel } from './features';
 import { turnTris } from './geom';
+import type { FeatureKind } from './recognize';
 
 export type ShapeKind = 'throughHole' | 'blindHole' | 'counterbore' | 'tapped' | 'floor' | 'chamfer' | 'round' | 'surface';
 
@@ -51,6 +52,37 @@ export const FRENCH: Record<ShapeKind, string> = {
   floor: 'fond',
   chamfer: 'chanfrein',
   round: 'arrondi',
+  surface: 'surface 3D',
+};
+
+/** The shop's French word for each shape of a STEP model (recognize.ts), shown beside its name. */
+export const FEATURE_FR: Record<FeatureKind, string> = {
+  hole: 'trou',
+  bore: 'alésage',
+  counterbore: 'lamage',
+  countersink: 'fraisure',
+  taper: 'alésage conique',
+  groove: 'gorge',
+  pocket: 'poche',
+  recess: 'dégagement',
+  slot: 'rainure',
+  tslot: 'rainure en T',
+  dovetail: 'queue d’aronde',
+  step: 'épaulement',
+  notch: 'encoche',
+  window: 'fenêtre',
+  outline: 'contour',
+  boss: 'bossage',
+  island: 'îlot',
+  rib: 'nervure',
+  cone: 'cône',
+  dome: 'dôme',
+  sphere: 'empreinte sphérique',
+  undercut: 'contre-dépouille',
+  chamfer: 'chanfrein',
+  round: 'arrondi',
+  fillet: 'congé',
+  slope: 'pente',
   surface: 'surface 3D',
 };
 

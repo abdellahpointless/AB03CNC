@@ -1,4 +1,4 @@
-import { readMesh, readTris } from '../model';
+import { readMesh } from '../model';
 import type { ModelError } from '../modelLimits';
 import { parseToolpath, speedsFor } from '../toolpath';
 import { partLessonOf } from '../lessons';
@@ -9,13 +9,14 @@ import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
+import { recognizeFaces, shapeSize, type FeatureKind } from './recognize';
 import { bounds } from './geom';
 import { pdfInfo } from '../pdfTitle';
 import { partTypeOf, type PartType } from './partType';
 
 /*
  * CAM AI away from the screen (a part takes from seconds to a few minutes):
- *   { type: 'prepare', model } -> { type: 'prepared', title, sap, partType, size, layouts, tris }
+ *   { type: 'prepare', model } -> { type: 'prepared', title, sap, partType, size, layouts, tris, shapes, features, faceOf }
  *     (the model read, the name and family from its PDF, the ways it can lie in the vise), or
  *   CamRequest -> { type: 'progress', done, of } ..., then { type: 'done', result, lesson }
  *   or { type: 'error', error }.
@@ -40,8 +41,26 @@ export interface Prepared {
   layouts: Layout[];
   /** The model's triangles, for the views of each layout. */
   tris: Float32Array;
-  /** What the part is made of, named (shapes.ts). */
+  /** What the part is made of, named (shapes.ts; an STL's or a PDF's: a STEP model's are `features`). */
   shapes: Shape[];
+  /** A STEP model's shapes (recognize.ts), in the planner's order: CamNote.i is an index here. */
+  features: ShapeRow[] | null;
+  /** A STEP model's exact face of each triangle (-1: none), to show a shape's faces. */
+  faceOf: Int32Array | null;
+}
+
+/** A STEP model's shape as the page lists it. */
+export interface ShapeRow {
+  kind: FeatureKind;
+  /** Its sizes (recognize.ts: shapeSize). */
+  size: string;
+  /** The sides a straight tool reaches all of it from (none: a hole at an angle, an undercut). */
+  from: string[];
+  through: boolean;
+  /** Alike edges counted in it (a chamfer round four edges). */
+  count: number;
+  /** Its exact faces (faceOf's ids). */
+  faces: number[];
 }
 
 /** What the page shows of the result (the program and its proof, without the paths). */
@@ -62,6 +81,8 @@ export interface CamSummary {
   gouge: number;
   /** Where the finished part differs from the model (the program's check, with the pose it was planned in; part frame): left more material, cut missing. */
   pieces: { kind: 'left' | 'cut'; mm3: number; min: number[]; max: number[] }[];
+  /** A STEP model's shapes (Prepared.features, in order): the clampings (0, 1, ...) that cut each; null: not a STEP model. */
+  made: number[][] | null;
   size: number[];
   raw: number[];
   /** Where the blank was planned (model frame, centred on its box). */
@@ -218,15 +239,24 @@ function deepest(lines: string[]): number {
 
 async function prepare(model: { name: string; bytes: Uint8Array }) {
   try {
-    const tris = await readTris(model.bytes);
-    if ('error' in tris) return post({ type: 'error', error: tris.error });
+    const mesh = await readMesh(model.bytes);
+    if ('error' in mesh) return post({ type: 'error', error: mesh.error });
+    const { tris, faces } = mesh;
+    // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
+    let features: ShapeRow[] | null = null;
+    try {
+      if (faces) features = recognizeFaces(tris, faces).features.map((f) => ({ kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces }));
+    } catch (err) {
+      console.error(err);
+    }
+    const faceOf = features && faces ? new Int32Array(faces) : null;
     const info = /\.pdf$/i.test(model.name) ? await pdfInfo(model.bytes).catch(() => null) : null;
     const b = bounds(tris);
     const list = layouts(tris);
     const out = new Float32Array(tris);
     (postMessage as (m: CamMessage, transfer: Transferable[]) => void)(
-      { type: 'prepared', title: info?.title ?? null, sap: info?.sap ?? null, partType: partTypeOf(info?.title), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), layouts: list, tris: out, shapes: recognize(out) },
-      [out.buffer],
+      { type: 'prepared', title: info?.title ?? null, sap: info?.sap ?? null, partType: partTypeOf(info?.title), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), layouts: list, tris: out, shapes: features ? [] : recognize(out), features, faceOf },
+      faceOf ? [out.buffer, faceOf.buffer] : [out.buffer],
     );
   } catch (err) {
     console.error(err);
@@ -250,6 +280,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
     sized: r.check.sized,
     gouge: gougeOf(r.check),
     pieces: r.check.pieces.map(({ kind, mm3, min, max }) => ({ kind, mm3, min: [...min], max: [...max] })),
+    made: r.check.made ?? null,
     size: r.size,
     raw: r.raw,
     blank: r.blank,
