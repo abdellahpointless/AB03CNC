@@ -1993,14 +1993,59 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     return { ...s, ops, physics };
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
-  // As the make: once more on the finer grid, its cuts into the part count as gouges (the check's grid misses them under 2 mm);
-  // the time it was checked at on its M30 line (it shipped the placeholder).
-  const code = c.code.replace(`=${TIME}MIN`, `=${(Math.round(c.check.minutes * 10) / 10).toFixed(1)}MIN`);
-  return { ...c, code, check: { ...c.check, pieces: [...c.check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)] } };
+  // Out as the make's: shorter, once more on the finer grid (the check's grid misses cuts under 2 mm), its time on M30.
+  return shop(input, c);
 }
 
 /** The lowest Z an operation's lines go to (its own frame): its moves and drill cycles, not a machine position. */
 const lowest = (lines: string[]) => Math.min(...lines.flatMap((l) => (/^\s*(T\d|M0|\()|G53|G28|G52|G43/.test(l) ? [] : [...l.split('(')[0].matchAll(/Z(-?\d*\.?\d*)/g)].map((m) => Number(m[1])))));
+
+/**
+ * The program as it goes out, made or changed by hand: shorter (moves to where the tool is left out, circles as arcs and
+ * ramps as helices each checked again, straight moves along one line as one), rapids past stock the check cannot see fed,
+ * once more on the finer grid, the time on its M30 line.
+ */
+function shop<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T): T {
+  // With improvement O1 (approved): a move to where the tool already is is left out.
+  let [code, check] = [shopStyle(r.code, input.brand, (c) => shorten(c, true)).code, r.check];
+  // Circles as arcs, then ramps that go round as one helix: each step checked again on its own, so a helix
+  // that makes a check worse never costs the flat arcs.
+  for (const helix of [false, true]) {
+    const arced = arcs(code, helix);
+    if (arced === code) continue;
+    const c = checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
+    // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
+    const ok =
+      c.match >= check.match - 0.0005 &&
+      (check.match < 0.99 || c.match >= 0.99) &&
+      c.collisions <= check.collisions &&
+      c.holders <= check.holders &&
+      c.rapids <= check.rapids &&
+      c.grazes.length <= check.grazes.length &&
+      c.cales <= check.cales &&
+      c.misplaced <= check.misplaced &&
+      gougeOf(c) <= gougeOf(check);
+    if (ok) [code, check] = [arced, c];
+  }
+  // Straight moves that go on along one line as one line (proved the same moves, so the check holds).
+  code = shopStyle(code, input.brand, collinear).code;
+  // Last, on a finer grid than the check's: a rapid down past stock it cannot see feeds the rest of the
+  // way (checked again, kept when nothing is worse).
+  const finer = finerRapids(code, input.brand, input.speeds);
+  if (finer !== code) {
+    const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
+    if (f.match >= check.match - 0.0005 && f.collisions <= check.collisions && f.rapids <= check.rapids && f.cales <= check.cales && f.misplaced <= check.misplaced && gougeOf(f) <= gougeOf(check)) [code, check] = [finer, f];
+  }
+  // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too.
+  check = { ...check, pieces: [...check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)] };
+  // A side the designer asked for that got no clamping (nothing left to cut there): said, never silently.
+  const made = new Set(r.setups.map((x) => x.side));
+  const empty = [...new Set(input.sides ?? [])].filter((x) => SIDES.some((y) => y.name === x) && !made.has(x)).map((side): CamNote => ({ key: 'sideEmpty', side }));
+  return { ...r, notes: [...r.notes.filter((n) => n.key !== 'sideEmpty'), ...empty], code: code.replace(`=${TIME}MIN`, `=${(Math.round(check.minutes * 10) / 10).toFixed(1)}MIN`), check };
+}
+
+/** The program as the post writes it and the check takes it, before shop() shortens it (the proof tests' reference). */
+export const posted = (input: CamInput, r: CamResult) => checked(input, { ...r, code: post(input, r.setups, r.size, r.raw) }).code;
 
 function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck } {
   // The simulation has no vise floor (docs/knowledge): a clamping with a cut within 0.5 mm of it is noted, and locks the program.
@@ -2359,45 +2404,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
   // Written the shop's way at the end: the same moves in the shop's words (style.ts proves them
   // alike, the check holds), then circles as arcs, checked again in the simulation and taken only
   // when nothing is worse than before.
-  const shop = <T extends CamResult & { check: CamCheck }>(r: T): T => {
-    // With improvement O1 (approved): a move to where the tool already is is left out.
-    let [code, check] = [shopStyle(r.code, input.brand, (c) => shorten(c, true)).code, r.check];
-    // Circles as arcs, then ramps that go round as one helix: each step checked again on its own, so a helix
-    // that makes a check worse never costs the flat arcs.
-    for (const helix of [false, true]) {
-      const arced = arcs(code, helix);
-      if (arced === code) continue;
-      const c = checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
-      // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.
-      const ok =
-        c.match >= check.match - 0.0005 &&
-        (check.match < 0.99 || c.match >= 0.99) &&
-        c.collisions <= check.collisions &&
-        c.holders <= check.holders &&
-        c.rapids <= check.rapids &&
-        c.grazes.length <= check.grazes.length &&
-        c.cales <= check.cales &&
-        c.misplaced <= check.misplaced &&
-        gougeOf(c) <= gougeOf(check);
-      if (ok) [code, check] = [arced, c];
-    }
-    // Straight moves that go on along one line as one line (proved the same moves, so the check holds).
-    code = shopStyle(code, input.brand, collinear).code;
-    // Last, on a finer grid than the check's: a rapid down past stock it cannot see feeds the rest of the
-    // way (checked again, kept when nothing is worse).
-    const finer = finerRapids(code, input.brand, input.speeds);
-    if (finer !== code) {
-      const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
-      if (f.match >= check.match - 0.0005 && f.collisions <= check.collisions && f.rapids <= check.rapids && f.cales <= check.cales && f.misplaced <= check.misplaced && gougeOf(f) <= gougeOf(check)) [code, check] = [finer, f];
-    }
-    // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too.
-    check = { ...check, pieces: [...check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)] };
-    // A side the designer asked for that got no clamping (nothing left to cut there): said, never silently.
-    const made = new Set(r.setups.map((x) => x.side));
-    const empty = [...new Set(input.sides ?? [])].filter((x) => SIDES.some((y) => y.name === x) && !made.has(x)).map((side): CamNote => ({ key: 'sideEmpty', side }));
-    return { ...r, notes: [...r.notes, ...empty], code: code.replace(`=${TIME}MIN`, `=${(Math.round(check.minutes * 10) / 10).toFixed(1)}MIN`), check };
-  };
-  if (input.noNest || !fails(kept).length) return shop(kept);
+  if (input.noNest || !fails(kept).length) return shop(input, kept);
   // Planned again with the failing sides nested, and again with any side that then fails.
   let sides = fails(kept);
   let nested: CamResult & { check: CamCheck } = kept;
@@ -2410,14 +2417,14 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
     if (!more.length) break;
     sides = [...sides, ...more];
   }
-  if (!good(nested) && !(nested.check.match >= kept.check.match - 0.002 && fails(nested).length < fails(kept).length)) return shop(kept);
+  if (!good(nested) && !(nested.check.match >= kept.check.match - 0.002 && fails(nested).length < fails(kept).length)) return shop(input, kept);
   nested.nests = nested.setups
     .filter((x) => x.nest)
     .map((x) => {
       const own = camProgram({ tris: x.nest!.tris, material: 'POM', tools: input.tools, brand: input.brand, limits: input.limits, speeds: input.speeds, name: `${input.name ?? 'TEIL'} NEST`, noNest: true });
       return { side: x.side, nest: x.nest!, code: own.code, check: own.check };
     });
-  return shop(nested);
+  return shop(input, nested);
 }
 
 /** The program with the part's `vertical` model axis as its height in the first two setups. */

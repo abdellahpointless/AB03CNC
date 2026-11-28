@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram, editProgram, finerRapids, type CamInput } from '../src/lib/cam/program';
+import { camProgram, finerRapids, posted, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { arcs, collinear, shopStyle, shorten } from '../src/lib/cam/style';
@@ -102,8 +102,8 @@ const plan = async (name: string, material: string) => {
   const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
   const input: CamInput = { material, tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw };
   const r = camProgram(input);
-  // The program as the post writes it, before the shop's words (an edit with no change gives it back unstyled).
-  return { r, post: editProgram(input, r, {}).code };
+  // The program as the post writes it, before the shop's words.
+  return { r, post: posted(input, r) };
 };
 
 describe('fewer lines, the same moves on every machine', () => {
