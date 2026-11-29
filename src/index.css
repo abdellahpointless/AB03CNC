@@ -689,6 +689,11 @@ button > svg {
 }
 /* .aurora-input's own padding beats Tailwind's pl-* utilities, which drew the typed text
    on top of the search/user/lock icons. Restore the room the icons need. */
+/* Its padding beat py-0 too: a 32 px select kept 8 px over and under and cut its text (hunt R3A). */
+.aurora-input.py-0 {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .aurora-input.pl-9 {
   padding-left: 2.25rem;
 }
