@@ -460,10 +460,10 @@ export default function HistoryView() {
                 {/* Pressable Card Header */}
                 <div 
                   onClick={() => toggleExpand(record.id)}
-                  className="p-4 border-b border-[var(--border-subtle)] bg-[rgba(var(--surface),0.5)] hover:bg-[rgba(var(--ov),0.03)] cursor-pointer transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 select-none"
+                  className="p-4 border-b border-[var(--border-subtle)] bg-[rgba(var(--surface),0.5)] hover:bg-[rgba(var(--ov),0.03)] cursor-pointer transition-colors flex flex-col sm:flex-row md:flex-col xl:flex-row justify-between items-start sm:items-center md:items-start xl:items-center gap-3 select-none"
                   title={isExpanded ? t('view.clickToCollapse') : t('view.clickToExpand')}
                 >
-                  <div className="flex items-start gap-3 min-w-0">
+                  <div className="flex items-start gap-3 min-w-0 max-w-full">
                     <div className="p-2 rounded-[var(--radius-md)] bg-[rgba(59,111,212,0.12)] border border-[rgba(59,111,212,0.25)] text-[var(--accent-primary)] shrink-0 mt-0.5">
                       <FileText size={16} />
                     </div>
@@ -482,7 +482,8 @@ export default function HistoryView() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                  {/* Under the name while two cards share the row (768-1279 px): beside it, they hid it (hunt R2D-1). */}
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto md:self-start xl:self-auto shrink-0">
                     {record.machine && (
                       <span className="badge-neutral font-mono text-xs py-0.5 px-2 flex items-center gap-1">
                         <Cpu size={11} className="text-[var(--accent-primary)]" /> {machineLabel(record.machine)}
