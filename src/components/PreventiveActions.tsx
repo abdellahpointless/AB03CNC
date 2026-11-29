@@ -1079,15 +1079,17 @@ function MachineSheet({
                             </>
                           ) : (
                             <>
-                              <button
-                                className={`text-xs py-1.5 px-3 ${due ? 'btn-success' : 'btn-secondary'}`}
-                                disabled={!!busy}
-                                onClick={() => run(`done:${c.id}`, () => checkAction(machine.id, c.id, 'DONE'))}
-                                title={t('check.doneTitle')}
-                              >
-                                <CheckCircle2 size={13} />
-                                <span>{busy === `done:${c.id}` ? '...' : t('check.done')}</span>
-                              </button>
+                              {!endTaskWaiting(c, now) && ( // the server refuses an end task before its last 45 minutes
+                                <button
+                                  className={`text-xs py-1.5 px-3 ${due ? 'btn-success' : 'btn-secondary'}`}
+                                  disabled={!!busy}
+                                  onClick={() => run(`done:${c.id}`, () => checkAction(machine.id, c.id, 'DONE'))}
+                                  title={t('check.doneTitle')}
+                                >
+                                  <CheckCircle2 size={13} />
+                                  <span>{busy === `done:${c.id}` ? '...' : t('check.done')}</span>
+                                </button>
+                              )}
                               <button
                                 className="btn-icon btn-icon-danger w-8 h-8"
                                 title={t('check.reportTitle')}

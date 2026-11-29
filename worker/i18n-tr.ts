@@ -175,6 +175,7 @@ registerTurkish(
     'Check not found': 'Kontrol maddesi bulunamadı.',
     'The vise is already reported damaged': 'Mengene zaten hasarlı olarak bildirildi.',
     'Only checklist items can be marked as done': 'Yalnızca kontrol listesi maddeleri yapıldı olarak işaretlenebilir.',
+    'An end of shift task is done in the last 45 minutes of the shift': 'Vardiya sonu görevi vardiyanın son 45 dakikasında yapılır.',
     'Action must be DONE, PROBLEM or RESOLVE': 'İşlem DONE, PROBLEM veya RESOLVE olmalıdır.',
     'Action must be DONE, PROBLEM, STOPS or RESOLVE': 'İşlem DONE, PROBLEM, STOPS veya RESOLVE olmalıdır.',
     'stops must be true or false': 'stops true veya false olmalıdır.',

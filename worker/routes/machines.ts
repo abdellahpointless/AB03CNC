@@ -235,6 +235,8 @@ export async function handleCheckAction(ctx: Ctx): Promise<Response> {
   switch (body.action) {
     case 'DONE':
       if (check.kind !== 'CHECK') throw new HttpError(400, 'Only checklist items can be marked as done');
+      // Hunt E1-14: ticked early it would count for the whole shift and its reminder would never come.
+      if (check.frequency === 'SHIFT_END' && !inEndWindow(now, tz)) throw new HttpError(409, 'An end of shift task is done in the last 45 minutes of the shift');
       note = optStr(body.note, 'Note', 300);
       stmts.push(db.prepare('UPDATE machine_checks SET last_done_at = ?, last_done_by = ? WHERE id = ?').bind(now, user, check.id), ...completion('OK'));
       break;

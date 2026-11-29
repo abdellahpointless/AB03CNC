@@ -3,6 +3,8 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { ensureSchema } from '../schema';
 import { HttpError } from '../http';
 import type { AuthedUser, Ctx } from '../context';
+import { regionById } from '../../src/regions';
+import { SHIFT_MS, shiftStart } from '../../src/lib/shifts';
 import { handleCheckAction, handleCreateCheck, handleRequired, handleReportMissed } from '../routes/machines';
 
 // Start / end of shift tasks on a real local D1 database, with the clock set by the test (Morocco, UTC+1).
@@ -94,5 +96,14 @@ describe('start and end of shift tasks', () => {
     expect(await status(call(handleReportMissed, youssef, { machine: 'HAAS-1', id: end }))).toBe(200);
     const ev = await DB.prepare("SELECT note FROM machine_events WHERE action = 'MISSED' AND check_id = ?").bind(end).first<{ note: string }>();
     expect(ev?.note).toBe('ali');
+  });
+
+  it('an end task cannot be ticked before its last 45 minutes (hunt E1-14)', async () => {
+    const tz = regionById('ma')!.timeZone;
+    const begins = shiftStart(Date.now(), tz) + SHIFT_MS; // the next shift
+    vi.setSystemTime(begins + 60 * 60_000); // an hour in
+    expect(await status(call(handleCheckAction, ali, { machine: 'HAAS-1', id: end }, { action: 'DONE' }))).toBe(409);
+    vi.setSystemTime(begins + SHIFT_MS - 30 * 60_000); // its last 30 minutes
+    expect(await status(call(handleCheckAction, ali, { machine: 'HAAS-1', id: end }, { action: 'DONE' }))).toBe(200);
   });
 });
