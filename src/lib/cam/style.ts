@@ -381,6 +381,8 @@ const ON_ARC = 0.003;
 /** How far the old straight pieces may stray from the arc (CAM AI's own offset tolerance, 0.002 to 0.01 mm). */
 const CHORD = 0.012;
 type P = [number, number];
+/** How many longer runs in a row may fail before the longest arc from a point is taken as found. */
+const LOOK = 8;
 
 /** The circle best through points i..j (least squares, Kasa), or null when they are nearly straight. */
 function bestCircle(pts: P[], i: number, j: number): P | null {
@@ -579,9 +581,13 @@ export function arcs(code: string, helix = false): string {
         k = back;
         continue;
       }
-      // The longest run on one arc, cut back until the arc as written takes it.
+      // The longest run on one arc, cut back until the arc as written takes it. A few longer runs that fail on the way do
+      // not stop it: a short run's circle can lean (the same curve cut the other way round was one arc, this way three).
       let last = -1;
-      for (let e = k + 3; e < pts.length && e - k <= 2000 && arcThrough(pts, k, e); e++) last = e;
+      for (let e = k + 3, miss = 0; e < pts.length && e - k <= 2000 && miss < LOOK; e++) {
+        if (arcThrough(pts, k, e)) [last, miss] = [e, 0];
+        else miss++;
+      }
       let arc: string | null = null;
       for (let e = last; e >= k + 3 && !arc; e--) {
         arc = written3(pts, zs, k, e);

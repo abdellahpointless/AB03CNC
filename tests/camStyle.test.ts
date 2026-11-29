@@ -268,6 +268,24 @@ describe('circles written as arcs', () => {
     expect(q.worst).toBeLessThanOrEqual(0.012);
   });
 
+  it('writes a curve as one arc whichever way round it is cut', () => {
+    // Hunt 2026-11-29 (a real part's outline: one arc cut one way, three the other): a short run's circle leant and the
+    // search stopped at the first longer run that missed. Points up to 0.0015 mm either side of r 17.5, unevenly apart.
+    const pts: number[][] = [];
+    for (let k = 0, phi = -1.5; k < 20; phi += 0.028 * (1 + 0.4 * Math.sin(1.48 * k + 0.76)), k++) {
+      const d = 17.5 + 0.0015 * Math.sin(0.76 * k + 1.48);
+      pts.push([d * Math.cos(phi), d * Math.sin(phi)]);
+    }
+    const fmt = (v: number) => String(Math.round(v * 1000) / 1000);
+    const cut = (p: number[][]) =>
+      [`N1 G00 G90 X${fmt(p[0][0])} Y${fmt(p[0][1])} S9000 M03`, 'N2 G00 Z2.', 'N3 G01 Z-1. F300.', ...p.slice(1).map(([x, y], k) => `N${k + 4} G01 X${fmt(x)} Y${fmt(y)}${k ? '' : ' F900.'}`)].join('\n');
+    for (const way of [pts, [...pts].reverse()]) {
+      const g = gaps(cut(way), arcs(cut(way)));
+      expect(g.arcs).toBe(1);
+      expect(g.worst).toBeLessThanOrEqual(0.012);
+    }
+  });
+
   it('writes a whole circle as one G02 back to its start, as the shop does (1,622 in 89 programs), read back as one turn', () => {
     // A circle of r 5 about 0,0 in 120 pieces, clockwise from (5, 0), then on straight.
     const round = Array.from({ length: 120 }, (_, k) => [5 * Math.cos(-((k + 1) * Math.PI) / 60), 5 * Math.sin(-((k + 1) * Math.PI) / 60)]);
