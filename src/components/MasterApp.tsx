@@ -508,6 +508,18 @@ function MonthlyChart({ countries, kind }: { countries: ActiveCountry[]; kind: '
   };
   const axis = { stroke: 'var(--text-tertiary)', fontSize: 12, tickLine: false, axisLine: false } as const;
   const name = (id: string) => t(`common:country.${id as RegionId}`);
+  // Our own legend: recharts names its icons in English from the data key ('ma legend icon': hunt R3A-12). The chart is one
+  // image with its title, so the legend is for the eye only.
+  const legend = () => (
+    <ul className="flex justify-center gap-4 text-xs text-[var(--text-secondary)]" aria-hidden>
+      {countries.map((c) => (
+        <li key={c.id} className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm" style={{ background: SERIES[c.id] }} />
+          {name(c.id)}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <section className="aurora-card aurora-card-static p-5">
@@ -555,7 +567,7 @@ function MonthlyChart({ countries, kind }: { countries: ActiveCountry[]; kind: '
                 <XAxis dataKey="label" {...axis} />
                 <YAxis allowDecimals={false} {...axis} width={44} />
                 <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: 'var(--text-secondary)' }} formatter={(v: number, n: string) => [`${fmtNumber(v, 0)} ${unit}`, name(n)]} />
-                <Legend formatter={(v: string) => <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{name(v)}</span>} />
+                <Legend content={legend} />
                 {countries.map((c) => (
                   <Line key={c.id} type="linear" dataKey={c.id} name={c.id} stroke={SERIES[c.id]} strokeWidth={2} dot={{ r: 4, strokeWidth: 2, fill: 'var(--bg-card)' }} activeDot={{ r: 6 }} />
                 ))}
@@ -566,7 +578,7 @@ function MonthlyChart({ countries, kind }: { countries: ActiveCountry[]; kind: '
                 <XAxis dataKey="label" {...axis} />
                 <YAxis allowDecimals={false} {...axis} width={44} />
                 <Tooltip cursor={{ fill: 'rgba(var(--ov),0.05)' }} contentStyle={tooltipStyle} labelStyle={{ color: 'var(--text-secondary)' }} formatter={(v: number, n: string) => [`${fmtNumber(v, 0)} ${unit}`, name(n)]} />
-                <Legend formatter={(v: string) => <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{name(v)}</span>} />
+                <Legend content={legend} />
                 {countries.map((c) => (
                   <Bar key={c.id} dataKey={c.id} name={c.id} fill={SERIES[c.id]} radius={[4, 4, 0, 0]} maxBarSize={22} />
                 ))}
