@@ -18,7 +18,8 @@ export function validateSapNumber(raw: string): { isValid: boolean; sanitized: s
 }
 
 export function validateQuantity(raw: number | string): { isValid: boolean; qty: number; error?: string } {
-  const val = typeof raw === 'number' ? raw : parseInt(String(raw).trim(), 10);
+  const text = String(raw).trim().replace(',', '.');
+  const val = typeof raw === 'number' ? raw : text === '' ? NaN : Number(text); // parseInt read 2.5 as 2
   if (isNaN(val) || !Number.isInteger(val)) return { isValid: false, qty: 0, error: i18n.t('parts:validation.qtyNotInteger') };
   if (val < 1 || val > 9999) return { isValid: false, qty: val, error: i18n.t('parts:validation.qtyRange') };
   return { isValid: true, qty: val };

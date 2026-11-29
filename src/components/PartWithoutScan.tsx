@@ -30,7 +30,7 @@ export default function PartWithoutScan() {
 
   // Form State
   const [sapNumber, setSapNumber] = useState('');
-  const [qty, setQty] = useState<number | ''>(1);
+  const [qty, setQty] = useState('1'); // kept as typed: 2.5 or 12,5 gets the whole-number message, not another number (hunt E1-7)
   const [kind, setKind] = useState<PartKind>('PRODUCED');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
@@ -55,8 +55,9 @@ export default function PartWithoutScan() {
   const currentMonthQty = currentMonthSummary ? Number(currentMonthSummary.total_qty) : 0;
 
   // Live calculation for preview
-  const numQty = typeof qty === 'number' && qty > 0 ? qty : 0;
-  const submitHint = !sapNumber.trim() ? t('form.needSap') : numQty <= 0 ? t('form.needQty') : '';
+  const qtyCheck = validateQuantity(qty);
+  const numQty = qtyCheck.isValid ? qtyCheck.qty : 0;
+  const submitHint = !sapNumber.trim() ? t('form.needSap') : !qty.trim() ? t('form.needQty') : qtyCheck.isValid ? '' : qtyCheck.error || t('form.invalidQty');
   const unitVal = kind === 'PRODUCED' ? 1 : 0.5;
   const previewValue = numQty * unitVal;
 
@@ -137,7 +138,7 @@ export default function PartWithoutScan() {
       // Neutral message only - never disclose approval/rejection state
       setSubmitMessage(t('form.submitted'));
       setSapNumber('');
-      setQty(1);
+      setQty('1');
       setKind('PRODUCED');
       setTimeout(() => setSubmitMessage(null), 4000);
     } else {
@@ -313,14 +314,11 @@ export default function PartWithoutScan() {
                   </label>
                   <input
                     id={qtyInputId}
-                    type="number"
-                    min={1}
-                    max={9999}
-                    step={1}
+                    type="text"
+                    inputMode="numeric"
                     value={qty}
                     onChange={e => {
-                      const v = e.target.value;
-                      setQty(v === '' ? '' : parseInt(v, 10));
+                      setQty(e.target.value);
                       setSubmitError(null);
                     }}
                     disabled={isSubmitting}
