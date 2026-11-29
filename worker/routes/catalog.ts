@@ -1,5 +1,5 @@
 import { HttpError, json, readJson } from '../http';
-import type { Ctx, Env } from '../context';
+import { bumpStmt, type Ctx, type Env } from '../context';
 import { normalizeCatalog, type CatalogTool } from '../../src/lib/toolCatalog';
 
 /*
@@ -40,11 +40,13 @@ export async function handleSaveCatalog(ctx: Ctx): Promise<Response> {
   if (!tools) throw new HttpError(400, 'The tool database has an entry that is not valid');
   if (!tools.length) throw new HttpError(400, 'The tool database is empty');
   const now = Date.now();
-  await ctx.env.DB.prepare(
-    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-  )
-    .bind(KEY, JSON.stringify({ tools, by: ctx.user!.username }), now)
-    .run();
+  // With the tools version, so pages already open fetch the new list at their next sync (hunt R3C-12).
+  await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(KEY, JSON.stringify({ tools, by: ctx.user!.username }), now),
+    bumpStmt(ctx.env, 'tools'),
+  ]);
   return json({ tools, updatedAt: now, updatedBy: ctx.user!.username });
 }

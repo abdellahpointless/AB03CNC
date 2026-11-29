@@ -8,6 +8,7 @@ import { readSheetRows } from '../lib/toolExcel';
 import { catalogFromRows, facetOptions, FACETS, matchingTools, type CatalogNote, type CatalogTool, type Facet, type Picks } from '../lib/toolCatalog';
 import { fmtDateTime, fmtNumber } from '../i18n/format';
 import { useT } from '../i18n';
+import { useSync } from '../contexts/SyncContext';
 
 /*
  * The country's tool database on the page (A032-A034): its dialog (admins load the shop's list there), and the
@@ -32,9 +33,11 @@ export function useToolCatalog(enabled: boolean) {
       setFailed(true);
     }
   }, []);
+  // Fetched again when another admin saves a new list (the tools version moves): no reload needed.
+  const { versions } = useSync();
   useEffect(() => {
     if (enabled) void reload();
-  }, [enabled, reload]);
+  }, [enabled, reload, versions.tools]);
   return { catalog, failed, setCatalog };
 }
 
