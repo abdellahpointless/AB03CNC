@@ -84,6 +84,8 @@ export default function PartReview() {
     if (res.success) {
       // Remove row immediately from local state without refetching everything
       setEntries(prev => prev.filter(e => e.id !== entry.id));
+      // Nothing changed: another admin decided it first (hunt R3C-3).
+      if (!res.updated) setErrorMsg(t('review.errors.alreadyDecided', { sap: entry.sap_number }));
     } else {
       setErrorMsg(res.error || t('review.errors.approveFailed', { sap: entry.sap_number }));
     }
@@ -100,6 +102,7 @@ export default function PartReview() {
     if (res.success) {
       // Remove row immediately from local state without refetching everything
       setEntries(prev => prev.filter(e => e.id !== entry.id));
+      if (!res.updated) setErrorMsg(t('review.errors.alreadyDecided', { sap: entry.sap_number }));
     } else {
       setErrorMsg(res.error || t('review.errors.rejectFailed', { sap: entry.sap_number }));
     }
@@ -119,6 +122,7 @@ export default function PartReview() {
       // Remove the approved rows, then load whatever is still waiting
       setEntries([]);
       setReloadKey(k => k + 1);
+      if (res.updated < ids.length) setErrorMsg(t('review.errors.someDecided', { count: ids.length - res.updated }));
     } else {
       setErrorMsg(res.error || t('review.errors.approveAllFailed'));
     }
