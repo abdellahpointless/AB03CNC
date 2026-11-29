@@ -126,6 +126,7 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
  */
 export function ProgramPanel({
   result,
+  accepted = false,
   machineName,
   machineId,
   changed,
@@ -134,7 +135,9 @@ export function ProgramPanel({
   shown,
   onShow,
 }: {
+  /** As the header judges it (a shape lost, a hand move), with the operator's accept tick: the same verdict (hunt R2A-8). */
   result: CamSummary;
+  accepted?: boolean;
   machineName: string;
   machineId: string;
   changed: number;
@@ -146,7 +149,7 @@ export function ProgramPanel({
 }) {
   const { t } = useTranslation(['cam', 'remapper', 'common']);
   const toolName = useToolName();
-  const { ok, text } = useVerdict(result, changed);
+  const { ok, text } = useVerdict(result, changed, accepted);
   // Tools the program uses that are not in the machine yet, once each.
   const toLoad = [...new Map(result.setups.flatMap((s) => s.ops).filter((o) => !o.inMachine).map((o) => [o.code, o] as const)).values()];
   const viseSize = (v: number[]) => (result.setups[0] ? toViseAxes(result.setups[0].R, v) : v);

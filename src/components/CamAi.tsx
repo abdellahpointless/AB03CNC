@@ -1815,7 +1815,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
 
             {result && sel.kind === 'program' && machine && (
               <ProgramPanel
-                result={result}
+                result={judged ?? result}
+                accepted={mayAccept}
                 machineName={machine.name}
                 machineId={engineId}
                 changed={changed.length + pendingSkips}
