@@ -18,9 +18,9 @@ const data = {
   },
   backup: {
     title: 'Backup & restore',
-    descBefore: 'Download everything as one JSON file, or restore one. Old-version files (',
+    descBefore: 'Download the users, tool inventory, program history, part entries and settings as one JSON file, or restore one. Preventive maintenance, the cales and the machine list are not in it. Old-version files (',
     descAfter: ') can be imported too, to bring back archived history.',
-    download: 'Download full backup',
+    download: 'Download backup',
     includePrograms: 'Include G-code files (bigger file)',
     restore: 'Restore / import a backup file...',
     replaceTools: 'Replace tool inventory with the one in the file',

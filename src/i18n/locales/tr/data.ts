@@ -20,9 +20,9 @@ const data: Translation<typeof en> = {
   },
   backup: {
     title: 'Yedekleme ve geri yükleme',
-    descBefore: 'Her şeyi tek bir JSON dosyası olarak indirin veya bir yedek dosyasını geri yükleyin. Eski sürüm dosyaları (',
+    descBefore: 'Kullanıcıları, takım listesini, program geçmişini, parça kayıtlarını ve ayarları tek bir JSON dosyası olarak indirin veya bir yedek dosyasını geri yükleyin. Önleyici bakım, paralel stoku, tezgah listesi ve takım veritabanı bu dosyada yoktur. Eski sürüm dosyaları (',
     descAfter: ') da içe aktarılabilir; böylece arşivlenmiş geçmiş geri gelir.',
-    download: 'Tam yedeği indir',
+    download: 'Yedeği indir',
     includePrograms: 'G-kodu dosyalarını dahil et (dosya büyür)',
     restore: 'Yedek dosyasını geri yükle / içe aktar...',
     replaceTools: 'Takım listesini dosyadakiyle değiştir',
