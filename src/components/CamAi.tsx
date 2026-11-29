@@ -960,6 +960,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setSel({ kind: 'setup', i: k });
   };
   // Another machine, material or stock: the program made (its tools, speeds, coolant, blank) is not for it.
+  // set runs after the question: callers read an event's value first (the select is back on the old one by then, hunt R2A-1).
   const choose = (set: () => void) => {
     const go = () => {
       set();
@@ -1691,7 +1692,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                       (['X', 'Y', 'Z'] as const).map((axis, k) => (
                         <label key={axis} className="grid grid-cols-[1fr_7rem] items-center gap-2">
                           <span className="text-[var(--text-secondary)]">{t('camAi.stock.totalAxis', { axis })}</span>
-                          <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="text" inputMode="decimal" value={totals[k]} onChange={(e) => choose(() => setTotals(totals.map((v, i) => (i === k ? e.target.value.replace(',', '.') : v))))} />
+                          <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="text" inputMode="decimal" value={totals[k]} onChange={(e) => { const typed = e.target.value.replace(',', '.'); choose(() => setTotals(totals.map((v, i) => (i === k ? typed : v)))); }} />
                         </label>
                       ))
                     ) : (
@@ -2481,7 +2482,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         </label>
         <label className="block space-y-1">
           <span className="section-label block">{t('camAi.machine')}</span>
-          <select className="aurora-input w-full text-xs cursor-pointer" value={machine?.id ?? ''} onChange={(e) => choose(() => setMachineId(e.target.value))} disabled={busy}>
+          <select className="aurora-input w-full text-xs cursor-pointer" value={machine?.id ?? ''} onChange={(e) => { const v = e.target.value; choose(() => setMachineId(v)); }} disabled={busy}>
             {toolMachines.map((m) => (
               <option key={m.id} value={m.id} className="bg-[var(--bg-panel)]">{t('remapper:controls.machineOption', { name: m.name, count: (toolbox[m.id] || []).length })}</option>
             ))}
@@ -2493,7 +2494,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         )}
         <label className="block space-y-1">
           <span className="section-label block">{t('camAi.material')}</span>
-          <select className="aurora-input w-full text-xs cursor-pointer" value={material} onChange={(e) => choose(() => setMaterial(e.target.value as CamMaterial | 'INOX' | 'OTHER'))} disabled={busy}>
+          <select className="aurora-input w-full text-xs cursor-pointer" value={material} onChange={(e) => { const v = e.target.value as CamMaterial | 'INOX' | 'OTHER'; choose(() => setMaterial(v)); }} disabled={busy}>
             <option value="" disabled className="bg-[var(--bg-panel)]">{t('camAi.part.choose')}</option>
             {CAM_MATERIALS.map((m) => (
               <option key={m} value={m} className="bg-[var(--bg-panel)]">{m}</option>
@@ -2511,7 +2512,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         {material === 'OTHER' && (
           <label className="block space-y-1">
             <span className="section-label block">{t('camAi.family')}</span>
-            <select className="aurora-input w-full text-xs cursor-pointer" value={family} onChange={(e) => choose(() => setFamily(e.target.value as Family))} disabled={busy}>
+            <select className="aurora-input w-full text-xs cursor-pointer" value={family} onChange={(e) => { const v = e.target.value as Family; choose(() => setFamily(v)); }} disabled={busy}>
               {(['ALU', 'POM', 'FH'] as const).map((f) => (
                 <option key={f} value={f} className="bg-[var(--bg-panel)]">{t(`camAi.families.${f}`)}</option>
               ))}
