@@ -20,6 +20,9 @@ export function ToolExcelImport({ onClose }: { onClose: () => void }) {
   const examples = exampleRows(toolMachines);
   const headers = templateHeaders();
   const inputRef = useRef<HTMLInputElement>(null);
+  // The check's result is brought into view once read (it sat under the fold, behind the footer: hunt D1-9).
+  const resultRef = useRef<HTMLDivElement>(null);
+  const showResult = () => requestAnimationFrame(() => resultRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   const [parsed, setParsed] = useState<ParseResult | null>(null);
   const [fileName, setFileName] = useState('');
   const [mode, setMode] = useState<Mode>('update');
@@ -38,6 +41,7 @@ export function ToolExcelImport({ onClose }: { onClose: () => void }) {
       setError(errorMessage(e, t('import.readFailed')));
     } finally {
       setBusy(false);
+      showResult();
     }
   };
 
@@ -168,6 +172,7 @@ export function ToolExcelImport({ onClose }: { onClose: () => void }) {
               </button>
             </section>
 
+            <div ref={resultRef} />
             {/* 3. Preview */}
             {parsed && (
               <section className="space-y-3">
