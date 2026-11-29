@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw } from '@tabler/icons-react';
+import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit } from '@tabler/icons-react';
 import { Dialog, Popover } from 'radix-ui';
 import { useSync } from '../contexts/SyncContext';
 import { useTranslation } from 'react-i18next';
@@ -844,6 +844,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [swapAsk, setSwapAsk] = useState<string | null>(null);
   // Measuring the model in the view, as in a CAD program (before or after a program is made).
   const [measuring, setMeasuring] = useState(false);
+  const [fitKey, setFitKey] = useState(0);
   // A tool picked in a made program: the simulation at its first move in that clamping (a new pick asks again).
   const focusSeq = useRef(0);
   // The simulation played or moved by hand into another clamping: its tab and chip follow, a tool picked in another
@@ -2206,6 +2207,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 onClamp={clampAct}
                 label={clampMode ? t('camAi.clamp1.view') : picking !== null && !result ? t('camAi.view3d') : t('camAi.live.view')}
                 className="h-full rounded-none bg-transparent"
+                fitKey={fitKey}
               />
             </Suspense>
                 </div>
@@ -2233,7 +2235,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               </button>
             </div>
             )}
-            {prep && chosen && <MeasurePanel on={measuring} onToggle={() => { setMeasuring((x) => !x); setMeasured(null); }} mode={measureMode} onMode={setMeasureMode} measured={measured} inSim={!!result && !clampMode} />}
+            {prep && chosen && <MeasurePanel on={measuring} onToggle={() => { setMeasuring((x) => !x); setMeasured(null); }} mode={measureMode} onMode={setMeasureMode} measured={measured} inSim={!!result && !clampMode} fit={{ label: t('camAi.sim.fit'), onFit: () => setFitKey((k) => k + 1) }} />}
           {/* What the view is doing, top centre. */}
           {prep && !result && !busy && pickWhite && (
             <p className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
@@ -3013,12 +3015,18 @@ function LiveConsole({ live, done, excess }: { live: Live; done: boolean; excess
 }
 
 /** Measuring the model in CAM AI's view: on or off, what a click picks, what it measured (the simulator's words). */
-function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false }: { on: boolean; onToggle: () => void; mode: MeasureMode; onMode: (m: MeasureMode) => void; measured: Measurement; inSim?: boolean }) {
+function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit }: { on: boolean; onToggle: () => void; mode: MeasureMode; onMode: (m: MeasureMode) => void; measured: Measurement; inSim?: boolean; fit?: { label: string; onFit: () => void } }) {
   const { t } = useTranslation(['remapper']);
   const mm = (x: number) => x.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className={`absolute right-3 z-10 flex flex-col-reverse items-end gap-2 ${inSim ? 'bottom-[132px]' : 'bottom-3'}`}>
-      {!inSim && <button
+      {!inSim && <span className="flex gap-2">
+        {fit && (
+          <button type="button" onClick={fit.onFit} className="inline-flex items-center gap-1.5 rounded-full border px-3 h-8 text-xs font-semibold border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+            <Fit size={14} aria-hidden /> {fit.label}
+          </button>
+        )}
+        <button
         type="button"
         onClick={onToggle}
         aria-pressed={on}
@@ -3026,7 +3034,8 @@ function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false }: {
         className={`inline-flex items-center gap-1.5 rounded-full border px-3 h-8 text-xs font-semibold ${on ? 'border-[#22d3ee] bg-[#22d3ee] text-[#062a33]' : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 text-[var(--text-secondary)]'}`}
       >
         <Ruler size={14} aria-hidden /> {t('toolpath.measure')}
-      </button>}
+      </button>
+      </span>}
       {on && (
         <div className="w-64 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 p-3 space-y-2 text-xs" aria-live="polite">
           <div className="inline-flex rounded-full border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={t('toolpath.measure')}>

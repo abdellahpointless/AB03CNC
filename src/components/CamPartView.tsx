@@ -300,6 +300,7 @@ export default function CamPartView({
   onPathMenu,
   clamp = null,
   onClamp,
+  fitKey = 0,
   label,
   className = '',
 }: {
@@ -335,6 +336,8 @@ export default function CamPartView({
   /** The canvas's accessible name. */
   label: string;
   className?: string;
+  /** Changed: the camera frames the part again (a pan or zoom took it out of view: hunt C1-12). */
+  fitKey?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -826,11 +829,13 @@ export default function CamPartView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clampKey, blankKey, R]);
 
-  // Entering clamp mode: the camera backs off to show the vise.
+  // Entering clamp mode: the camera backs off to show the vise. Fit: the same, or the first view's distance.
   useEffect(() => {
     const a = api.current;
     if (a && clampOn) a.frame(Math.max(a.size * 1.2, 70));
-  }, [clampOn]);
+    else if (a && fitKey) a.frame((a.size * 2.1) / 2.6);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clampOn, fitKey]);
 
   const KEYS: Record<string, ClampAct> = { ArrowUp: 'back', ArrowDown: 'forward', ArrowLeft: 'open', ArrowRight: 'close', PageUp: 'up', PageDown: 'down' };
 
