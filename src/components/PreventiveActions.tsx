@@ -1079,7 +1079,7 @@ function MachineSheet({
                             </>
                           ) : (
                             <div className={`text-xs ${st === 'due' ? 'text-[var(--orange-text)]' : 'text-[var(--text-secondary)]'}`}>
-                              {endTaskWaiting(c, now) ? t('check.endLater') : c.last_done_at ? t('check.doneBy', { time: timeAgo(c.last_done_at, now), user: c.last_done_by }) : t('check.notDone')}
+                              {endTaskWaiting(c, now) ? t('check.endLater') : c.last_done_at ? t('check.doneBy', { time: timeAgo(c.last_done_at, now), user: c.last_done_by }) : st === 'ok' && c.status_at ? t('check.fixedBy', { time: timeAgo(c.status_at, now), user: c.status_by }) : t('check.notDone')}
                               {st === 'due' && c.last_done_at ? ` · ${isDue(c, now) ? t('check.dueAgain') : t('check.youToo')}` : ''}
                             </div>
                           )}

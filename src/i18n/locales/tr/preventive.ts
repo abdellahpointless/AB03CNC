@@ -167,6 +167,7 @@ const preventive: Translation<typeof en> = {
   check: {
     doneBy: '{{user}} tarafından {{time}} yapıldı',
     notDone: 'Henüz yapılmadı',
+    fixedBy: '{{user}} tarafından {{time}} giderildi',
     dueAgain: 'yine zamanı geldi',
     endLater: 'Vardiyanın son 45 dakikasında istenir',
     youToo: 'siz de kontrol edin',

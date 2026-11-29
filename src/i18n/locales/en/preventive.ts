@@ -168,6 +168,7 @@ const preventive = {
   check: {
     doneBy: 'Done {{time}} by {{user}}',
     notDone: 'Not done yet',
+    fixedBy: 'Fixed {{time}} by {{user}}',
     dueAgain: 'due again',
     endLater: 'Asked in the last 45 minutes of the shift',
     youToo: 'check it yourself too',
