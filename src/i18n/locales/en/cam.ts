@@ -127,7 +127,7 @@ const cam = {
       play: 'Play',
       pause: 'Pause',
       position: 'Where in the program',
-      clockHelp: 'The moves’ own time, without the tool changes (the tool list and the header count them in)',
+      clockHelp: 'The program’s time, tool changes included, as the tool list and the header count it',
       speed: 'Speed',
       parallels: '{{mm}} mm parallels',
       onTable: 'On the table',

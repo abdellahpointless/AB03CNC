@@ -121,7 +121,7 @@ export default function CamSim({
   // One tool's run played alone: the move playback stops before; and that tool's later runs in the clamping, still to play.
   const soloEnd = useRef<number | null>(null);
   const soloNext = useRef<[number, number][]>([]);
-  const { total, clock, step, setStep, seek, turning, playing, setPlaying, speed, setSpeed, timeline, elapsed } = usePlayback(path, setups, gate);
+  const { total, clock, step, setStep, seek, turning, playing, setPlaying, speed, setSpeed, timeline, elapsed, clockSeconds } = usePlayback(path, setups, gate);
   gate.current = { wait: () => false, mode3d: () => true, end: () => soloEnd.current };
   const [heat, setHeat] = useState(false);
   // The part's outer walls only (item 2): its shape after the operation shown, every hollow closed.
@@ -477,7 +477,7 @@ export default function CamSim({
             aria-label={t('camAi.sim.position')}
           />
         </div>
-        <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums" title={t('camAi.sim.clockHelp')}>{clockText(atSeconds)} / {clockText(totalSeconds)}</span>
+        <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums" title={t('camAi.sim.clockHelp')}>{clockText(clockSeconds)} / {clockText(path.totalSeconds)}</span>
         <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
           <span className="max-sm:sr-only">{t('camAi.sim.speed')}</span>
           <select className="aurora-input h-8 py-0 px-2 text-[13px]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>

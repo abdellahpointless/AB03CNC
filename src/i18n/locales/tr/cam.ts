@@ -130,7 +130,7 @@ const cam: Translation<typeof en> = {
       play: 'Oynat',
       pause: 'Duraklat',
       position: 'Programdaki yer',
-      clockHelp: 'Yalnızca hareketlerin süresi, takım değişimleri hariç (takım listesi ve başlık bunları da sayar)',
+      clockHelp: 'Programın süresi, takım değişimleri dahil; takım listesi ve başlık da böyle sayar',
       speed: 'Hız',
       parallels: '{{mm}} mm paralel',
       onTable: 'Tablada',
