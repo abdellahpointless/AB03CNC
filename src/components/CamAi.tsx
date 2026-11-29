@@ -1277,6 +1277,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setRightDrawer(true);
     if (narrow) setLeftDrawer(false);
   };
+  // A row picked shows its panel, a drawer under 1400 px too (it seemed to do nothing there: hunt R2B-8).
+  const show = (x: Sel) => {
+    setSel(x);
+    openRight();
+  };
   const toggleTools = () => (narrow ? (setLeftDrawer((x) => !x), setRightDrawer(false)) : setLeftOpen(!leftOpen));
   const toggleInspector = () => (wide ? setRightOpen(!rightOpen) : rightDrawer ? setRightDrawer(false) : openRight());
 
@@ -1429,13 +1434,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <div className="flex-1" />
           <ul className="px-2 py-2 border-t border-[var(--border-subtle)] space-y-0.5">
             <li>
-              <button type="button" className={row(sel.kind === 'part')} onClick={() => setSel({ kind: 'part' })}>
+              <button type="button" className={row(sel.kind === 'part')} onClick={() => show({ kind: 'part' })}>
                 <Cube size={16} stroke={1.6} className="shrink-0 text-[var(--text-secondary)]" aria-hidden />
                 <span className="flex-1 min-w-0 truncate text-[13px] text-[var(--text-primary)]">{prep?.title ?? name}</span>
               </button>
             </li>
             <li>
-              <button type="button" className={row(sel.kind === 'program')} onClick={() => setSel({ kind: 'program' })}>
+              <button type="button" className={row(sel.kind === 'program')} onClick={() => show({ kind: 'program' })}>
                 <FileCode2 size={16} stroke={1.6} className="shrink-0 text-[var(--text-secondary)]" aria-hidden />
                 <span className="flex-1 min-w-0 truncate text-[13px] text-[var(--text-primary)]">{fileName}</span>
               </button>
@@ -1454,14 +1459,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           </div>
           <ul className="px-2 space-y-0.5">
             <li>
-              <button type="button" className={row(sel.kind === 'part')} aria-current={sel.kind === 'part' || undefined} onClick={() => setSel({ kind: 'part' })}>
+              <button type="button" className={row(sel.kind === 'part')} aria-current={sel.kind === 'part' || undefined} onClick={() => show({ kind: 'part' })}>
                 <Cube size={16} stroke={1.6} className="shrink-0 text-[var(--text-secondary)]" aria-hidden />
                 <span className="flex-1 min-w-0 truncate text-[13px] text-[var(--text-primary)]">{prep.title ?? name}</span>
                 {!partType && <AlertTriangle size={14} className="text-[var(--orange-text)]" aria-label={t('camAi.ws.needs')} />}
               </button>
             </li>
             <li>
-              <button type="button" className={row(sel.kind === 'stock')} aria-current={sel.kind === 'stock' || undefined} onClick={() => setSel({ kind: 'stock' })}>
+              <button type="button" className={row(sel.kind === 'stock')} aria-current={sel.kind === 'stock' || undefined} onClick={() => show({ kind: 'stock' })}>
                 <Box size={16} stroke={1.6} className="shrink-0 text-[#f5a524]" aria-hidden />
                 <span className="flex-1 text-[13px] text-[var(--text-primary)]">{t('camAi.ws.stock')}</span>
                 {chosen && excess && <span className="tabular-nums text-xs text-[var(--text-secondary)]">{[0, 1, 2].map((k) => fmt(chosen.size[k] + excess[k], 1)).join('×')}</span>}
@@ -1892,7 +1897,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           </>
         )}
         {chosen && excess && (
-          <button type="button" onClick={() => setSel({ kind: 'stock' })} title={t('camAi.ws.stockTitle')} className="no-glass h-7 shrink-0 whitespace-nowrap hidden lg:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] tabular-nums hover:text-[var(--text-primary)]">
+          <button type="button" onClick={() => show({ kind: 'stock' })} title={t('camAi.ws.stockTitle')} className="no-glass h-7 shrink-0 whitespace-nowrap hidden lg:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] tabular-nums hover:text-[var(--text-primary)]">
             <Box size={14} stroke={1.6} aria-hidden />
             {[0, 1, 2].map((k) => fmt(chosen.size[k] + excess[k], 1)).join('×')}
           </button>
