@@ -247,6 +247,7 @@ const app = {
       loadFailed: 'Could not load the security log',
       colWhen: 'When',
       colWho: 'Who',
+      system: 'system', // a master's change, its name not shown (hunt F1-9)
       colWhat: 'What',
       colIp: 'IP address',
       empty: 'No events yet.',

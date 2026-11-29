@@ -241,6 +241,7 @@ const app: Translation<typeof en> = {
       loadFailed: 'Güvenlik kaydı yüklenemedi',
       colWhen: 'Zaman',
       colWho: 'Kim',
+      system: 'sistem', // a master's change, its name not shown (hunt F1-9)
       colWhat: 'İşlem',
       colIp: 'IP adresi',
       empty: 'Henüz kayıt yok.',

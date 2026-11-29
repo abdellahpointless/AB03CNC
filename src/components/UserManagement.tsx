@@ -108,7 +108,7 @@ function SecurityLog() {
                   {events.map((e) => (
                     <tr key={e.id} className="border-b border-[var(--border-subtle)] last:border-0">
                       <td className="p-2.5 whitespace-nowrap font-mono text-xs text-[var(--text-secondary)]">{fmtDateTime(e.at)}</td>
-                      <td className="p-2.5 font-semibold text-[var(--text-primary)]">{e.username ?? '-'}</td>
+                      <td className="p-2.5 font-semibold text-[var(--text-primary)]">{e.username === 'system' ? t('users.log.system') : (e.username ?? '-')}</td>
                       <td className={`p-2.5 ${ALERT_ACTIONS.has(e.action) ? 'text-[var(--rose-500)]' : 'text-[var(--text-primary)]'}`}>
                         {actionLabel(e.action)}
                         {auditDetail(e.action, e.detail) && <span className="text-[var(--text-tertiary)]"> &middot; {auditDetail(e.action, e.detail)}</span>}
@@ -365,7 +365,8 @@ export default function UserManagement() {
                             <ShieldCheck size={10} /> {t('users.twoStep')}
                           </span>
                         )}
-                        {u.role !== 'ADMIN' &&
+                        {/* Only where the country has the toolpath viewer: a switch that opens nothing said it did (hunt F1-4). */}
+                        {u.role !== 'ADMIN' && features.toolpath &&
                           SWITCHES.map((s) => (
                             <button
                               key={s.key}
