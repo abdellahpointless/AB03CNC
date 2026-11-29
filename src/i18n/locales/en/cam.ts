@@ -51,7 +51,7 @@ const cam = {
       leaveTitle: 'Leave CAM AI?',
       newAskTitle: 'Start a new program?',
       changeAskTitle: 'Change the part’s settings?',
-      changeAskBody: 'The program made and every change by hand are thrown away: it is made again from the model with the new settings. Download it first if you want to keep it.',
+      changeAskBody: 'The program made and every change by hand are thrown away: make it again with the new settings. Download it first if you want to keep it.',
       changeAskGo: 'Change',
       newAskBody: 'Choosing another model or changing the part’s settings in it throws away the program made and every change by hand. Download it first if you want to keep it.',
       leaveBody: 'CAM AI keeps nothing when you leave it: the model, the clampings, the program and every change by hand are gone. To change the program later (a tool, a clamping), it must be made again from the model. Download it first if you want to keep it.',

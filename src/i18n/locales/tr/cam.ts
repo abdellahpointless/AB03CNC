@@ -54,7 +54,7 @@ const cam: Translation<typeof en> = {
       leaveTitle: 'CAM AI’dan çıkılsın mı?',
       newAskTitle: 'Yeni program başlatılsın mı?',
       changeAskTitle: 'Parçanın ayarları değişsin mi?',
-      changeAskBody: 'Hazırlanan program ve elle yapılan her değişiklik silinir: program yeni ayarlarla modelden yeniden hazırlanır. Saklamak isterseniz önce indirin.',
+      changeAskBody: 'Hazırlanan program ve elle yapılan her değişiklik silinir: programı yeni ayarlarla yeniden hazırlayın. Saklamak isterseniz önce indirin.',
       changeAskGo: 'Değiştir',
       newAskBody: 'Orada başka bir model seçmek veya parçanın ayarlarını değiştirmek hazırlanan programı ve elle yapılan her değişikliği siler. Saklamak isterseniz önce indirin.',
       leaveBody: 'CAM AI’dan çıkınca hiçbir şey saklanmaz: model, bağlamalar, program ve elle yapılan her değişiklik gider. Programı sonra değiştirmek için (bir takım, bir bağlama) modelden yeniden hazırlanması gerekir. Saklamak isterseniz önce indirin.',
