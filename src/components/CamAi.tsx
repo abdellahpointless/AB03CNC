@@ -1973,7 +1973,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             <Play size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.generate')}</span>
           </button>
         )}
-        <Popover.Root>
+        {/* Closed with Escape while typing, no blur came: the typed drafts go too (they showed after an Undo: hunt R2C). */}
+        <Popover.Root onOpenChange={(o) => { if (!o) { setSideText(null); setGapText(null); } }}>
           <Popover.Trigger asChild>
             <button type="button" className="no-glass w-8 h-8 shrink-0 grid place-items-center rounded-[8px] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]" aria-label={t('camAi.ws.more')} title={t('camAi.ws.more')}>
               <Dots size={18} stroke={1.8} aria-hidden />
