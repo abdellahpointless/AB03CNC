@@ -534,6 +534,7 @@ const cam = {
     sideStock: 'Side stock (mm)',
     sideStockBad: 'Only 0 to 0.5 mm: the side stock stays {{mm}} mm.',
     sideStockHint: 'Left on every wall on purpose, 0 to 0.5 mm. The templates’ own stock is not used.',
+    sideStockLeft: 'Every wall is left {{mm}} mm over the model (side stock, in ⋯ > Settings; remembered in this browser).',
     holdOtherUse: 'Plan with {{side}} up first',
     jawGap: 'Gap over the jaws, clamping 1 (mm)',
     jawGapBad: 'Only 1 to 1.5 mm: the gap stays {{mm}} mm.',

@@ -537,6 +537,7 @@ const cam: Translation<typeof en> = {
     sideStock: 'Yan pay (mm)',
     sideStockBad: 'Yalnızca 0 ile 0,5 mm arası: yan pay {{mm}} mm olarak kalır.',
     sideStockHint: 'Her duvarda bilerek bırakılır, 0 ile 0,5 mm arası. Şablonların kendi payı kullanılmaz.',
+    sideStockLeft: 'Her duvar modelden {{mm}} mm fazla bırakılır (yan pay, ⋯ > Ayarlar; bu tarayıcıda hatırlanır).',
     holdOtherUse: 'Önce {{side}} yukarıdayken planla',
     jawGap: 'Çene üstü boşluğu, 1. bağlama (mm)',
     jawGapBad: 'Yalnızca 1 ile 1,5 mm arası: boşluk {{mm}} mm olarak kalır.',

@@ -127,6 +127,7 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
 export function ProgramPanel({
   result,
   accepted = false,
+  sideStock = 0,
   machineName,
   machineId,
   changed,
@@ -138,6 +139,8 @@ export function ProgramPanel({
   /** As the header judges it (a shape lost, a hand move), with the operator's accept tick: the same verdict (hunt R2A-8). */
   result: CamSummary;
   accepted?: boolean;
+  /** The side stock it was made with (remembered in this browser): said, as the walls come out that much over (hunt R2C). */
+  sideStock?: number;
   machineName: string;
   machineId: string;
   changed: number;
@@ -194,6 +197,7 @@ export function ProgramPanel({
       <p className="text-xs text-[var(--text-secondary)]">
         {/* As clamping 1's vise holds them, like the Stock panel and the header (the result's are the model's axes). */}
         {t('camAi.sizes', { size: viseSize(result.size).map((v) => fmt(v, 1)).join(' × '), raw: viseSize(result.raw).map((v) => fmt(v, 1)).join(' × ') })}
+        {sideStock > 0 && <span className="block text-[var(--orange-text)]">{t('camAi.sideStockLeft', { mm: fmt(sideStock, 2) })}</span>}
       </p>
       {toLoad.length > 0 && (
         <div className="space-y-1.5">

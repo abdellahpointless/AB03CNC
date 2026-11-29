@@ -1841,6 +1841,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <ProgramPanel
                 result={judged ?? result}
                 accepted={mayAccept}
+                sideStock={changes.find((c) => c.sideStock !== undefined)?.sideStock ?? sideStock}
                 machineName={machine.name}
                 machineId={engineId}
                 changed={changed.length + pendingSkips}
