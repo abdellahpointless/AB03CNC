@@ -280,7 +280,7 @@ export default function UserManagement() {
             <input
               type="text"
               value={newUsername}
-              onChange={e => setNewUsername(e.target.value)}
+              onChange={e => (setNewUsername(e.target.value), setError(''))} // an old error goes as the person types again (hunt F1-8)
               className="aurora-input w-full text-xs"
               placeholder={t('users.usernamePlaceholder')}
               autoComplete="off"
@@ -292,7 +292,7 @@ export default function UserManagement() {
             <input
               type="password"
               value={newPassword}
-              onChange={e => setNewPassword(e.target.value)}
+              onChange={e => (setNewPassword(e.target.value), setError(''))}
               className="aurora-input w-full text-xs"
               placeholder={t('users.passwordPlaceholder', { min: newRole === 'ADMIN' ? 10 : 8 })}
               autoComplete="new-password"
@@ -306,7 +306,7 @@ export default function UserManagement() {
             <select
               aria-label={t('users.role')}
               value={newRole}
-              onChange={e => setNewRole(e.target.value as Role)}
+              onChange={e => (setNewRole(e.target.value as Role), setError(''))}
               className="aurora-input w-full text-xs cursor-pointer"
             >
               <option value="MACHINIST" className="bg-[var(--bg-panel)]">{t('common:role.MACHINIST')}</option>
