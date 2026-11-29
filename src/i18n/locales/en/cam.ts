@@ -503,6 +503,7 @@ const cam = {
       setups_other: 'about {{count}} setups',
       twoVises: 'needs both vises',
       noFit: 'does not fit the vise',
+      fitsNoWay: 'The part does not fit the vise in any way: it is too big for it.',
     },
     rawStep: {
       same: 'Same size as the part (already cut to size)',

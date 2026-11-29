@@ -506,6 +506,7 @@ const cam: Translation<typeof en> = {
       setups_other: 'yaklaşık {{count}} bağlama',
       twoVises: 'iki mengene gerekir',
       noFit: 'mengeneye sığmaz',
+      fitsNoWay: 'Parça mengeneye hiçbir şekilde sığmıyor: mengene için fazla büyük.',
     },
     rawStep: {
       same: 'Parçayla aynı boyutta (zaten ölçüsünde kesilmiş)',

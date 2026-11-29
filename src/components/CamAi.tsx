@@ -1729,6 +1729,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                           <Check size={14} /> {t('camAi.confirmSetup', { n: 1 })}
                         </button>
                       )}
+                      {/* Why Confirm is off (hunt A1-6): this face up, or no way at all. */}
+                      {sel.i === 0 && !locked1 && !chosen.fits && (
+                        <p role="alert" className="basis-full text-xs text-[var(--orange-text)]">{prep.layouts.some((l) => l.fits) ? t('camAi.pickNote.noFit') : t('camAi.layout.fitsNoWay')}</p>
+                      )}
                       {sel.i === 1 && locked1 && !locked2 && (
                         <>
                           <button type="button" onClick={() => { setLocked2(true); setSel({ kind: 'stock' }); }} className="btn-primary text-xs min-h-11 px-4 flex items-center gap-1.5">
