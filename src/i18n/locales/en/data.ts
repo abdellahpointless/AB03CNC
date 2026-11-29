@@ -18,7 +18,7 @@ const data = {
   },
   backup: {
     title: 'Backup & restore',
-    descBefore: 'Download the accounts (without passwords), tool inventory, program history, part entries, machines, preventive maintenance and cales as one JSON file, or restore one: a restore only adds what is missing. Old-version files (',
+    descBefore: 'Download the accounts (without passwords), tool inventory, program history, part entries, machines, preventive maintenance and cales as one JSON file, or restore one: a restore only adds what is missing, and machines, preventive maintenance and cales only into a new installation of the same country. Old-version files (',
     descAfter: ') can be imported too, to bring back archived history.',
     download: 'Download backup',
     includePrograms: 'Include G-code files (bigger file)',

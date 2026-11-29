@@ -24,6 +24,7 @@ const FIELD: Record<string, string> = {
   olderThanDays: 'Gün sayısı',
   limit: 'Kayıt sınırı',
   offset: 'Başlangıç konumu',
+  after: 'Başlangıç kaydı',
   page: 'Sayfa',
   // machines / preventive maintenance
   Note: 'Not',
@@ -226,6 +227,14 @@ registerTurkish(
     // ---- routes/users.ts, analytics.ts, cales.ts ----
     'toolpathBeta must be true or false, on its own': 'toolpathBeta tek başına ve true veya false olarak gönderilmelidir.',
     'Invalid list of users': 'Geçersiz kullanıcı listesi.',
+
+    // ---- routes/admin.ts (restoring the shop's records) ----
+    'Unknown table': 'Bilinmeyen tablo.',
+    'rows must be an array (max 300)': 'rows bir dizi olmalıdır (en fazla 300).',
+    'This backup was made in another country: its machines and cales were not restored here.':
+      'Bu yedek başka bir ülkede alınmış: tezgahları ve paralelleri burada geri yüklenmedi.',
+    "This installation already has its own machine and cales records: the backup's were not restored, to keep them as they are.":
+      'Bu kurulumun kendi tezgah ve paralel kayıtları zaten var: onları olduğu gibi korumak için yedektekiler geri yüklenmedi.',
 
     // ---- routes/catalog.ts, tools.ts (the tool database) ----
     'The tool database has an entry that is not valid': 'Takım veritabanında geçerli olmayan bir kayıt var.',

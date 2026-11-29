@@ -1,10 +1,11 @@
 import i18n from '../i18n';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { currentFeatures } from './features';
 import { compressCode, type StoredCode } from './codeStorage';
 import { fetchAllHistory } from './historyApi';
 import type { HistoryRecord, MachineToolbox } from '../types';
 import { SHOP_TABLES } from './backupTables';
+import { currentRegion } from './instance';
 
 export type LogKind = 'info' | 'ok' | 'warn' | 'error';
 export type Logger = (message: string, kind?: LogKind) => void;
@@ -102,23 +103,39 @@ async function fetchShop(log: Logger): Promise<Record<string, unknown[]>> {
   const shop: Record<string, unknown[]> = {};
   for (const table of SHOP_TABLES) {
     shop[table] = [];
-    for (let offset = 0; ; offset += 500) {
-      const res = await api<{ rows: unknown[]; hasMore: boolean }>(`/admin/export/shop?table=${table}&offset=${offset}`);
+    for (let after = 0; ; ) {
+      const res = await api<{ rows: unknown[]; next: number | null }>(`/admin/export/shop?table=${table}&after=${after}`);
       shop[table].push(...res.rows);
-      if (!res.hasMore) break;
+      if (res.next == null) break;
+      after = res.next;
     }
   }
   return shop;
 }
 
-/** Adds what the installation has not got; a record already there is kept as it is. */
-async function importShop(shop: Record<string, unknown>, idMap: Record<string, string>, log: Logger): Promise<number> {
+/**
+ * Only into an installation of the backup's country with no shop records of its own yet (a new one): the server says
+ * so on the first request, and nothing is added (hunt R3C-5 review).
+ */
+async function importShop(shop: Record<string, unknown>, region: unknown, idMap: Record<string, string>, log: Logger): Promise<number> {
   let inserted = 0;
   let total = 0;
+  let start = true;
   for (const table of SHOP_TABLES) {
     const rows = Array.isArray(shop[table]) ? (shop[table] as unknown[]) : [];
     total += rows.length;
-    for (const batch of chunk(rows, PARTS_BATCH)) inserted += (await api<{ inserted: number }>('/admin/import/shop', { method: 'POST', body: { table, rows: batch, idMap } })).inserted;
+    for (const batch of rows.length ? chunk(rows, PARTS_BATCH) : start ? [[]] : []) {
+      try {
+        inserted += (await api<{ inserted: number }>('/admin/import/shop', { method: 'POST', body: { table, rows: batch, idMap, region, start } })).inserted;
+      } catch (e) {
+        if (start && e instanceof ApiError && (e.status === 400 || e.status === 409)) {
+          log(e.message, 'warn');
+          return 0;
+        }
+        throw e;
+      }
+      start = false;
+    }
   }
   if (total) log(i18n.t('data:log.shopImported', { inserted, total }), 'ok');
   return inserted;
@@ -169,8 +186,9 @@ export async function buildFullBackup(includePrograms: boolean, log: Logger) {
   return {
     format: BACKUP_FORMAT,
     version: 1,
+    region: currentRegion().id,
     exportedAt: new Date().toISOString(),
-    note: 'Passwords are not included. Accounts must be re-created (or kept) on the target installation. A restore only adds what is missing.',
+    note: 'Passwords are not included. Accounts must be re-created (or kept) on the target installation. A restore only adds what is missing; machines, preventive maintenance and cales go only into a new installation of the same country.',
     users,
     toolbox,
     history: [...history].reverse(),
@@ -195,6 +213,19 @@ export async function restoreBackup(data: any, opts: { replaceTools: boolean }, 
     throw new Error(i18n.t('data:errors.emptyBackup'));
   }
 
+  // The file's accounts to the ones here, by name, where the ids differ (another installation).
+  const idMap: Record<string, string> = {};
+  if (isNew && (Array.isArray(data.partEntries) || data.shop)) {
+    const { users } = await api<{ users: { id: string; username: string }[] }>('/users');
+    const byName = new Map(users.map(u => [u.username.toLowerCase(), u.id]));
+    for (const e of [...(Array.isArray(data.users) ? data.users : []), ...(Array.isArray(data.partEntries) ? data.partEntries.map((p: any) => ({ id: p.user_id, username: p.username })) : [])]) {
+      const id = byName.get(String(e?.username || '').toLowerCase());
+      if (id && e.id && e.id !== id) idMap[e.id] = id;
+    }
+  }
+  // Machines first: the tools restored next go to them (a new installation has none of its own yet).
+  if (isNew && data.shop && typeof data.shop === 'object') await importShop(data.shop, data.region, idMap, log);
+
   if (data.toolbox && typeof data.toolbox === 'object') {
     if (opts.replaceTools) {
       summary.tools = await importToolbox(data.toolbox, 'replace');
@@ -211,20 +242,9 @@ export async function restoreBackup(data: any, opts: { replaceTools: boolean }, 
     log(i18n.t('data:log.historyRestored', { count: summary.history, present: history.length - summary.history }), 'ok');
   }
 
-  // The file's accounts to the ones here, by name, where the ids differ (another installation).
-  const idMap: Record<string, string> = {};
-  if (isNew && (Array.isArray(data.partEntries) || data.shop)) {
-    const { users } = await api<{ users: { id: string; username: string }[] }>('/users');
-    const byName = new Map(users.map(u => [u.username.toLowerCase(), u.id]));
-    for (const e of [...(Array.isArray(data.users) ? data.users : []), ...(Array.isArray(data.partEntries) ? data.partEntries.map((p: any) => ({ id: p.user_id, username: p.username })) : [])]) {
-      const id = byName.get(String(e?.username || '').toLowerCase());
-      if (id && e.id && e.id !== id) idMap[e.id] = id;
-    }
-  }
   if (isNew && Array.isArray(data.partEntries) && data.partEntries.length && currentFeatures().partTracking) {
     summary.parts = await importParts(data.partEntries, idMap, log);
   }
-  if (isNew && data.shop && typeof data.shop === 'object') await importShop(data.shop, idMap, log);
 
   if (isNew && data.settings?.savedSecondsPerExtraction) {
     await api('/admin/import/settings', { method: 'POST', body: { savedSecondsPerExtraction: data.settings.savedSecondsPerExtraction } });

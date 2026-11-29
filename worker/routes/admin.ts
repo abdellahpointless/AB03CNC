@@ -7,6 +7,7 @@ import { validateSap } from './parts';
 import { DEFAULT_SAVED_SECONDS } from './analytics';
 import type { Tool } from '../../src/types';
 import { SHOP_TABLES, type ShopTable } from '../../src/lib/backupTables';
+import { MACHINE_IMAGES } from '../../src/regions';
 
 /**
  * Import endpoints used by "Restore from backup". The browser sends data in small batches so each
@@ -274,21 +275,37 @@ const shopTable = (v: unknown): ShopTable => {
 };
 const PAGE = 500;
 
-// GET /api/admin/export/shop?table=&offset=  (a page of that table, for the backup)
+// GET /api/admin/export/shop?table=&after=  (a page of that table after that rowid, for the backup)
 export async function handleExportShop(ctx: Ctx): Promise<Response> {
   const table = shopTable(ctx.url.searchParams.get('table'));
-  const offset = intParam(ctx.url, 'offset', 0, 0, 100_000_000);
-  // The name is one of SHOP_TABLES (checked above), never the request's text.
-  const sql = table === 'tool_catalog' ? "SELECT key, value, updated_at FROM settings WHERE key = 'tool_catalog' LIMIT ? OFFSET ?" : `SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`;
-  const { results } = await ctx.env.DB.prepare(sql).bind(PAGE + 1, offset).all();
-  return json({ rows: results.slice(0, PAGE), hasMore: results.length > PAGE });
+  const after = intParam(ctx.url, 'after', 0, 0, Number.MAX_SAFE_INTEGER);
+  if (table === 'tool_catalog') {
+    const { results } = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM settings WHERE key = 'tool_catalog'").all();
+    return json({ rows: results, next: null });
+  }
+  // The name is one of SHOP_TABLES (checked above), never the request's text. Paged by rowid, not OFFSET: the logs only grow.
+  const { results } = await ctx.env.DB.prepare(`SELECT rowid AS _rowid, * FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, PAGE + 1).all<Record<string, unknown>>();
+  const page = results.slice(0, PAGE);
+  return json({ rows: page.map(({ _rowid, ...r }) => r), next: results.length > PAGE ? page[page.length - 1]._rowid : null });
 }
 
-// POST /api/admin/import/shop { table, rows, idMap? }  (max 300 rows; adds only: a row already there is kept as it is)
+// What only a shop in use has: owners, done checks, events, cales counted. Seeded machines and checks are not.
+const SHOP_IN_USE = `SELECT ${['machine_owners', 'check_completions', 'machine_events', 'cales_state', 'cales_stock', 'cales_spare', 'cales_events', 'cales_requests', 'cales_checks'].map((t) => `EXISTS (SELECT 1 FROM ${t})`).join(' + ')} AS n`;
+
+// POST /api/admin/import/shop { table, rows, region, start?, idMap? }  (max 300 rows)
+// Only into an installation of the backup's country that has no shop records of its own yet (start: the restore's first
+// request asks): added to one in use, last week's rows would bring back issues since fixed, cales since found, owners since
+// changed. There, the backup's machines and checks replace the seeded ones.
 export async function handleImportShop(ctx: Ctx): Promise<Response> {
-  const body = await readJson<{ table?: unknown; rows?: unknown; idMap?: Record<string, string> }>(ctx.request, 2_000_000);
+  const body = await readJson<{ table?: unknown; rows?: unknown; region?: unknown; start?: unknown; idMap?: Record<string, string> }>(ctx.request, 2_000_000);
   const table = shopTable(body.table);
+  if (body.region !== ctx.env.REGION) throw new HttpError(400, 'This backup was made in another country: its machines and cales were not restored here.');
   if (!Array.isArray(body.rows) || body.rows.length > 300) throw new HttpError(400, 'rows must be an array (max 300)');
+  if (body.start === true) {
+    if ((await ctx.env.DB.prepare(SHOP_IN_USE).first<{ n: number }>())?.n) throw new HttpError(409, "This installation already has its own machine and cales records: the backup's were not restored, to keep them as they are.");
+    // The seeded default checks no one has touched: the backup says which this shop kept.
+    await ctx.env.DB.prepare("DELETE FROM machine_checks WHERE id LIKE '%-default-%' AND created_at = 0").run();
+  }
   const idMap = body.idMap && typeof body.idMap === 'object' ? body.idMap : {};
   const target = table === 'tool_catalog' ? 'settings' : table;
   const cols = (await ctx.env.DB.prepare(`PRAGMA table_info(${target})`).all<{ name: string }>()).results.map((c) => c.name);
@@ -297,6 +314,8 @@ export async function handleImportShop(ctx: Ctx): Promise<Response> {
     .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r))
     .map((r) => Object.fromEntries(cols.filter((c) => c in r && (r[c] === null || ['string', 'number'].includes(typeof r[c]))).map((c) => [c, c === 'user_id' && typeof r[c] === 'string' ? (idMap[r[c] as string] ?? r[c]) : r[c]])));
   if (table === 'tool_catalog') rows = rows.filter((r) => r.key === 'tool_catalog' && typeof r.value === 'string');
+  // A photo is one of the app's own, as the machine form allows.
+  if (table === 'machines') for (const r of rows) if (r.image != null && !MACHINE_IMAGES.some((i) => i.file === r.image)) r.image = null;
   if (table === 'machine_owners') {
     // Only people who are here: an owner who is not would hold a machine no one can see.
     const { results: here } = await ctx.env.DB.prepare("SELECT id FROM users WHERE role = 'MACHINIST'").all<{ id: string }>();
@@ -306,9 +325,11 @@ export async function handleImportShop(ctx: Ctx): Promise<Response> {
   rows = rows.filter((r) => Object.keys(r).length);
   if (!rows.length) return json({ inserted: 0 });
   const used = cols.filter((c) => rows.some((r) => c in r));
+  // The seeded machines (and checks) give way to the backup's; anything else already here is kept.
+  const verb = table === 'machines' || table === 'machine_checks' ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';
   const [res] = await ctx.env.DB.batch([
     ctx.env.DB.prepare(
-      `INSERT OR IGNORE INTO ${target} (${used.join(', ')}) SELECT ${used.map((c) => `json_extract(value, '$.${c}')`).join(', ')} FROM json_each(?)`,
+      `${verb} INTO ${target} (${used.join(', ')}) SELECT ${used.map((c) => `json_extract(value, '$.${c}')`).join(', ')} FROM json_each(?)`,
     ).bind(JSON.stringify(rows)),
     bumpStmt(ctx.env, table === 'tool_catalog' ? 'tools' : 'machines'),
   ]);
