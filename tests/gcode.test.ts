@@ -259,6 +259,8 @@ describe('helpers', () => {
     expect(notGcode('%PDF-1.7\n')).toBe(true);
     expect(notGcode('\u0089PNG\r\n\u001a\n\u0000\u0000')).toBe(true);
     expect(notGcode('%\nO1000\nN10 T1 M6\n%')).toBe(false);
+    // A DNC transfer's own bytes (DC2 at the start, DC4 and ^Z at the end) are no binary file.
+    expect(notGcode('\u0012%\nO1000\nN10 T1 M6\nN20 M30\n%\u0014\u001a')).toBe(false);
     // Every program of the corpus is one.
     for (const f of readdirSync('tests/corpus').filter((x) => x.endsWith('.txt'))) expect(notGcode(readFileSync(`tests/corpus/${f}`, 'utf8')), f).toBe(false);
   });

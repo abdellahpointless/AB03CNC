@@ -1132,7 +1132,8 @@ export const isWholeProgram = (text: string) => /^\s*%?\s*O\d/im.test(text);
  * (hunt D1-4: a STEP renamed .nc went through, its checks green, the time saved counted).
  */
 export const notGcode = (text: string) =>
-  /[\u0000-\u0008\u000E-\u001F]/.test(text.slice(0, 4096)) ||
+  // A binary file has many control bytes; a program sent by DNC may keep a few (DC2, DC4, ^Z).
+  (text.slice(0, 4096).match(/[\u0000-\u0008\u000E-\u001F]/g)?.length ?? 0) > 4 ||
   /^\s*(ISO-10303|solid\s|%PDF)/i.test(text) ||
   !text.split('\n').some((l) => /(?<![A-Z])[GMT]\d/i.test(codeOnly(l)));
 
