@@ -164,9 +164,10 @@ export function catalog(material: string, machine: Tool[], opts: { exclude?: str
     const type = TYPE_OF[m.category];
     if (used.has(m) || !type || !(m.diameter > 0)) continue;
     if (m.materials?.length && !m.materials.some((x) => INVENTORY[fam].includes(x))) continue;
-    // A corner-rounding mill's radius from its description ("R3"), as the shop's codes write it (UDM_12.00_030_R03).
-    const rad = type === 'UDM' ? m.description?.match(/\bR\s*(\d+(?:[.,]\d+)?)/i)?.[1]?.replace(',', '.') : undefined;
-    const third = rad ? `R${String(Math.round(Number(rad))).padStart(2, '0')}` : '000';
+    // A corner-rounding mill's radius from its description ("R3", "R2,5", or the shop's code itself: UDM_12.00_030_R03),
+    // written as the shop's codes write it, its decimals kept (R2.5 was coded R03 and used as an R3: hunt R2B-3, R2B-4).
+    const rad = type === 'UDM' ? m.description?.match(/(?:^|[^a-z])R\s*(\d+(?:[.,]\d+)?)/i)?.[1]?.replace(',', '.') : undefined;
+    const third = rad && Number(rad) > 0 ? `R${Number(rad) < 10 ? '0' : ''}${Number(rad)}` : '000';
     const code = `${type}_${m.diameter.toFixed(2).padStart(5, '0')}_${String(Math.round(m.length || 0)).padStart(3, '0')}_${third}_${SUFFIX[fam]}`;
     if (opts.exclude?.includes(code)) continue;
     out.push({ ...m, code, type, template: null, inMachine: true, ...(opts.cuts?.[code] ? { edit: opts.cuts[code] } : {}) });
