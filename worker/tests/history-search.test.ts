@@ -22,6 +22,10 @@ beforeAll(async () => {
   await add('b', 'KILAVUZ', 'DMG-İKİ', 'P200.NC');
   await add('c', 'ali', 'HAAS-2', 'p_100%.nc');
   await add('d', 'ali', 'HAAS-2', 'Program for the second vise.nc');
+  await DB.prepare(
+    `INSERT INTO history (id, created_at, date_label, username, machine, original_file_name, exported_file_name, changes)
+     VALUES ('e', 1, '-', 'veli', 'FANUC-1', 'x.nc', 'x.nc', ?)`,
+  ).bind(JSON.stringify([{ originalContext: 'T7 M6', appChose: 'FRAISE EBAUCHE D16' }])).run();
 }, 60_000);
 afterAll(() => mf?.dispose());
 
@@ -45,6 +49,12 @@ describe('history search', () => {
     expect(await search('*')).toEqual([]);
     expect(await search('[a]')).toEqual([]);
     expect(await search('p?00')).toEqual([]);
+  });
+
+  it("searches the tool changes' words, not their JSON (hunt D1-8)", async () => {
+    expect(await search('fraise ebauche')).toEqual(['e']);
+    expect(await search('appChose')).toEqual([]);
+    expect(await search('{')).toEqual([]);
   });
 
   // D1 refuses LIKE and GLOB patterns over 50 bytes.

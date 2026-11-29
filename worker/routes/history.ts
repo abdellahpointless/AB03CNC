@@ -219,12 +219,17 @@ export async function handleListHistory(ctx: Ctx): Promise<Response> {
   }
   if (q) {
     const glob = anyCaseGlob(q);
+    // The tool changes are searched in their words only, not their JSON's names and brackets ('[' matched every record:
+    // hunt D1-8). A row whose changes are not JSON is read as text, as before.
     const cols = ['original_file_name', 'exported_file_name', 'username', 'machine', 'changes'];
+    const inChanges = (test: string) => `CASE WHEN json_valid(changes) THEN EXISTS (SELECT 1 FROM json_tree(history.changes) AS j WHERE j.type = 'text' AND ${test.replace('$', 'j.value')}) ELSE ${test.replace('$', 'changes')} END`;
     // D1 refuses a LIKE or GLOB pattern over 50 bytes (about 11 letters here).
     // shortcut: a longer query uses instr(lower()), which ignores case for ASCII letters only; enough for long file names.
     const short = new TextEncoder().encode(glob).length <= 50;
-    where.push(`(${cols.map((c) => (short ? `${c} GLOB ?` : `instr(lower(${c}), ?) > 0`)).join(' OR ')})`);
-    binds.push(...cols.map(() => (short ? glob : q.replace(/[A-Z]/g, (c) => c.toLowerCase()))));
+    const test = (c: string) => (c === 'changes' ? inChanges(short ? '$ GLOB ?' : 'instr(lower($), ?) > 0') : short ? `${c} GLOB ?` : `instr(lower(${c}), ?) > 0`);
+    where.push(`(${cols.map(test).join(' OR ')})`);
+    const value = short ? glob : q.replace(/[A-Z]/g, (c) => c.toLowerCase());
+    binds.push(...cols.flatMap((c) => (c === 'changes' ? [value, value] : [value])));
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
