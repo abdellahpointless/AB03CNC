@@ -54,6 +54,7 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     // Its facets are the mill's: no graver, no note of a 3D surface left in steps.
     expect(r.setups.flatMap((s) => s.ops).some((o) => o.name === 'FASE')).toBe(false);
     expect(r.notes.some((n) => n.key === 'surface')).toBe(false);
+    expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(false);
     // After the walls, before the chamfers (the shop's order).
     const names = r.setups[0].ops.map((o) => o.purpose);
     expect(names.indexOf('round')).toBeGreaterThan(names.indexOf('rough'));
@@ -62,6 +63,8 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     const r = await plan('rnd-top-r3', 'ALU');
     expect(rounding(r)).toEqual([]);
     expect(r.missing.find((m) => m.category === 'fraise rayon')).toMatchObject({ diameter: 12, why: { key: 'round', r: 3 } });
+    // Left sharp till one is added, and said so (50 x 36 block, R4 corners: 2 x (42 + 28) = 140 mm of edge, 1.93 mm2 a mm).
+    expect(r.notes.find((n) => n.key === 'roundLeft')?.mm3).toBeGreaterThan(200);
   }, 240_000);
   it('a pocket\'s rim rounded R2: asked for when no R2 mill, made inside the pocket with one in the machine', async () => {
     const none = await plan('rnd-pocket-rim-r2', 'POM');
@@ -80,11 +83,18 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     const r = await plan('rnd-pocket-rim-r2', 'POM', [R2], { ignoreShapes: [pocket] });
     expect(rounding(r)).toEqual([]);
     expect(r.check.collisions).toBe(0);
+    expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(false);
   }, 240_000);
 
   it('a loop rounded on two of its four edges only: not run round (the mill would round the sharp ones)', async () => {
     const r = await plan('rnd-partial-r2', 'POM', [R2]);
     expect(rounding(r)).toEqual([]);
     expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+    // Left sharp, and said so on the shape (hunt R2B-5: the check is blind to it): 2 edges of 40 mm, R2 (0.86 mm2 each).
+    const round = modelShapes(await input('rnd-partial-r2', 'POM', [R2]))!.findIndex((s) => s.kind === 'round');
+    const note = r.notes.find((n) => n.key === 'roundLeft');
+    expect(note).toMatchObject({ i: round, shape: 'round' });
+    expect(note!.mm3).toBeGreaterThan(55);
+    expect(note!.mm3).toBeLessThan(85);
   }, 240_000);
 });

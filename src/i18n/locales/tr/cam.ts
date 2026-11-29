@@ -752,6 +752,7 @@ const cam: Translation<typeof en> = {
       holdOther: 'Bu taraf önce yukarıdayken {{setup}}. bağlamada parçayı tutmanın iyi bir yolu yok (yalnızca POM yuvası ya da mengene tutamıyor). Önce {{side}} yukarı gelsin: o zaman her bağlama mengenede tutulur.',
       shapeLeft: '{{shape}} {{size}} ({{side}} tarafından): {{mm3}} mm³ kesilmedi. Planı ya da modeli kontrol edin.',
       shapeNoReach: '{{shape}} {{size}}: hiçbir eksende düz bir takım ona ulaşamıyor (parça eğik bağlanmalı ya da 5. eksen gerekir): {{mm3}} mm³ kesilmedi.',
+      roundLeft: '{{shape}} {{size}} ({{side}} tarafından): program bunu yapmıyor (kenarın yalnızca bir kısmı yuvarlatılmış ya da ona uygun radyus frezesi yok): yaklaşık {{mm3}} mm³ keskin kalıyor. Elle yuvarlatın.',
       sideEmpty: '{{side}} yukarıdayken kesilecek bir şey kalmadı: onun için bağlama yapılmadı, tarafı CAM AI seçti',
       temporaryTool: '{{setup}}. bağlama: tezgahta ve takım veritabanında yeterince uzun Ø{{d}} matkap yok: şimdilik Ø{{used}} ile delindi (geçici, delik o kadar küçük). Doğru matkabı takıp yeniden yapın',
       floorHit: '{{setup}}. bağlama: bir kesim, parçanın veya paralellerinin durduğu tablaya 0,5 mm’den fazla yaklaşıyor (simülasyonda tabla yok): kilitli',

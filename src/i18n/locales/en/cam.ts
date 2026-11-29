@@ -749,6 +749,7 @@ const cam = {
       holdOther: 'No good way of holding the part in clamping {{setup}} with this side up first (only the POM nest, or the vise does not hold it). Put {{side}} up first: every clamping is then held in the vise.',
       shapeLeft: '{{shape}} {{size}} (from {{side}}): {{mm3}} mm³ of it is not cut. Check the plan or the model.',
       shapeNoReach: '{{shape}} {{size}}: no straight tool along an axis reaches it (it needs the part tilted or a 5th axis): {{mm3}} mm³ not cut.',
+      roundLeft: '{{shape}} {{size}} (from {{side}}): not made by the program (rounded on part of an edge only, or no corner-rounding mill for it): about {{mm3}} mm³ left sharp. Round it by hand.',
       sideEmpty: 'Nothing left to cut with {{side}} up: no clamping made for it, CAM AI chose the side instead',
       temporaryTool: 'Clamping {{setup}}: no Ø{{d}} drill long enough in the machine or the tool database: drilled Ø{{used}} for now (temporary, the hole is that much smaller). Load the right drill and make it again',
       floorHit: 'Clamping {{setup}}: a cut comes within 0.5 mm of the table the part or its parallels stand on, which the simulation does not have: locked',

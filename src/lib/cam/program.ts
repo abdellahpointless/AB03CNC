@@ -2074,8 +2074,35 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   // A STEP model's shapes (recognize.ts), each checked: the material the program leaves in one is named on it.
   // The general undercut note goes where they name what it is.
   const shapes = shapeNotes(input, r.pose, check.pieces);
-  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || (shapes.length > 0 && n.key === 'undercut');
-  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes], code, check };
+  const rounds = roundNotes(input, r, new Set(shapes.map((n) => n.i!)));
+  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || (shapes.length > 0 && n.key === 'undercut');
+  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds], code, check };
+}
+
+/**
+ * A STEP model's rounded edges the corner-rounding mill did not make (a loop rounded on part of it only, no mill of its
+ * radius, no room): left sharp, named on the shape, as the check is blind to so thin a strip (hunt R2B-5). A round standing
+ * up in a clamping is a wall's corner: the end mills make it there.
+ */
+function roundNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[] {
+  const shapes = modelShapes(input);
+  if (!shapes?.some((f) => f.kind === 'round') || !input.faces) return [];
+  const exact = new Map(exactFaces(input.tris, input.faces).map((e) => [e.id, e]));
+  const done = new Set(r.setups.flatMap((s) => s.rounded ?? []));
+  // The rim of a shape left as it is (ignored: a pocket never cut) has no edge to round.
+  const kept = (input.ignoreShapes ?? []).flatMap((k) => (shapes[k]?.box ? [shapes[k].box!] : []));
+  const onKept = (e: ExactFace) => kept.some((b) => e.tris.every((t) => [0, 1, 2].every((c) => [0, 1, 2].every((k) => Math.abs(input.tris[t * 9 + c * 3 + k] - (b[k] + b[k + 3]) / 2) <= (b[k + 3] - b[k]) / 2 + e.r! + 0.1))));
+  return shapes.flatMap((f, i): CamNote[] => {
+    if (f.kind !== 'round' || named.has(i) || input.ignoreShapes?.includes(i)) return [];
+    // What a round of span θ leaves of the sharp edge it replaces: r² (tan(θ/2) - θ/2) along its length (area / rθ).
+    const mm3 = f.faces.reduce((sum, id) => {
+      const e = exact.get(id);
+      const th = ((e?.span ?? 90) * Math.PI) / 180;
+      if (!e || e.kind !== 'cylinder' || e.concave || !e.r || th > 0.9 * Math.PI || done.has(id) || onKept(e) || r.setups.some((s) => Math.abs(apply(s.R, e.n)[2]) > 0.999)) return sum;
+      return sum + (e.area * e.r * (Math.tan(th / 2) - th / 2)) / th;
+    }, 0);
+    return mm3 >= 1 ? [{ key: 'roundLeft', shape: f.kind, size: shapeSize(f), side: f.from.join(' '), mm3: Math.round(mm3), i }] : [];
+  });
 }
 
 /** A STEP model's shapes, once per model (its faces' array). */
