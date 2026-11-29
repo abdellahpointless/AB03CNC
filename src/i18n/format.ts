@@ -21,6 +21,10 @@ export function searchFold(s: string): string {
 
 export function fmtDate(ts: number | string | Date | null | undefined): string {
   if (ts === null || ts === undefined || ts === '') return '-';
+  // A calendar day ("2026-11-27", or that at T00:00): that day, in no time zone (read as the PC's midnight, a country
+  // east of the PC showed the day before).
+  const day = typeof ts === 'string' && ts.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00(?::00)?)?$/);
+  if (day) return new Date(Date.UTC(+day[1], +day[2] - 1, +day[3])).toLocaleDateString(locale(), { timeZone: 'UTC' });
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString(locale(), zone());
 }
