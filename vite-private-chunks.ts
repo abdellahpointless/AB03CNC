@@ -79,7 +79,7 @@ export const fileName = (access: Access, ext = '.js') => `${accessDir(access)}/$
 
 /** What may only appear in CAM AI's own files and the master dashboard's. */
 // Also its escaped spellings (\x20, \u0020, an HTML or URL space): a regex once wrote it so and passed (hunt F1-1).
-export const NAMES_IT = /CAM(?:[ _]|\\x20|\\u0020|\\u\{20\}|&#32;|%20)?AI|camAi|CamAi|cam_ai/;
+export const NAMES_IT = /CAM(?:[-_ ]|\\x20|\\u0020|\\u\{20\}|&#32;|%20)?AI/i;
 
 /** The least strict access that still lets every one of these people in. */
 export function combine(set: Set<Access>): Access {

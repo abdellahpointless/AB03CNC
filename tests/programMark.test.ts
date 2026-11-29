@@ -15,7 +15,7 @@ describe("the planner's mark on its programs (the remapper keeps their tool numb
 
 describe('the build check that keeps the lab feature unnamed in files everyone loads (hunt F1-1)', () => {
   it('reads its escaped spellings too, never the mark or the neutral names', () => {
-    for (const s of ['CAM AI', 'CAM_AI', 'CAMAI', 'CAM\\x20AI', 'CAM\\u0020AI', 'CAM\\u{20}AI', 'CAM&#32;AI', 'CAM%20AI', 'camAi', 'CamAi', 'cam_ai']) expect(NAMES_IT.test(s), s).toBe(true);
+    for (const s of ['CAM AI', 'CAM_AI', 'CAMAI', 'CAM\\x20AI', 'CAM\\u0020AI', 'CAM\\u{20}AI', 'CAM&#32;AI', 'CAM%20AI', 'camAi', 'CamAi', 'cam_ai', 'cnc-camai-inspector', 'cam-ai']) expect(NAMES_IT.test(s), s).toBe(true);
     for (const s of ['3D-MODELL', 'LAB_RELEASES', 'cnc-lab-side-stock', 'features.lab']) expect(NAMES_IT.test(s), s).toBe(false);
   });
   it('the mark module reads the older mark without spelling it', async () => {

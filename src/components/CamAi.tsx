@@ -83,8 +83,10 @@ type Family = 'ALU' | 'POM' | 'FH';
 // Neutral names (a shared PC's browser shows them to whoever signs in next); the older ones moved over once.
 const SIDE_STOCK_KEY = 'cnc-lab-side-stock';
 const JAW_GAP_KEY = 'cnc-lab-jaw-gap';
+const TOOLS_PANEL_KEY = 'cnc-lab-tools';
+const INSPECTOR_KEY = 'cnc-lab-inspector';
 try {
-  for (const [old, now] of [['cnc-camai-side-stock', SIDE_STOCK_KEY], ['cnc-camai-jaw-gap', JAW_GAP_KEY]]) {
+  for (const [old, now] of [['cnc-camai-side-stock', SIDE_STOCK_KEY], ['cnc-camai-jaw-gap', JAW_GAP_KEY], ['cnc-camai-tools', TOOLS_PANEL_KEY], ['cnc-camai-inspector', INSPECTOR_KEY]]) {
     const v = localStorage.getItem(old);
     if (v !== null && localStorage.getItem(now) === null) localStorage.setItem(now, v);
     localStorage.removeItem(old);
@@ -827,8 +829,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setOpened({ name: file.name, code: text.replace(/\r\n?/g, '\n') });
   };
   // The panels (you: collapsed with [ and ], remembered); under 1400 px the inspector, under 1100 px the tools, are drawers.
-  const [leftOpen, setLeftOpen] = useStoredFlag('cnc-camai-tools', true);
-  const [rightOpen, setRightOpen] = useStoredFlag('cnc-camai-inspector', true);
+  const [leftOpen, setLeftOpen] = useStoredFlag(TOOLS_PANEL_KEY, true);
+  const [rightOpen, setRightOpen] = useStoredFlag(INSPECTOR_KEY, true);
   const [leftDrawer, setLeftDrawer] = useState(false);
   const [rightDrawer, setRightDrawer] = useState(false);
   const width = useWindowWidth();
