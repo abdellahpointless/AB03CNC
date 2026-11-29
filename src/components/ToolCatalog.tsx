@@ -156,6 +156,8 @@ export function ToolCatalogDialog({ catalog, isAdmin, onClose, onSaved }: { cata
     if (!file) return;
     setError('');
     setSaved(null);
+    // A new file replaces the last one's preview, read or not: Save never sends a file other than the one just chosen (hunt R3C-4).
+    setPreview(null);
     setBusy(true);
     try {
       const rows = await readSheetRows(file);
