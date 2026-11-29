@@ -216,9 +216,10 @@ async function meshOf(bytes: Uint8Array): Promise<Awaited<ReturnType<typeof read
 self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditRequest | RestoreRequest | TryRequest | TriedRequest>) => {
   if ('type' in e.data && e.data.type === 'prepare') return prepare(e.data.model);
   if ('type' in e.data && e.data.type === 'try') {
-    // A helper: one side planned, as camProgram plans it in turn (holdTries).
+    // A helper: one side planned, as camProgram plans it in turn (holdTries); stopped after, so it keeps no snapshots.
     try {
       const mesh = await meshOf(e.data.model.bytes);
+      rememberCarves(false);
       if ('error' in mesh) return post({ type: 'held', good: false });
       return post({ type: 'held', good: goodPlan(camProgram({ ...e.data.input, tris: mesh.tris, faces: mesh.faces })) });
     } catch {

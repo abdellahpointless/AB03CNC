@@ -448,7 +448,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       h.onerror = () => done(false);
       h.postMessage({ type: 'try', model: { name: part.name, bytes: part.bytes.slice() }, input: tries[i] });
     };
-    const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, queue.length));
+    // Memory too: a computer with under 8 GB (as the browser says; not every browser does) gets one helper.
+    const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+    const n = Math.max(1, Math.min(memory < 8 ? 1 : 3, (navigator.hardwareConcurrency || 2) - 1, queue.length));
     for (let k = 0; k < n; k++) {
       const h = new Worker(new URL('../lib/cam/cam.worker.ts', import.meta.url), { type: 'module' });
       helpers.current.push(h);
