@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { HttpError } from '../http';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { ensureSchema } from '../schema';
 import type { AuthedUser, Ctx } from '../context';
@@ -54,5 +55,21 @@ describe('machine stopped since', () => {
 
     await call(handleCheckAction, { machine: 'HAAS-1', id: id! }, { action: 'RESOLVE' });
     expect(await row(id!)).toBeNull(); // a machine-level problem is deleted when resolved
+  });
+});
+
+describe('check actions the screen offers, and only those', () => {
+  const act = (id: string, action: string, note?: string) =>
+    call(handleCheckAction, { machine: 'HAAS-1', id }, { action, note }).then(
+      () => 200,
+      (e) => (e instanceof HttpError ? e.status : Promise.reject(e)),
+    );
+  it('no Done over an open problem, no fixed without one', async () => {
+    await DB.prepare("INSERT INTO machine_checks (id, machine_id, kind, title, frequency, status, sort, created_at) VALUES ('c-oil', 'HAAS-1', 'CHECK', 'Oil level', 'DAILY', 'OK', 0, 0)").run();
+    expect(await act('c-oil', 'RESOLVE')).toBe(409);
+    expect(await act('c-oil', 'PROBLEM', 'Oil low')).toBe(200);
+    expect(await act('c-oil', 'DONE')).toBe(409);
+    expect(await act('c-oil', 'RESOLVE')).toBe(200);
+    expect(await act('c-oil', 'DONE')).toBe(200);
   });
 });

@@ -183,6 +183,8 @@ registerTurkish(
     'Action must be DONE, PROBLEM, STOPS or RESOLVE': 'İşlem DONE, PROBLEM, STOPS veya RESOLVE olmalıdır.',
     'stops must be true or false': 'stops true veya false olmalıdır.',
     'Only an open problem can stop the machine': 'Yalnızca açık bir arıza tezgahı durdurabilir.',
+    'This check has an open problem: mark it fixed first': 'Bu kontrolde açık bir arıza var: önce giderildi olarak işaretleyin.',
+    'There is no open problem to mark fixed': 'Giderildi olarak işaretlenecek açık bir arıza yok.',
     'Only checklist items can be edited': 'Yalnızca kontrol listesi maddeleri düzenlenebilir.',
     'userIds must be a list of user ids': 'Kullanıcı kimlikleri bir liste olarak gönderilmelidir.',
     'Unknown user in the list': 'Listede bilinmeyen bir kullanıcı var.',

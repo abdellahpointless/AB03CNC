@@ -238,6 +238,8 @@ export async function handleCheckAction(ctx: Ctx): Promise<Response> {
   switch (body.action) {
     case 'DONE':
       if (check.kind !== 'CHECK') throw new HttpError(400, 'Only checklist items can be marked as done');
+      // As the screen: a check with an open problem is marked fixed first, not done over it (hunt R3C-17).
+      if (check.status === 'PROBLEM') throw new HttpError(409, 'This check has an open problem: mark it fixed first');
       // Hunt E1-14: ticked early it would count for the whole shift and its reminder would never come.
       if (check.frequency === 'SHIFT_END' && !inEndWindow(now, tz)) throw new HttpError(409, 'An end of shift task is done in the last 45 minutes of the shift');
       note = optStr(body.note, 'Note', 300);
@@ -262,6 +264,7 @@ export async function handleCheckAction(ctx: Ctx): Promise<Response> {
       stmts.push(db.prepare('UPDATE machine_checks SET stops = ?, stopped_at = ? WHERE id = ?').bind(stops ? 1 : 0, stoppedAt(stops), check.id));
       break;
     case 'RESOLVE':
+      if (check.kind !== 'ISSUE' && check.status !== 'PROBLEM') throw new HttpError(409, 'There is no open problem to mark fixed');
       note = optStr(body.note, 'Note', 300);
       stmts.push(
         check.kind === 'ISSUE'
