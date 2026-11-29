@@ -57,7 +57,7 @@ const data = {
     partsUnknown_one: '{{count}} part entry left out: no account here named {{names}}. Make that account, then restore again.',
     partsUnknown_other: '{{count}} part entries left out: no account here named {{names}}. Make those accounts, then restore again.',
     downloadingShop: 'Downloading machines, preventive maintenance and cales...',
-    shopImported: 'Machines, preventive maintenance and cales: {{inserted}} new of {{total}} records',
+    shopImported: 'Machines, preventive maintenance and cales: {{inserted}} of {{total}} records restored',
     downloadingTools: 'Downloading tool inventory...',
     downloadingAccounts: 'Downloading accounts...',
     downloadingHistory: 'Downloading history...',

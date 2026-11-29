@@ -289,8 +289,9 @@ export async function handleExportShop(ctx: Ctx): Promise<Response> {
   return json({ rows: page.map(({ _rowid, ...r }) => r), next: results.length > PAGE ? page[page.length - 1]._rowid : null });
 }
 
-// What only a shop in use has: owners, done checks, events, cales counted. Seeded machines and checks are not.
-const SHOP_IN_USE = `SELECT ${['machine_owners', 'check_completions', 'machine_events', 'cales_state', 'cales_stock', 'cales_spare', 'cales_events', 'cales_requests', 'cales_checks'].map((t) => `EXISTS (SELECT 1 FROM ${t})`).join(' + ')} AS n`;
+// What only an installation in use has: programs, part entries, owners, done checks, machine edits, cales counted.
+// Seeded machines and checks are not.
+const SHOP_IN_USE = `SELECT ${['history', 'part_entries', 'machine_owners', 'check_completions', 'machine_events', 'cales_state', 'cales_stock', 'cales_spare', 'cales_events', 'cales_requests', 'cales_checks'].map((t) => `EXISTS (SELECT 1 FROM ${t})`).join(' + ')} AS n`;
 
 // POST /api/admin/import/shop { table, rows, region, start?, idMap? }  (max 300 rows)
 // Only into an installation of the backup's country that has no shop records of its own yet (start: the restore's first

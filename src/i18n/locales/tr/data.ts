@@ -56,7 +56,7 @@ const data: Translation<typeof en> = {
     partsUnknown_one: '{{count}} parça kaydı alınmadı: burada {{names}} adlı bir hesap yok. O hesabı açın, sonra yeniden geri yükleyin.',
     partsUnknown_other: '{{count}} parça kaydı alınmadı: burada {{names}} adlı hesaplar yok. O hesapları açın, sonra yeniden geri yükleyin.',
     downloadingShop: 'Tezgahlar, önleyici bakım ve paraleller indiriliyor...',
-    shopImported: 'Tezgahlar, önleyici bakım ve paraleller: {{total}} kayıttan {{inserted}} tanesi yeni',
+    shopImported: 'Tezgahlar, önleyici bakım ve paraleller: {{total}} kayıttan {{inserted}} tanesi geri yüklendi',
     downloadingTools: 'Takım listesi indiriliyor...',
     downloadingAccounts: 'Hesaplar indiriliyor...',
     downloadingHistory: 'Geçmiş indiriliyor...',

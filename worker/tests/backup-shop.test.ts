@@ -15,7 +15,7 @@ let gone = ''; // a default check the shop deleted
 const admin: AuthedUser = { id: 'u-admin', username: 'chef', role: 'ADMIN' };
 
 beforeAll(async () => {
-  mf = new Miniflare(convertV4MiniflareOptions({ modules: true, compatibilityDate: '2026-01-01', script: 'export default { fetch: () => new Response() }', d1Databases: ['A', 'B', 'C'] }));
+  mf = new Miniflare(convertV4MiniflareOptions({ modules: true, compatibilityDate: '2026-01-01', script: 'export default { fetch: () => new Response() }', d1Databases: ['A', 'B', 'C', 'D'] }));
   A = (await mf.getD1Database('A')) as unknown as D1Database;
   B = (await mf.getD1Database('B')) as unknown as D1Database;
   C = (await mf.getD1Database('C')) as unknown as D1Database;
@@ -99,6 +99,16 @@ describe('backup of the shop records', () => {
     expect(await status(restore(C, shop))).toBe(409);
     expect(await count(C, 'machine_checks')).toBe(checks);
     expect(await C.prepare('SELECT qty FROM cales_spare WHERE height = 30').first('qty')).toBe(9);
+  });
+
+  it('refuses an installation that only converts programs (its machines are in use even with no checks done)', async () => {
+    const shop = await exportAll(A);
+    const D = (await mf.getD1Database('D')) as unknown as D1Database;
+    vi.resetModules();
+    await (await import('../schema')).ensureSchema(D, 'ma');
+    await D.prepare("INSERT INTO history (id, created_at, date_label, username, original_file_name, exported_file_name, changes) VALUES ('h1', 1, 'd', 'ali', 'a.nc', 'b.nc', '[]')").run();
+    expect(await status(restore(D, shop))).toBe(409);
+    expect(await D.prepare("SELECT name FROM machines WHERE id = 'HAAS-1'").first('name')).toBe('HAAS-1');
   });
 
   it('a new installation gets the shop as it was: its machines, the checks it kept, owners by name; then it is in use', async () => {
