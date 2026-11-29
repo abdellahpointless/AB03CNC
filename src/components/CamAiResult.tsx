@@ -87,8 +87,8 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
   const text = ok
     ? accepted && (!alike(result) || result.misplaced)
       ? [t('camAi.opEdit.acceptedText'), result.misplaced ? t('camAi.opEdit.acceptedHold', { count: result.misplaced }) : ''].filter(Boolean).join(' ')
-      : result.notes.some((n) => n.key === 'roundLeft' || n.key === 'holeShortAt')
-        ? t('camAi.provenExcept') // left sharp or drilled short on purpose, named below: not quite the model (hunt R3A)
+      : result.notes.some((n) => n.key === 'roundLeft' || n.key === 'holeShortAt') || result.missing.some((m) => m.why.key === 'narrow')
+        ? t('camAi.provenExcept') // left sharp, drilled short or corners no mill reaches, named below: the check is too coarse to see them (hunts R3A, R3B)
         : t('camAi.proven')
     : changed
       ? t('camAi.recalcFirst')
