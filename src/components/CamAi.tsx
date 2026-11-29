@@ -2637,6 +2637,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 onClick={() => {
                   setDialog(false);
                   setSel({ kind: 'setup', i: 0 });
+                  // Narrower windows: the inspector opens with it, Confirm setup 1 in sight (hunt A1-9).
+                  if (!wide) openRight();
                 }}
                 className="btn-primary text-xs min-h-11 px-4"
               >
