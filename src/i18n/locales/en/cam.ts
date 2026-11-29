@@ -211,7 +211,7 @@ const cam = {
       exists: 'This tool is already in the database.',
       none: 'No tool matches.',
       notPlanned: 'shown only, CAM AI does not plan with these yet',
-      inInventory: 'CAM AI plans with these: add one in Tool Inventory, category “{{category}}” (a corner-rounding mill with its radius in the description, e.g. R2)',
+      inInventory: 'CAM AI plans with these: add one in Tool Inventory, category “{{category}}” (for a corner-rounding mill, its radius in the description, e.g. R2)',
       long: '{{mm}} mm long',
       editor: 'The tool picked',
       pick: 'Pick a tool to see and change its cutting data, or add a tool.',
