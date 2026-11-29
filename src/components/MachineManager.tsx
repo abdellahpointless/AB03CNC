@@ -132,7 +132,7 @@ export default function MachineManager() {
           </div>
         </div>
         {editing === null && (
-          <button onClick={openNew} className="btn-primary text-xs py-2 px-4 whitespace-nowrap self-start sm:self-auto">
+          <button onClick={openNew} className="btn-primary text-xs py-2 px-4 whitespace-nowrap shrink-0 self-start sm:self-auto">
             <Plus size={15} />
             <span>{t('add')}</span>
           </button>

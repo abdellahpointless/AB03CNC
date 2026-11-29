@@ -1409,7 +1409,7 @@ N190 M30`;
                         </div>
                         <div>
                           <div className="text-slate-500 dark:text-slate-400 text-xs mb-1 uppercase tracking-wider font-semibold">{t('fields.diameter')}</div>
-                          <div className="font-medium text-slate-900 dark:text-slate-100">{block.parsedDiameter !== null ? block.parsedDiameter : '?'}</div>
+                          <div className="font-medium text-slate-900 dark:text-slate-100">{block.parsedDiameter !== null ? fmtNumber(block.parsedDiameter) : '?'}</div>
                         </div>
                         <div>
                           <div className="text-slate-500 dark:text-slate-400 text-xs mb-1 uppercase tracking-wider font-semibold">{t('fields.length')}</div>
