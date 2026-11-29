@@ -1,4 +1,5 @@
 import i18n from './index';
+import { INSTANCE } from '../lib/instance';
 
 /*
  * Dates and numbers in the page's language: 20/10/2026 and 1 234,5 in Türkiye,
@@ -10,6 +11,9 @@ export function locale(): string {
   return i18n.language === 'tr' ? 'tr-TR' : 'en-GB';
 }
 
+/** A country's page shows its times in the country's own zone, as its shifts are (hunt E1-15); the master page in the PC's. */
+const zone = () => (INSTANCE.kind === 'country' ? { timeZone: INSTANCE.region.timeZone } : {});
+
 /** Text for a case-blind search, the same in both languages: KILAVUZ = kılavuz, FİNİŞ = finiş = FINIŞ. */
 export function searchFold(s: string): string {
   return s.replace(/[İI]/g, 'i').toLowerCase().replace(/ı/g, 'i');
@@ -18,19 +22,19 @@ export function searchFold(s: string): string {
 export function fmtDate(ts: number | string | Date | null | undefined): string {
   if (ts === null || ts === undefined || ts === '') return '-';
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString(locale());
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString(locale(), zone());
 }
 
 export function fmtDateTime(ts: number | string | Date | null | undefined): string {
   if (ts === null || ts === undefined || ts === '') return '-';
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString(locale());
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString(locale(), zone());
 }
 
 export function fmtTime(ts: number | string | Date | null | undefined): string {
   if (ts === null || ts === undefined || ts === '') return '-';
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', ...zone() });
 }
 
 export function fmtNumber(n: number | null | undefined, maxFractionDigits = 2): string {
