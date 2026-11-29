@@ -176,6 +176,7 @@ registerTurkish(
     'This task was already reported for the previous shift': 'Bu görev önceki vardiya için zaten bildirildi.',
     'Check not found': 'Kontrol maddesi bulunamadı.',
     'The vise is already reported damaged': 'Mengene zaten hasarlı olarak bildirildi.',
+    'Give the new admin a new password of at least 10 characters': 'Yeni yöneticiye en az 10 karakterli yeni bir şifre verin.',
     'Only checklist items can be marked as done': 'Yalnızca kontrol listesi maddeleri yapıldı olarak işaretlenebilir.',
     'An end of shift task is done in the last 45 minutes of the shift': 'Vardiya sonu görevi vardiyanın son 45 dakikasında yapılır.',
     'Action must be DONE, PROBLEM or RESOLVE': 'İşlem DONE, PROBLEM veya RESOLVE olmalıdır.',

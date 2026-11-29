@@ -334,6 +334,8 @@ export async function handleDeleteMaster(ctx: Ctx): Promise<Response> {
   if (id === ctx.user!.id) throw new HttpError(400, 'You cannot delete your own account');
   const target = await ctx.env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(id).first<{ username: string }>();
   if (!target) throw new HttpError(404, 'User not found');
+  // With the master's own password, as adding one asks (hunt F1-7).
+  await requirePassword(ctx, (await readJson<{ currentPassword?: unknown }>(ctx.request, 5_000).catch(() => ({}) as { currentPassword?: unknown })).currentPassword);
   const res = await ctx.env.DB.prepare('DELETE FROM users WHERE id = ? AND (SELECT COUNT(*) FROM users) > 1').bind(id).run();
   if (!res.meta.changes) throw new HttpError(400, 'At least one master account must remain');
   await ctx.env.DB.batch([

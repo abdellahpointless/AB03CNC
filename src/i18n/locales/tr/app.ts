@@ -227,6 +227,7 @@ const app: Translation<typeof en> = {
     deleted: '"{{name}}" hesabı silindi.',
     promptPassword: '"{{name}}" için yeni şifre (en az {{min}} karakter):',
     confirmAdmin: 'Onaylamak için kendi şifreniz ("{{name}}" için yönetici yetkisi)',
+    confirmOwn: 'Onaylamak için kendi şifreniz (yönetici "{{name}}" hesabında değişiklik)',
     passwordReset: '"{{name}}" kullanıcısının şifresi değiştirildi. Diğer bilgisayarlardaki oturumları kapatıldı.',
     confirmResetMfa:
       '"{{name}}" için iki adımlı doğrulama kapatılsın mı? Bunu kullanıcı telefonunu kaybettiğinde kullanın. Giriş yaptıktan sonra yeniden açabilir.',

@@ -66,7 +66,10 @@ describe('alerts after a master is deleted', () => {
     await saveRecipient(hub, { ...rec, userId: 'm-2', username: 'gone' });
     await hub.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('alerts:link:abc', ?, ?)").bind(JSON.stringify({ userId: 'm-2', username: 'gone', lang: 'en' }), Date.now()).run();
     const url = new URL('https://cnc.test/master/api/masters/m-2');
-    const ctx = { env: { DB: hub, REGION: 'master' } as Env, request: new Request(url, { method: 'DELETE' }), url, params: { id: 'm-2' }, user: { id: 'm-1', username: 'boss', role: 'ADMIN' } } as Ctx;
+    // Removing a master asks for your own password (hunt F1-7).
+    await hub.prepare("UPDATE users SET password_hash = ? WHERE id = 'm-1'").bind(await hashPassword({ DB: hub } as Env, 'Boss-Pass-2026', 1000)).run();
+    const request = new Request(url, { method: 'DELETE', body: JSON.stringify({ currentPassword: 'Boss-Pass-2026' }), headers: { 'Content-Type': 'application/json' } });
+    const ctx = { env: { DB: hub, REGION: 'master' } as Env, request, url, params: { id: 'm-2' }, user: { id: 'm-1', username: 'boss', role: 'ADMIN' } } as Ctx;
     expect((await handleDeleteMaster(ctx)).status).toBe(200);
     expect((await listRecipients(hub)).map((r) => r.userId)).toEqual(['m-1']);
     expect(await hub.prepare("SELECT COUNT(*) AS n FROM settings WHERE key LIKE 'alerts:%' AND key != 'alerts:recipient:m-1'").first('n')).toBe(0);

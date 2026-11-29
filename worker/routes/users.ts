@@ -81,8 +81,10 @@ export async function handleUpdateUser(ctx: Ctx): Promise<Response> {
   const resetMfa = body.resetMfa === true;
   if (resetMfa && self) throw new HttpError(400, 'Turn off your own two-step sign-in from the Security menu');
   if (newRole === null && newPassword === null && !resetMfa) throw new HttpError(400, 'Nothing to update');
-  // Making an admin, or setting an admin's password, asks for the admin's own password.
-  if (newRole === 'ADMIN' || (newPassword !== null && (newRole ?? target.role) === 'ADMIN')) await requirePassword(ctx, body.currentPassword);
+  // A new admin gets a password that meets the admin rule now: the old one may be shorter (hunt F1-5).
+  if (newRole === 'ADMIN' && newPassword === null) throw new HttpError(400, 'Give the new admin a new password of at least 10 characters');
+  // Making an admin, or any change to an admin (password, role, two-step sign-in), asks for the admin's own password (F1-7).
+  if (newRole === 'ADMIN' || target.role === 'ADMIN') await requirePassword(ctx, body.currentPassword);
 
   // 2. Apply everything in one atomic batch. The role change carries the last-admin guard; if it
   //    matches nothing, the other statements are conditioned on it too.
@@ -124,8 +126,10 @@ export async function handleUpdateUser(ctx: Ctx): Promise<Response> {
 export async function handleDeleteUser(ctx: Ctx): Promise<Response> {
   const id = ctx.params.id;
   if (id === ctx.user!.id) throw new HttpError(400, 'You cannot delete your own account');
-  const target = await ctx.env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(id).first<{ username: string }>();
+  const target = await ctx.env.DB.prepare('SELECT username, role FROM users WHERE id = ?').bind(id).first<{ username: string; role: Role }>();
   if (!target) throw new HttpError(404, 'User not found');
+  // Deleting an admin asks for the admin's own password, as making one does (hunt F1-7).
+  if (target.role === 'ADMIN') await requirePassword(ctx, (await readJson<{ currentPassword?: unknown }>(ctx.request, 5_000).catch(() => ({}) as { currentPassword?: unknown })).currentPassword);
   const res = await ctx.env.DB.prepare(`DELETE FROM users WHERE id = ? AND ${KEEPS_AN_ADMIN}`).bind(id).run();
   if (!res.meta.changes) throw new HttpError(400, 'At least one admin account must remain');
   await ctx.env.DB.batch([

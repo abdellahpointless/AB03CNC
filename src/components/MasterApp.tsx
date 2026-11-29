@@ -19,7 +19,7 @@ const CAM_SWITCH = {
 };
 import { Flag } from './Flag';
 import Login from './Login';
-import { ChangePasswordModal } from './ChangePasswordModal';
+import { ChangePasswordModal, useAskPassword } from './ChangePasswordModal';
 import TelegramAlerts from './TelegramAlerts';
 import { SPRING_POP } from '../lib/motion';
 
@@ -825,6 +825,9 @@ function MasterAccounts() {
   const [masters, setMasters] = useState<AccountRow[]>([]);
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  // An error is red, not the green notice, and the list is read again (a master already gone leaves it: hunt F1-3).
+  const [failed, setFailed] = useState('');
+  const [askPassword, passwordDialog] = useAskPassword();
   const load = useCallback(() => {
     api<{ masters: AccountRow[] }>('/masters')
       .then((r) => setMasters(r.masters))
@@ -860,13 +863,18 @@ function MasterAccounts() {
                 aria-label={`${t('masters.remove')} ${m.username}`}
                 onClick={async () => {
                   if (!confirm(t('masters.confirmRemove', { name: m.username }))) return;
+                  // With your own password, as adding a master asks (hunt F1-7).
+                  const currentPassword = await askPassword(t('masters.yourPassword'));
+                  if (currentPassword === null) return;
+                  setNotice('');
+                  setFailed('');
                   try {
-                    await api(`/masters/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+                    await api(`/masters/${encodeURIComponent(m.id)}`, { method: 'DELETE', body: { currentPassword } });
                     setNotice(t('masters.removed', { name: m.username }));
-                    load();
                   } catch (e) {
-                    setNotice(errorMessage(e, t('common:errors.generic')));
+                    setFailed(errorMessage(e, t('common:errors.generic')));
                   }
+                  load();
                 }}
               >
                 <X size={12} />
@@ -876,6 +884,8 @@ function MasterAccounts() {
         ))}
       </ul>
       {notice && <div className="badge-positive text-xs py-1.5 px-3">{notice}</div>}
+      {failed && <div role="alert" className="badge-danger text-xs py-1.5 px-3">{failed}</div>}
+      {passwordDialog}
       {open && (
         <div className="max-w-sm">
           <AccountForm

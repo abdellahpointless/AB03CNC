@@ -192,6 +192,8 @@ export default function UserManagement() {
   // Giving admin rights (or a new password to an admin) asks for the admin's own password, so a
   // signed-in PC left alone is not enough to make a new admin.
   const confirmAdmin = (name: string) => askPassword(t('users.confirmAdmin', { name }));
+  // Any change to an admin's account asks for your own password, as the server does (hunt F1-7).
+  const confirmOwn = (name: string) => askPassword(t('users.confirmOwn', { name }));
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,9 +212,11 @@ export default function UserManagement() {
     }
   };
 
-  const handleDelete = (u: AccountRow) => {
+  const handleDelete = async (u: AccountRow) => {
     if (!confirm(t('users.confirmDelete', { name: u.username }))) return;
-    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'DELETE' }), t('users.deleted', { name: u.username }));
+    const currentPassword = u.role === 'ADMIN' ? await confirmOwn(u.username) : undefined;
+    if (currentPassword === null) return;
+    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'DELETE', ...(currentPassword ? { body: { currentPassword } } : {}) }), t('users.deleted', { name: u.username }));
   };
 
   const handleResetPassword = async (u: AccountRow) => {
@@ -224,9 +228,11 @@ export default function UserManagement() {
     run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'PATCH', body: { password: pw, currentPassword } }), t('users.passwordReset', { name: u.username }));
   };
 
-  const handleResetMfa = (u: AccountRow) => {
+  const handleResetMfa = async (u: AccountRow) => {
     if (!confirm(t('users.confirmResetMfa', { name: u.username }))) return;
-    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'PATCH', body: { resetMfa: true } }), t('users.mfaReset', { name: u.username }));
+    const currentPassword = u.role === 'ADMIN' ? await confirmOwn(u.username) : undefined;
+    if (currentPassword === null) return;
+    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'PATCH', body: { resetMfa: true, currentPassword } }), t('users.mfaReset', { name: u.username }));
   };
 
   // Beta switches: only the people picked here (and every admin) get the toolpath viewer.
@@ -237,9 +243,12 @@ export default function UserManagement() {
 
   const handleRoleChange = async (u: AccountRow, role: Role) => {
     if (role === u.role) return;
-    const currentPassword = role === 'ADMIN' ? await confirmAdmin(u.username) : undefined;
+    // A new admin gets a password that meets the admin rule (hunt F1-5): theirs may be shorter.
+    const password = role === 'ADMIN' ? await askPassword(t('users.promptPassword', { name: u.username, min: 10 }), 10) : undefined;
+    if (password === null) return;
+    const currentPassword = role === 'ADMIN' ? await confirmAdmin(u.username) : u.role === 'ADMIN' ? await confirmOwn(u.username) : undefined;
     if (currentPassword === null) return;
-    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'PATCH', body: { role, currentPassword } }), role === 'ADMIN' ? t('users.nowAdmin', { name: u.username }) : t('users.nowMachinist', { name: u.username }));
+    run(u.id, () => api(`/users/${encodeURIComponent(u.id)}`, { method: 'PATCH', body: { role, password, currentPassword } }), role === 'ADMIN' ? t('users.nowAdmin', { name: u.username }) : t('users.nowMachinist', { name: u.username }));
   };
 
   return (
