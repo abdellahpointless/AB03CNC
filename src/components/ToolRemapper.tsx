@@ -881,7 +881,8 @@ N190 M30`;
           </button>
         )}
 
-        {detectedMat && (
+        {/* The material of the program analysed: gone when another program or machine is on screen (hunt D1-7). */}
+        {detectedMat && analysisCurrent && (
            <div className="h-11 px-3 rounded-[var(--radius-md)] bg-[rgba(59,111,212,0.08)] border border-[rgba(59,111,212,0.25)] flex items-center gap-1.5 text-xs font-mono font-semibold tracking-wider text-[var(--text-secondary)]">
              <span className="text-xs text-[var(--text-tertiary)] uppercase">{t('controls.material')}</span>
              <span className="text-[var(--accent-primary)] font-bold">{detectedMat}</span>
