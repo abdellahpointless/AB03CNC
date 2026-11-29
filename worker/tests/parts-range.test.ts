@@ -47,3 +47,15 @@ describe('part review period', () => {
     expect(await status(call(handleAdminProduction, `from=0&to=${to}`))).toBe(400);
   });
 });
+
+describe('an account deleted and made again under the same name (hunt R3C-7)', () => {
+  it('is one person in the totals, not one row per account', async () => {
+    await DB.prepare(
+      `INSERT INTO part_entries (id, user_id, username, sap_number, qty, kind, unit_value, status, month_key, created_at)
+       VALUES ('again', 'u-ali-2', 'Ali', 'P1', 4, 'PRODUCED', 1, 'APPROVED', '2026-10', '2026-10-12T08:00:00.000Z')`,
+    ).run();
+    const rows = ((await (await call(handleAdminProduction, `from=${from}&to=${to}`)).json()) as { rows: { username: string; produced_qty: number }[] }).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].produced_qty).toBe(7);
+  });
+});

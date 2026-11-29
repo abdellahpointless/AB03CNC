@@ -39,9 +39,9 @@ function rangeOf(url: URL): { sql: string; args: string[] } | null {
 }
 
 const summarySql = (where: string) => `
-  SELECT month_key, user_id, MAX(username) AS username, SUM(qty) AS total_qty, SUM(qty * unit_value) AS total_value
+  SELECT month_key, MAX(user_id) AS user_id, MAX(username) AS username, SUM(qty) AS total_qty, SUM(qty * unit_value) AS total_value
   FROM part_entries WHERE status = 'APPROVED' ${where}
-  GROUP BY month_key, user_id ORDER BY month_key DESC, username COLLATE NOCASE`;
+  GROUP BY month_key, lower(username) ORDER BY month_key DESC, username COLLATE NOCASE`;
 
 // POST /api/parts { id?, sapNumber, qty, kind, monthKey }
 export async function handleSubmitPart(ctx: Ctx): Promise<Response> {
@@ -159,14 +159,15 @@ export async function handleAdminProduction(ctx: Ctx): Promise<Response> {
   const range = rangeOf(ctx.url);
   if (!range && !MONTH_RE.test(month)) throw new HttpError(400, 'Month filter must look like YYYY-MM');
   const { results } = await ctx.env.DB.prepare(
-    `SELECT user_id, MAX(username) AS username,
+    // Per name, as the preventive report: an account deleted and made again is one person, not two rows (hunt R3C-7).
+    `SELECT MAX(user_id) AS user_id, MAX(username) AS username,
        SUM(CASE WHEN status = 'APPROVED' AND kind = 'PRODUCED' THEN qty ELSE 0 END) AS produced_qty,
        SUM(CASE WHEN status = 'APPROVED' AND kind = 'MODIFICATION' THEN qty ELSE 0 END) AS modification_qty,
        SUM(CASE WHEN status = 'APPROVED' THEN qty * unit_value ELSE 0 END) AS total_value,
        SUM(CASE WHEN status = 'PENDING' THEN qty ELSE 0 END) AS pending_qty
      FROM part_entries
      WHERE ${range ? range.sql : 'month_key = ?'} AND status IN ('APPROVED', 'PENDING')
-     GROUP BY user_id
+     GROUP BY lower(username)
      ORDER BY total_value DESC, username COLLATE NOCASE`,
   )
     .bind(...(range ? range.args : [month]))
