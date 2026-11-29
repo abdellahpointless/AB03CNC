@@ -123,33 +123,34 @@ export default function CamOpened({
 
   return (
     <div className="cam-ws h-full w-full flex flex-col bg-[var(--bg-page)] text-[13px] text-[var(--text-primary)]">
-      <header className="h-12 shrink-0 flex items-center gap-2 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+      <header className="h-12 shrink-0 flex items-center gap-2 px-2 min-w-0 overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         <button type="button" onClick={onExit} title={t('camAi.ws.backTitle')} aria-label={t('camAi.ws.backTitle')} className="no-glass h-8 flex items-center gap-2 pl-1.5 pr-2.5 rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]">
           <ArrowLeft size={16} stroke={1.8} className="text-[var(--text-secondary)]" aria-hidden />
           <span className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 grid place-items-center text-white font-mono font-bold text-xs" aria-hidden>//</span>
           <span className="text-[13px] font-semibold whitespace-nowrap hidden xl:inline">{t('camAi.ws.back')}</span>
         </button>
-        <span className="text-[var(--text-tertiary)]" aria-hidden>/</span>
-        <span className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+        {/* On a phone: the file, its state and the actions only (the bar was 738 px wide in 390: hunt R2C). */}
+        <span className="text-[var(--text-tertiary)] max-sm:hidden" aria-hidden>/</span>
+        <span className="flex items-center gap-1.5 shrink-0 whitespace-nowrap max-sm:hidden">
           <Cpu size={16} stroke={1.6} className="text-[var(--accent-primary)]" aria-hidden />
           <span className="font-semibold">CAM AI</span>
         </span>
-        <span className="text-[var(--text-tertiary)]" aria-hidden>/</span>
+        <span className="text-[var(--text-tertiary)] max-sm:hidden" aria-hidden>/</span>
         <span className="flex items-center gap-1.5 min-w-0">
           <FileCode2 size={16} stroke={1.6} className="shrink-0 text-[var(--text-secondary)]" aria-hidden />
           <span className="font-mono truncate">{name}</span>
         </span>
         <span className={`h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-[8px] border text-xs font-medium ${locked ? 'border-[#f87171]/45 bg-[#f87171]/12 text-[#f87171]' : 'border-[#4ade80]/40 bg-[#4ade80]/10 text-[var(--green-text,#1fb257)]'}`} role="status">
           {locked ? <AlertTriangle size={14} aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
-          {locked ? [tools.vise ? t('camAi.open.locked', { count: tools.vise }) : '', tools.cales ? t('camAi.open.lockedCales', { count: tools.cales }) : ''].filter(Boolean).join(' · ') : match !== null ? t('camAi.ws.checked', { pct: fmt(match * 100, 1) }) : t('camAi.open.noHits')}
+          <span className="max-sm:sr-only">{locked ? [tools.vise ? t('camAi.open.locked', { count: tools.vise }) : '', tools.cales ? t('camAi.open.lockedCales', { count: tools.cales }) : ''].filter(Boolean).join(' · ') : match !== null ? t('camAi.ws.checked', { pct: fmt(match * 100, 1) }) : t('camAi.open.noHits')}</span>
         </span>
-        {changes > 0 && <span className="text-xs text-[var(--blue-text)] whitespace-nowrap">{t('camAi.open.changed', { count: changes })}</span>}
+        {changes > 0 && <span className="text-xs text-[var(--blue-text)] whitespace-nowrap max-sm:hidden">{t('camAi.open.changed', { count: changes })}</span>}
         <span className="flex-1" />
         <button type="button" className={barBtn} disabled={locked} onClick={() => downloadText(name, code, 'application/octet-stream')} title={locked ? t('camAi.open.lockedHelp') : undefined}>
-          <Download size={16} stroke={1.6} aria-hidden /> {t('camAi.download')}
+          <Download size={16} stroke={1.6} aria-hidden /> <span className="max-sm:sr-only">{t('camAi.download')}</span>
         </button>
         <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" disabled={locked || !machine} onClick={() => machine && onSend(code, name, machine.id)} title={locked ? t('camAi.open.lockedHelp') : undefined}>
-          <Send size={16} stroke={1.8} aria-hidden /> {t('camAi.send')}
+          <Send size={16} stroke={1.8} aria-hidden /> <span className="max-sm:sr-only">{t('camAi.send')}</span>
         </button>
         <Popover.Root>
           <Popover.Trigger asChild>
