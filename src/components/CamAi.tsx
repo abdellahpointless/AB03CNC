@@ -1373,8 +1373,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     title={`${t('camAi.rightClickSwap')} · ${t('camAi.ws.dragHint')}`}
                   >
                     {/* The tool's colour as the tint; its number in that colour on the dark theme, in the text colour on the light one (readable). */}
-                    <span title={label} className="w-[52px] h-[22px] shrink-0 grid place-items-center rounded-[6px] font-mono text-xs overflow-hidden whitespace-nowrap text-[var(--text-primary)] dark:text-[var(--tool)]" style={{ background: `${toolColor(o.tool)}26`, '--tool': toolColor(o.tool) } as CSSProperties}>
-                      {label.length > 5 ? `${label.slice(0, 4)}…` : label}
+                    <span title={label} className={`w-[52px] h-[22px] shrink-0 grid place-items-center rounded-[6px] font-mono ${label.length > 5 ? 'text-[10px] tracking-tighter' : 'text-xs'} overflow-hidden whitespace-nowrap text-[var(--text-primary)] dark:text-[var(--tool)]`} style={{ background: `${toolColor(o.tool)}26`, '--tool': toolColor(o.tool) } as CSSProperties}>
+                      {/* A FANUC's six-digit numbers whole, smaller (T130600 and T130500 both read 'T130…': hunt R3B). */}
+                      {label}
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-[13px] font-medium text-[var(--text-primary)] truncate">{t(`camAi.tools.${o.type}`, { defaultValue: o.type })}</span>
