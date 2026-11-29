@@ -33,6 +33,14 @@ describe('delete the tap section', () => {
       expect(out.trim().endsWith('M30\n%')).toBe(true);
     });
 
+    it(`${machine}: a tap in the middle takes its own TOOLPATH heading, never the next tool's (hunt R2C)`, () => {
+      const head = (n: number, name: string) => `N${n} (TOOLPATH ${name})`;
+      const out = deleteTaps(`%\nO1\n${head(9, 'BOHREN_5MM')}\n${drill(10)}\n${head(19, 'GEWINDE_M6')}\n${tap(20)}\n${head(29, 'FRAESEN_8MM')}\n${mill(30)}\n${end}`, machine);
+      expect(out).not.toMatch(/GEWINDE_M6/);
+      expect(out).toMatch(/\(TOOLPATH FRAESEN_8MM\)[^\n]*\n[^\n]*T\d+ M6[^\n]*\n[^\n]*SF_08/);
+      expect(out).toMatch(/\(TOOLPATH BOHREN_5MM\)/);
+    });
+
     it(`${machine}: a tap as the last tool keeps the end-of-program codes`, () => {
       const out = deleteTaps(`%\nO1\n${drill(10)}\n${tap(20)}\n${end}`, machine);
       expect(out).not.toMatch(/G84|GB_/);

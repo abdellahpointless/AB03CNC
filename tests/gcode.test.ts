@@ -475,7 +475,9 @@ describe("HAAS <-> FANUC as the shop's posts write them", () => {
     const skip: Tool = { id: 'skip', number: 0, category: 'empty', diameter: 0, length: 0, description: 'Skip Operation' };
     const out = generateRemappedCode(a.lines, a.blocks, { [a.blocks[2].blockId]: skip }, 'FANUC-2').finalCode.split('\n');
     const flip = out.findIndex((l) => /TEIL 180 GRAD/.test(l));
-    const section = out.slice(out.findIndex((l) => /^N24 /.test(l)), flip);
+    // From the tool before's last line: the skipped tool's own heading (N24) goes with it.
+    const section = out.slice(out.findIndex((l) => /^N23 /.test(l)), flip);
+    expect(out.some((l) => /ZENTRIER-PC-GF30/.test(l))).toBe(false);
     expect(section.some((l) => /G53 Y0/.test(l))).toBe(true);
     expect(section.some((l) => /M98 P7999/.test(l))).toBe(false);
     // Nothing moves after the last G53 Y0: the table is still out at M30.

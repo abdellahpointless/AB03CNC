@@ -705,7 +705,12 @@ export function generateRemappedCode(lines: string[], blocks: ToolChangeBlock[],
       // From the tool change up to the next one; the last tool up to the end-of-program codes,
       // which stay (spindle and coolant off, retract, M30). Part flips in the section (M0 notes,
       // G52 shift) stay too: the next tools are set up by them.
-      const end = i + 1 < blocks.length ? nextBlockIndex : Math.max(block.lineIndex + 1, endCodesStart(outputLines));
+      let end = i + 1 < blocks.length ? nextBlockIndex : Math.max(block.lineIndex + 1, endCodesStart(outputLines));
+      // An operation's "(TOOLPATH ...)" heading stands just before its tool change: this one's goes with it, the next
+      // one's stays with the next tool (it was the other way round: hunt R2C).
+      const isHeading = (l: string) => /^(?:N\d+\s*)?\(TOOLPATH\b[^)]*\)\s*$/i.test(l.trim());
+      if (i + 1 < blocks.length) while (end - 1 > block.lineIndex && isHeading(outputLines[end - 1])) end--;
+      for (let j = block.lineIndex - 1; j > (i > 0 ? blocks[i - 1].lineIndex : -1) && isHeading(outputLines[j]); j--) outputLines[j] = '__REMOVE_ME__';
       let flip = false;
       let tableOut = false;
       for (let j = block.lineIndex + 1; j < end; j++) {
