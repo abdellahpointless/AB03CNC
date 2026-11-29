@@ -2202,12 +2202,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             </p>
           )}
           {prep && !result && !pickWalls && !pickWhite && picking !== null && (
-            <p className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
+            <p className="absolute top-3 max-lg:top-auto max-lg:bottom-14 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
               <MousePointerClick size={14} className="text-[var(--blue-text)] shrink-0" aria-hidden />
               {t('camAi.pickHint', { n: picking + 1 })}
             </p>
           )}
-          {pickNote && <p role="alert" className="absolute top-14 left-1/2 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/95 border border-[#f5b942]/50 text-[var(--orange-text)]">{t(`camAi.pickNote.${pickNote}`)}</p>}
+          {/* Under the legend on narrower windows, where the hint sits at the bottom (hunt A1-10). */}
+          {pickNote && <p role="alert" className="absolute top-14 max-lg:top-auto max-lg:bottom-24 left-1/2 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/95 border border-[#f5b942]/50 text-[var(--orange-text)]">{t(`camAi.pickNote.${pickNote}`)}</p>}
           {run.state === 'busy' && (
             <div className="absolute z-10 left-3 bottom-3 w-[19rem] max-w-[calc(100%-1.5rem)] rounded-[var(--radius-md)] bg-[var(--bg-panel)] shadow-lg">
               <LiveConsole live={live} done={!!result} excess={excess ?? AUTO_EXCESS} />
