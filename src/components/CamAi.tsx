@@ -968,6 +968,25 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         setRun({ state: 'idle' });
         // Later clampings' parallels were chosen on that program: their panels go with it.
         resetLater();
+        // Every change by hand goes with it too, as the question says (hunt R2A-12).
+        setChanges([]);
+        setOpEdits({});
+        setGone({});
+        setToolSwaps({});
+        setMoves([]);
+        setOpOrder({});
+        orderRef.current = {};
+        editsRef.current = {};
+        carry.current = null;
+        setCuts({});
+        setDraft({});
+        setSkip([]);
+        setSkipDraft([]);
+        setSkipLabels({});
+        setSwap({ exclude: [], prefer: [] });
+        setShapeIgnore([]);
+        setShapeMove([]);
+        setAccepted(false);
       }
     };
     // A program made goes with a change of the part's settings: asked first (in New program, asked when it opened): hunt B1-13.
