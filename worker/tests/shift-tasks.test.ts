@@ -7,13 +7,13 @@ import { regionById } from '../../src/regions';
 import { SHIFT_MS, shiftStart } from '../../src/lib/shifts';
 import { handleCheckAction, handleCreateCheck, handleRequired, handleReportMissed } from '../routes/machines';
 
-// Start / end of shift tasks on a real local D1 database, with the clock set by the test (Morocco, UTC+1).
+// Start / end of shift tasks on a real local D1 database, with the clock set by the test (Morocco, UTC+0 in these weeks).
 let mf: Miniflare;
 let DB: D1Database;
 const admin: AuthedUser = { id: 'u-admin', username: 'chef', role: 'ADMIN' };
 const ali: AuthedUser = { id: 'u-ali', username: 'ali', role: 'MACHINIST' }; // looks after HAAS-1
 const youssef: AuthedUser = { id: 'u-youssef', username: 'youssef', role: 'MACHINIST' }; // no machine: may act on all
-const at = (local: string) => vi.setSystemTime(new Date(`${local}+01:00`));
+const at = (local: string) => vi.setSystemTime(new Date(`${local}Z`)); // Morocco is on UTC+0 from 20 September 2026 (the shop's clock)
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });

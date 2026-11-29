@@ -8,13 +8,16 @@ const base: MachineCheck = {
 const at = (s: string) => new Date(s).getTime();
 
 describe('preventive checks', () => {
-  // Periods follow the country's clock (Morocco here, UTC+1 in October 2026).
+  // Periods follow the country's clock (Morocco here: UTC+1 in summer, UTC+0 from 20 September 2026, the shop's clock).
   it('a daily check is due until it is done today, local time', () => {
-    const now = at('2026-10-19T10:00:00+01:00');
+    const now = at('2026-07-15T10:00:00+01:00');
     expect(isDue(base, now)).toBe(true);
-    expect(isDue({ ...base, last_done_at: at('2026-10-18T23:30:00+01:00') }, now)).toBe(true);
-    expect(isDue({ ...base, last_done_at: at('2026-10-19T00:30:00+01:00') }, now)).toBe(false);
-    expect(isDue({ ...base, last_done_at: at('2026-10-18T23:30:00Z') }, now)).toBe(false); // already the 19th in Casablanca
+    expect(isDue({ ...base, last_done_at: at('2026-07-14T23:30:00+01:00') }, now)).toBe(true);
+    expect(isDue({ ...base, last_done_at: at('2026-07-15T00:30:00+01:00') }, now)).toBe(false);
+    expect(isDue({ ...base, last_done_at: at('2026-07-14T23:30:00Z') }, now)).toBe(false); // already the 15th in Casablanca
+    const winter = at('2026-11-29T10:00:00Z');
+    expect(isDue({ ...base, last_done_at: at('2026-11-28T23:30:00Z') }, winter)).toBe(true);
+    expect(isDue({ ...base, last_done_at: at('2026-11-29T00:30:00Z') }, winter)).toBe(false);
   });
   it('weekly checks are due again from Monday, monthly from the 1st, quarterly from Jan/Apr/Jul/Oct 1st', () => {
     const now = at('2026-10-19T10:00:00+01:00'); // a Monday

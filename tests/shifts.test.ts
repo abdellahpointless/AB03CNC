@@ -55,7 +55,8 @@ describe('check periods', () => {
 describe('period starts (for exports)', () => {
   it('finds local midnight, also on a summer-time day', () => {
     expect(dayStart(2026, 10, 19, IST)).toBe(at('2026-10-18T21:00:00Z'));
-    expect(dayStart(2026, 10, 24, CAS)).toBe(at('2026-10-23T23:00:00Z'));
+    expect(dayStart(2026, 7, 15, CAS)).toBe(at('2026-07-14T23:00:00Z')); // Morocco: UTC+1 in summer
+    expect(dayStart(2026, 10, 24, CAS)).toBe(at('2026-10-24T00:00:00Z')); // and UTC+0 from 20 September 2026 (the shop's clock)
     expect(dayStart(2026, 3, 29, 'Europe/Paris')).toBe(at('2026-03-28T23:00:00Z')); // still winter time at midnight
     expect(dayStart(2026, 3, 30, 'Europe/Paris')).toBe(at('2026-03-29T22:00:00Z'));
     expect(dayStart(2026, 10, 32, IST)).toBe(at('2026-10-31T21:00:00Z')); // Oct 32 = Nov 1
@@ -65,8 +66,9 @@ describe('period starts (for exports)', () => {
     const sat = at('2026-10-24T12:00:00+03:00');
     expect(periodStart('WEEKLY', sat, IST)).toBe(at('2026-10-19T00:00:00+03:00'));
     expect(periodStart('MONTHLY', sat, IST)).toBe(at('2026-10-01T00:00:00+03:00'));
-    expect(periodStart('WEEKLY', at('2026-10-19T00:30:00+01:00'), CAS)).toBe(at('2026-10-19T00:00:00+01:00')); // Monday itself
-    expect(periodStart('WEEKLY', at('2026-11-01T10:00:00+01:00'), CAS)).toBe(at('2026-10-26T00:00:00+01:00')); // Sunday, across months
+    expect(periodStart('WEEKLY', at('2026-10-19T00:30:00Z'), CAS)).toBe(at('2026-10-19T00:00:00Z')); // Monday itself (UTC+0 then)
+    expect(periodStart('WEEKLY', at('2026-11-01T10:00:00Z'), CAS)).toBe(at('2026-10-26T00:00:00Z')); // Sunday, across months
+    expect(periodStart('WEEKLY', at('2026-07-13T00:30:00+01:00'), CAS)).toBe(at('2026-07-13T00:00:00+01:00')); // a summer Monday
   });
 });
 
