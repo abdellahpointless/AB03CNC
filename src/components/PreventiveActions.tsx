@@ -73,6 +73,19 @@ export default function PreventiveActions() {
   const [mine, setMine] = useState<Mine>({ myDone: [], cales: [], calesChecked: [], calesRequests: [], prevShift: { key: '', done: [], people: [] }, skew: 0 });
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  // An open sheet is a step in the browser's history: Back closes it, not the app (hunt E1-13). Keyed on open/closed
+  // only, so going from one machine to another adds no step.
+  const sheetOpen = selected !== null;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    history.pushState({ cncSheet: true }, '');
+    const onPop = () => setSelected(null);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (history.state?.cncSheet) history.back(); // closed on screen: its step goes too
+    };
+  }, [sheetOpen]);
   const [hover, setHover] = useState<{ id: string; above: boolean } | null>(null);
   const [show, setShow] = useState<'down' | 'problem' | 'due' | 'ok' | null>(null);
   const [now, setNow] = useState(Date.now());
