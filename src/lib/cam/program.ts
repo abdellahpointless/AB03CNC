@@ -3014,8 +3014,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
         };
         let z = h.bottom - 0.25;
         while (z > -H + 0.05 && open(z)) z -= 0.5;
-        // Through: where it leaves the part (beside a step it can be over the stock's bottom), not that bottom.
-        if (z <= -H + 0.05) h = { ...h, bottom: exitOf(h) ?? -H, through: true };
+        // Through. Over a jaw: where it leaves the part (beside a step it can be over the stock's bottom), not that bottom.
+        // Elsewhere through the stock's bottom, as before: the drill makes the whole column, so no end mill of its Ø goes
+        // down it into a cavity under it that another clamping cuts (Pf2990f37, P6b923b7f).
+        if (z <= -H + 0.05) h = { ...h, bottom: (!nested && overJaw(h, band) ? exitOf(h) : undefined) ?? -H, through: true };
         else if (z < h.bottom - 0.5) {
           let [lo, hi] = [z, z + 0.5];
           while (hi - lo > 0.02) {
