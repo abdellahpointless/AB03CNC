@@ -226,10 +226,12 @@ export default function PhoneCheck({ machineId, onOpenApp }: { machineId: string
             <h1 className="text-xl font-bold leading-tight text-[var(--text-primary)] truncate">{machine?.name ?? machineId}</h1>
             <div className="text-sm text-[var(--text-tertiary)] truncate">{machine ? machineSubtitle(machine) : ''}</div>
           </div>
-          <span className="phone-status">
-            {status.icon}
-            <span>{status.text}</span>
-          </span>
+          {!locked && (
+            <span className="phone-status">
+              {status.icon}
+              <span>{status.text}</span>
+            </span>
+          )}
         </div>
       </header>
 
@@ -243,6 +245,10 @@ export default function PhoneCheck({ machineId, onOpenApp }: { machineId: string
           </div>
         )}
 
+        {/* Not their machine: the server sends a machinist only their own machines' state, so none of it is shown here
+            (an empty list read as 'Working, nothing reported': hunt E1-2). */}
+        {!locked && (
+          <>
         {/* Progress */}
         {checks && list.length > 0 && (
           <div className="space-y-2">
@@ -401,6 +407,9 @@ export default function PhoneCheck({ machineId, onOpenApp }: { machineId: string
             )}
             {problemForm('__machine')}
           </section>
+        )}
+
+          </>
         )}
 
         <footer className="pt-2 pb-6 space-y-3 text-center">

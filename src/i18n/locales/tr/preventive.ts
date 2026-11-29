@@ -110,7 +110,7 @@ const preventive: Translation<typeof en> = {
     problems: 'Arızalar',
     reportMachine: 'Tezgahla ilgili arıza bildir',
     working: 'Çalışıyor',
-    viewOnly: 'Bu tezgahı yalnızca sorumluları güncelleyebilir. Kontrollerini görebilirsiniz.',
+    viewOnly: 'Bu tezgahın kontrollerini yalnızca sorumluları görür ve günceller. Onlara veya bir yöneticiye sorun.',
     unknown: 'Bu QR kodu artık uygulamada olmayan bir tezgaha ait.',
     notUsed: 'Önleyici bakım burada kullanılmıyor.',
     openApp: 'Uygulamanın tamamını aç',

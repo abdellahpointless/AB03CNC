@@ -110,7 +110,7 @@ const preventive = {
     problems: 'Problems',
     reportMachine: 'Report a problem with the machine',
     working: 'Working',
-    viewOnly: 'Only the people responsible for this machine can update it. You can see its checks.',
+    viewOnly: 'Only the people responsible for this machine see its checks and can update it. Ask them or an admin.',
     unknown: 'This QR code is for a machine that is not in the app any more.',
     notUsed: 'Preventive actions are not used here.',
     openApp: 'Open the full app',
