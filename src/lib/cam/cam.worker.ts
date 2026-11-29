@@ -209,12 +209,16 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
  * Each operation's time in its program: its moves (the program writes an operation as one run of
  * moves under its "(TOOLPATH name)" line) and the tool change that starts it. Key: setup|operation.
  */
-function opSeconds(tp: ReturnType<typeof parseToolpath>, setups: { ops: { name: string }[] }[], toolChange: number): Map<string, number> {
-  const runs: { setup: number; op: string; seconds: number }[] = [];
+function opSeconds(tp: ReturnType<typeof parseToolpath>, code: string, setups: { ops: { name: string; tool: { number: number; code: string } }[] }[], toolChange: number): Map<string, number> {
+  // A run is a TOOLPATH section: two of one name in a row (the same tool's two operations joined) are two (hunt R2A-10).
+  const starts = code.split('\n').flatMap((l, i) => (/\(TOOLPATH\b/i.test(l) ? [i] : []));
+  const runs: { setup: number; op: string; seconds: number; section: number }[] = [];
+  let section = 0;
   for (const m of tp.moves) {
+    while (section < starts.length && starts[section] <= m.line) section++;
     const last = runs[runs.length - 1];
-    if (last && last.setup === m.setup && last.op === (m.op ?? '')) last.seconds += m.seconds;
-    else runs.push({ setup: m.setup, op: m.op ?? '', seconds: m.seconds });
+    if (last && last.setup === m.setup && last.op === (m.op ?? '') && last.section === section) last.seconds += m.seconds;
+    else runs.push({ setup: m.setup, op: m.op ?? '', seconds: m.seconds, section });
   }
   const out = new Map<string, number>();
   setups.forEach((s, i) => {
@@ -223,7 +227,10 @@ function opSeconds(tp: ReturnType<typeof parseToolpath>, setups: { ops: { name: 
       const j = runs.findIndex((r, n) => n >= at && r.setup === i && r.op === o.name);
       if (j < 0) return;
       at = j + 1;
-      out.set(`${i}|${k}`, Math.round(runs[j].seconds + toolChange));
+      // Joined to the same tool's operation before it: no tool change of its own.
+      const prev = s.ops[k - 1]?.tool;
+      const joined = prev && prev.number === o.tool.number && prev.code === o.tool.code;
+      out.set(`${i}|${k}`, Math.round(runs[j].seconds + (joined ? 0 : toolChange)));
     });
   });
   return out;
@@ -284,7 +291,7 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
 /** The page's view of a program (what the worker keeps is the whole plan, for edits). */
 function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'model'>): CamSummary {
   const tp = parseToolpath(r.code, input.speeds ?? speedsFor(input.brand));
-  const secondsOf = opSeconds(tp, r.setups, (input.speeds ?? speedsFor(input.brand)).toolChange);
+  const secondsOf = opSeconds(tp, r.code, r.setups, (input.speeds ?? speedsFor(input.brand)).toolChange);
   return {
     code: r.code,
     match: r.check.match,
