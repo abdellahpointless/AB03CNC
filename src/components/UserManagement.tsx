@@ -339,7 +339,8 @@ export default function UserManagement() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
-              <thead>
+              {/* On a phone each person is a card: the name, then the role and the actions (they ran off the card: hunt R3C-15). */}
+              <thead className="max-sm:hidden">
                 <tr className="border-b border-[var(--border-subtle)] bg-[rgba(var(--ov),0.02)]">
                   <th className="p-3.5 section-label">{t('users.colUser')}</th>
                   <th className="p-3.5 section-label">{t('users.colRole')}</th>
@@ -351,10 +352,10 @@ export default function UserManagement() {
                   <motion.tr
                     {...waveItem(idx)}
                     key={u.id}
-                    className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[rgba(var(--ov),0.02)] transition-colors"
+                    className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[rgba(var(--ov),0.02)] transition-colors max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:py-1"
                   >
-                    <td className="p-3.5">
-                      <div className="flex items-center gap-3">
+                    <td className="p-3.5 max-sm:basis-full max-sm:pb-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <div className="w-8 h-8 rounded-full bg-[var(--bg-input)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-tertiary)]">
                           <UserIcon size={14} />
                         </div>
@@ -384,7 +385,7 @@ export default function UserManagement() {
                           ))}
                       </div>
                     </td>
-                    <td className="p-3.5">
+                    <td className="p-3.5 max-sm:flex-1 max-sm:pt-1">
                       <select
                         aria-label={t('common:a11y.roleOf', { user: u.username })}
                         value={u.role}
@@ -399,7 +400,7 @@ export default function UserManagement() {
                         <option value="ADMIN" className="bg-[var(--bg-panel)] text-[var(--text-primary)]">{t('users.roleUpper.ADMIN')}</option>
                       </select>
                     </td>
-                    <td className="p-3.5 text-right">
+                    <td className="p-3.5 text-right max-sm:pt-1">
                       <div className="inline-flex items-center gap-1.5">
                         {u.id !== user?.id && !!u.mfa_enabled && (
                           <button
