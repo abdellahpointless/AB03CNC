@@ -16,7 +16,7 @@ import { forMachine } from '../lib/cam/export';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
-import type { CamMessage, CamRequest, CamSummary, Prepared } from '../lib/cam/cam.worker';
+import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, TryRequest } from '../lib/cam/cam.worker';
 import type { Purpose } from '../lib/cam/program';
 import { liveStep, NO_LIVE, type Live } from '../lib/cam/live';
 import type { MeasureMode } from '../lib/measure';
@@ -385,25 +385,87 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const refused1 = chosen && clamp1 !== null ? whyNot(clamp1, stockH1, lo1, chosen.size[2], gapMm) : null;
   const ready = !!prep && !!partType && !!chosen?.fits && locked1 && locked2 && !!raw && !!machine && tools.length > 0 && !!templatesFor && !wrongCooling && !refused1 && under1 !== 'tooThin' && !topThin;
 
-  // Made again over a program shown: the page as it was, and the worker holding that program's plan, back on Stop (you:
-  // Stop cancels only the new make); gone once the new one is made or fails.
-  const remake = useRef<{ run: Run; changes: Change[]; swap: typeof swap; cuts: typeof cuts; skip: string[]; skipDraft: string[]; skipLabels: Record<string, string>; live: Live; ghosts: Live['paths']; worker: Worker | null } | null>(null);
+  // Made again over a program shown: the page as it was, and that program's plan, back on Stop (you: Stop cancels only
+  // the new make); gone once the new one is made or fails. The make again runs on the worker that made the program (what
+  // the clampings before the one changed cut is kept there); it sends that plan as it begins (plan). Only while it still
+  // checks a change by hand is the new make given a new worker, this one kept aside (worker).
+  const remake = useRef<{ run: Run; changes: Change[]; swap: typeof swap; cuts: typeof cuts; skip: string[]; skipDraft: string[]; skipLabels: Record<string, string>; live: Live; ghosts: Live['paths']; worker: Worker | null; plan: Plan | null } | null>(null);
   const endRemake = () => {
     remake.current?.worker?.terminate();
     remake.current = null;
   };
   // Each make, counted: one stopped while the tool database loads never goes on to make.
   const makeSeq = useRef(0);
+  // The worker reads a model or makes a program: a new one is then needed (it cannot be stopped another way).
+  const workerBusy = useRef(false);
+  // Helpers planning the hold suggestion's sides side by side (each a CAM worker of its own): stopped with their make.
+  const helpers = useRef<Worker[]>([]);
+  const endHelpers = () => {
+    for (const h of helpers.current) h.terminate();
+    helpers.current = [];
+  };
   useEffect(
     () => () => {
       worker.current?.terminate();
       remake.current?.worker?.terminate();
+      endHelpers();
     },
     [],
   );
 
+  /**
+   * The hold suggestion's sides not known yet (camProgram plans them in turn), planned side by side on the cores this
+   * computer has to spare (at most 3: each holds the part in memory). Answered when the first side in order that holds is
+   * known, or every side is: the worker then finishes the make as camProgram would.
+   */
+  const tryHolds = (w: Worker, part: { name: string; bytes: Uint8Array }, tries: TryRequest['input'][], known: (boolean | undefined)[]) => {
+    endHelpers();
+    const res = [...known];
+    const queue = tries.map((_, i) => i).filter((i) => known[i] === undefined);
+    let finished = false;
+    const finish = () => {
+      finished = true;
+      endHelpers();
+      w.postMessage({ type: 'tried', good: res.map((g) => g ?? null) });
+    };
+    const settle = () => {
+      if (finished) return;
+      for (const g of res) {
+        if (g === true) return finish();
+        if (g === undefined) return;
+      }
+      finish();
+    };
+    const run = (h: Worker) => {
+      const i = queue.shift();
+      if (i === undefined || finished) return h.terminate();
+      const done = (good: boolean) => {
+        res[i] = good;
+        settle();
+        run(h);
+      };
+      h.onmessage = (e: MessageEvent<CamMessage>) => e.data.type === 'held' && done(e.data.good);
+      h.onerror = () => done(false);
+      h.postMessage({ type: 'try', model: { name: part.name, bytes: part.bytes.slice() }, input: tries[i] });
+    };
+    const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1, queue.length));
+    for (let k = 0; k < n; k++) {
+      const h = new Worker(new URL('../lib/cam/cam.worker.ts', import.meta.url), { type: 'module' });
+      helpers.current.push(h);
+      run(h);
+    }
+    settle();
+  };
+
   const newWorker = () => {
+    // Idle, the worker is kept: it holds this part's model and what its clampings cut, for the next make.
+    if (worker.current && !workerBusy.current && pendingEdits.current === 0) {
+      workerBusy.current = true;
+      return worker.current;
+    }
     worker.current?.terminate();
+    endHelpers();
+    workerBusy.current = true;
     // A worker replaced or failed answers no edit sent to it: nothing is being checked any more.
     pendingEdits.current = 0;
     setChecking(false);
@@ -413,6 +475,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       if (worker.current === w) endRemake();
       w.terminate();
       worker.current = null;
+      workerBusy.current = false;
       pendingEdits.current = 0;
       setChecking(false);
       setRun({ state: 'error', error: 'failed' });
@@ -476,9 +539,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const w = newWorker();
     w.onmessage = (e: MessageEvent<CamMessage>) => {
       const msg = e.data;
-      w.terminate();
-      worker.current = null;
-      if (msg.type === 'error') return setRun({ state: 'error', error: msg.error });
+      workerBusy.current = false;
+      if (msg.type === 'error') {
+        w.terminate();
+        worker.current = null;
+        return setRun({ state: 'error', error: msg.error });
+      }
       if (msg.type !== 'prepared') return;
       setPrep(msg);
       setPartType(msg.partType ?? '');
@@ -492,15 +558,56 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     w.postMessage({ type: 'prepare', model: { name: m.name, bytes: m.bytes.slice() } });
   };
 
+  /** A change by hand checked again on the plan the worker kept, or refused: true when the message was one of those. */
+  const editReply = (m: CamMessage): boolean => {
+    if (m.type === 'edited') {
+      const sent = sentEdits.current.shift();
+      if (sent) checkedEdits.current = { edits: sent.edits, order: sent.order };
+      pendingEdits.current = Math.max(0, pendingEdits.current - 1);
+      setChecking(pendingEdits.current > 0);
+      // The operation just changed stays picked, under its new tool if its tool was changed (its key does not change).
+      const key = following.current;
+      following.current = null;
+      const i = key ? m.result.setups.findIndex((s) => s.ops.some((o) => o.key === key)) : -1;
+      if (i >= 0) setSel({ kind: 'tool', i, code: m.result.setups[i].ops.find((o) => o.key === key)!.code, op: key! });
+      setRun({ state: 'done', result: m.result });
+      return true;
+    }
+    const refused = m.type === 'error' ? sentEdits.current.shift() : undefined;
+    if (!refused) return false;
+    // A change by hand refused (out of range, a tool gone): back to the edits the program shown was checked with;
+    // that program and the plan the worker keeps stay, and the refused change is neither listed nor made again.
+    const back = checkedEdits.current;
+    setOpEdits(back.edits);
+    editsRef.current = back.edits;
+    setOpOrder(back.order);
+    orderRef.current = back.order;
+    following.current = null;
+    setChanges((l) => l.filter((c) => !c.now || c.id <= refused.id));
+    pendingEdits.current = Math.max(0, pendingEdits.current - 1);
+    setChecking(pendingEdits.current > 0);
+    setEditRefused(true);
+    return true;
+  };
+
   const stop = () => {
     makeSeq.current++;
+    endHelpers();
     worker.current?.terminate();
     worker.current = null;
+    workerBusy.current = false;
     const was = remake.current;
     remake.current = null;
     if (!was) return setRun({ state: 'idle' });
-    // The program shown before, its changes as listed and its plan's worker (for changes by hand).
-    worker.current = was.worker;
+    // The program shown before, its changes as listed and its plan (for changes by hand): on the worker kept aside, or
+    // given to a new one (the one making was stopped with it).
+    if (was.worker) worker.current = was.worker;
+    else if (was.plan) {
+      const w = newWorker();
+      workerBusy.current = false;
+      w.onmessage = (e: MessageEvent<CamMessage>) => void editReply(e.data);
+      w.postMessage({ type: 'restore', plan: was.plan });
+    }
     setRun(was.run);
     setChanges(was.changes);
     setSwap(was.swap);
@@ -524,8 +631,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     // The page as this render has it, before Make again changed it (its setters take effect on the next render).
     endRemake();
     if (run.state === 'done') {
-      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: worker.current };
-      worker.current = null;
+      const aside = pendingEdits.current > 0 ? worker.current : null;
+      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: aside, plan: null };
+      if (aside) worker.current = null;
     }
     setRun({ state: 'busy', done: 0, of: 1 });
     const seq = ++makeSeq.current;
@@ -605,36 +713,19 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       if (m.type === 'progress') return setRun({ state: 'busy', done: m.done, of: m.of });
       if (m.type === 'prepared') return;
       if (m.type === 'live') return setLive((l) => liveStep(l, m.e));
-      // Changes by hand, checked again on the plan the worker kept.
-      if (m.type === 'edited') {
-        const sent = sentEdits.current.shift();
-        if (sent) checkedEdits.current = { edits: sent.edits, order: sent.order };
-        pendingEdits.current = Math.max(0, pendingEdits.current - 1);
-        setChecking(pendingEdits.current > 0);
-        // The operation just changed stays picked, under its new tool if its tool was changed (its key does not change).
-        const key = following.current;
-        following.current = null;
-        const i = key ? m.result.setups.findIndex((s) => s.ops.some((o) => o.key === key)) : -1;
-        if (i >= 0) setSel({ kind: 'tool', i, code: m.result.setups[i].ops.find((o) => o.key === key)!.code, op: key! });
-        return setRun({ state: 'done', result: m.result });
+      // The hold suggestion's sides, planned side by side.
+      if (m.type === 'tries') return tryHolds(w, model, m.tries, m.known);
+      if (m.type === 'held') return;
+      // The plan of the program shown, as this make again begins on its worker: back on Stop.
+      if (m.type === 'plan') {
+        if (remake.current) remake.current.plan = m.plan;
+        return;
       }
+      // Changes by hand, checked again on the plan the worker kept (or refused).
+      if (m.type === 'edited' || (m.type === 'error' && sentEdits.current.length)) return void editReply(m);
+      workerBusy.current = false;
       if (m.type === 'error') {
-        const refused = sentEdits.current.shift();
-        if (refused) {
-          // A change by hand refused (out of range, a tool gone): back to the edits the program shown was checked with;
-          // that program and the plan the worker keeps stay, and the refused change is neither listed nor made again.
-          const back = checkedEdits.current;
-          setOpEdits(back.edits);
-          editsRef.current = back.edits;
-          setOpOrder(back.order);
-          orderRef.current = back.order;
-          following.current = null;
-          setChanges((l) => l.filter((c) => !c.now || c.id <= refused.id));
-          pendingEdits.current = Math.max(0, pendingEdits.current - 1);
-          setChecking(pendingEdits.current > 0);
-          setEditRefused(true);
-          return;
-        }
+        endHelpers();
         w.terminate();
         worker.current = null;
         pendingEdits.current = 0;

@@ -3,7 +3,8 @@ import type { ModelError } from '../modelLimits';
 import { parseToolpath, speedsFor } from '../toolpath';
 import { partLessonOf } from '../lessons';
 import { JAW } from './clamp';
-import { camProgram, editProgram, gougeOf, opSegments, shapeEditsOf, type CamInput, type LiveEvent, type Purpose, type Zone } from './program';
+import { camProgram, editProgram, forgetPlans, goodPlan, gougeOf, holdTries, opSegments, shapeEditsOf, withHold, type CamInput, type LiveEvent, type Purpose, type Zone } from './program';
+import { rememberCarves } from '../stockSim';
 import type { OpEdit } from './opEdit';
 import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
@@ -29,6 +30,13 @@ export type PrepareRequest = { type: 'prepare'; model: { name: string; bytes: Ui
 /** toolDb: the shop's tool database as it is now (a tool added since the make can be swapped in). */
 /** order: each clamping's operation keys in the operator's order, by its side (editProgram, reorderOps). */
 export type EditRequest = { type: 'edit'; edits: Record<string, OpEdit>; order?: Record<string, string[]>; toolDb?: CamRequest['toolDb'] };
+/** The plan of a program shown again (a make again stopped: the worker that held it was stopped with it). */
+export type RestoreRequest = { type: 'restore'; plan: Plan };
+export type Plan = { input: CamInput; r: ReturnType<typeof camProgram> };
+/** One side for the hold suggestion, planned by a helper worker (the page runs several side by side): answered with 'held'. */
+export type TryRequest = { type: 'try'; model: { name: string; bytes: Uint8Array }; input: Omit<CamInput, 'tris' | 'faces' | 'live'> };
+/** The page's answer to 'tries': each side's plan good, bad, or not planned (null: a side before it was good). */
+export type TriedRequest = { type: 'tried'; good: (boolean | null)[] };
 
 export interface Prepared {
   /** From the PDF's title block (null for an STL or no title). */
@@ -163,15 +171,69 @@ export type CamMessage =
   | { type: 'live'; e: LiveEvent }
   | { type: 'done'; result: CamSummary; lesson: unknown }
   | { type: 'edited'; result: CamSummary }
-  | { type: 'error'; error: ModelError | 'failed' | 'thinBlank' };
+  | { type: 'error'; error: ModelError | 'failed' | 'thinBlank' }
+  /** The plan of the program shown, as a make again begins on this worker: the page keeps it in case that make is stopped. */
+  | { type: 'plan'; plan: Plan }
+  /** The sides to plan for the hold suggestion (in order), those not known yet: the page plans them side by side ('tried'). */
+  | { type: 'tries'; tries: TryRequest['input'][]; known: (boolean | undefined)[] }
+  /** A helper's side planned: whether it holds every clamping in the vise. */
+  | { type: 'held'; good: boolean };
 
 const post = (m: CamMessage) => postMessage(m);
 
 /** The last program made here, for edits by hand (you, Beta 2: items 10 and 11). */
-let last: { input: CamInput; r: ReturnType<typeof camProgram> } | null = null;
+let last: Plan | null = null;
 
-self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditRequest>) => {
+// This worker stays between makes of one part: a make again reuses what the clampings before the one changed cut.
+rememberCarves(true);
+/** Each side planned for the hold suggestion, by what it was planned from (the same part): good or not. */
+const held = new Map<string, boolean>();
+const triedKey = (q: TryRequest['input']) => JSON.stringify(q);
+/** A make waiting for the page's tries ('tried'). */
+let waiting: ((good: (boolean | null)[]) => void) | null = null;
+/** The first side that holds, in order, once every one before it is known not to: its index; -1: none; undefined: not known yet. */
+function firstHeld(good: (boolean | null | undefined)[]): number | undefined {
+  for (let i = 0; i < good.length; i++) {
+    if (good[i] === true) return i;
+    if (good[i] !== false) return undefined;
+  }
+  return -1;
+}
+
+/** The last model read, read once: the same file again is the same model (and its shapes' order). */
+let read: { bytes: Uint8Array; mesh: Awaited<ReturnType<typeof readMesh>> } | null = null;
+async function meshOf(bytes: Uint8Array): Promise<Awaited<ReturnType<typeof readMesh>>> {
+  if (read && read.bytes.length === bytes.length && read.bytes.every((b, i) => b === bytes[i])) return read.mesh;
+  // Another part: nothing kept for the last one will be asked again.
+  forgetPlans();
+  last = null;
+  held.clear();
+  rememberCarves(true);
+  read = { bytes: bytes.slice(), mesh: await readMesh(bytes) };
+  return read.mesh;
+}
+
+self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditRequest | RestoreRequest | TryRequest | TriedRequest>) => {
   if ('type' in e.data && e.data.type === 'prepare') return prepare(e.data.model);
+  if ('type' in e.data && e.data.type === 'try') {
+    // A helper: one side planned, as camProgram plans it in turn (holdTries).
+    try {
+      const mesh = await meshOf(e.data.model.bytes);
+      if ('error' in mesh) return post({ type: 'held', good: false });
+      return post({ type: 'held', good: goodPlan(camProgram({ ...e.data.input, tris: mesh.tris, faces: mesh.faces })) });
+    } catch {
+      return post({ type: 'held', good: false });
+    }
+  }
+  if ('type' in e.data && e.data.type === 'tried') {
+    const done = waiting;
+    waiting = null;
+    return done?.(e.data.good);
+  }
+  if ('type' in e.data && e.data.type === 'restore') {
+    last = e.data.plan;
+    return;
+  }
   if ('type' in e.data && e.data.type === 'edit') {
     if (!last) return post({ type: 'error', error: 'failed' });
     try {
@@ -186,13 +248,29 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
   const { model, ...input } = e.data as CamRequest;
   try {
     // A STEP model's exact faces too (faces.ts): its holes are taken from them.
-    const mesh = await readMesh(model.bytes);
+    const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
     const { tris, faces } = mesh;
+    if (last) post({ type: 'plan', plan: last });
     post({ type: 'progress', done: 0, of: 3 });
     // The operator's shape edits as the planner takes them (shapeEditsOf), kept so for hand edits' checks too.
     const asked = shapeEditsOf({ ...input, tris, faces });
-    const r = camProgram({ ...asked, live: (ev) => post({ type: 'live', e: ev }) }, (done, of) => post({ type: 'progress', done, of }));
+    const made = camProgram({ ...asked, noSuggest: true, live: (ev) => post({ type: 'live', e: ev }) }, (done, of) => post({ type: 'progress', done, of }));
+    // The hold suggestion (camProgram does it in turn): the sides not planned before for this part, side by side by the page.
+    const tries = holdTries(asked, made);
+    let r = made;
+    if (tries) {
+      const asks = tries.inputs.map(({ tris: _t, faces: _f, live: _l, ...q }) => q);
+      const known = asks.map((q) => held.get(triedKey(q)));
+      let k = firstHeld(known);
+      if (k === undefined) {
+        post({ type: 'tries', tries: asks, known });
+        const good = await new Promise<(boolean | null)[]>((done) => (waiting = done));
+        good.forEach((g, i) => g !== null && held.set(triedKey(asks[i]), g));
+        k = firstHeld(good.map((g, i) => g ?? known[i])) ?? -1;
+      }
+      if (k >= 0) r = withHold(made, tries.weak, tries.sides[k]);
+    }
     const tp = parseToolpath(r.code, input.speeds ?? speedsFor(input.brand));
     const lesson = await partLessonOf({ code: r.code, tp, model, match: r.check.match, pieces: r.check.pieces, brand: input.brand, source: 'cam' }).catch(() => null);
     // Kept for edits by hand (editProgram): the plan and what it was made from.
@@ -256,7 +334,7 @@ function deepest(lines: string[]): number {
 
 async function prepare(model: { name: string; bytes: Uint8Array }) {
   try {
-    const mesh = await readMesh(model.bytes);
+    const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
     const { tris, faces } = mesh;
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
