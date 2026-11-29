@@ -1358,7 +1358,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   <button
                     type="button"
                     // A tool CAM AI took from the database, not in the chosen machine (you): yellow.
-                    className={`${row(on)} ${o.inMachine ? '' : 'ring-1 ring-inset ring-[#facc15]/70 bg-[#facc15]/[0.08]'} ${busy ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                    // It grows when its size and 'not in machine' take two lines (they sat on its border: hunt R3A).
+                    className={`${row(on)} !h-auto min-h-11 py-1 ${o.inMachine ? '' : 'ring-1 ring-inset ring-[#facc15]/70 bg-[#facc15]/[0.08]'} ${busy ? '' : 'cursor-grab active:cursor-grabbing'}`}
                     aria-current={on || undefined}
                     onClick={() => { setSwapAsk(null); setSel({ kind: 'tool', i: opNow, code: o.code }); if (!wide) openRight(); }}
                     // Right click: straight to changing the tool (you, Beta 2).
