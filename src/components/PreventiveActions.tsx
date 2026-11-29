@@ -769,9 +769,10 @@ function MachineSheet({
         role="dialog"
         aria-modal="true"
         aria-label={t('sheet.ariaLabel', { name: machine.name })}
-        className="glass-modal w-full max-w-5xl max-h-[90vh] flex flex-col md:flex-row overflow-hidden"
+        className="glass-modal w-full max-w-5xl max-h-[90vh] flex flex-col md:flex-row overflow-y-auto md:overflow-hidden"
       >
-        {/* Left: the machine */}
+        {/* Left: the machine. On a phone the whole sheet scrolls and the photo goes up with it: the checks had a
+            260 px strip under it (hunt E1-3). */}
         <div
           className={`machine-hero relative md:w-[38%] shrink-0 flex flex-col items-center justify-between p-6 gap-4 ${
             summary.down ? 'is-problem is-down' : summary.state === 'problem' ? 'is-problem' : ''
@@ -848,7 +849,7 @@ function MachineSheet({
         </div>
 
         {/* Right: problems, checklist, history */}
-        <div className="flex-1 min-w-0 overflow-y-auto p-5 space-y-5 bg-[var(--bg-panel)]">
+        <div className="flex-1 min-w-0 shrink-0 md:shrink md:overflow-y-auto p-5 space-y-5 bg-[var(--bg-panel)]">
           <div className="hidden md:flex justify-end -mt-1">
             <button onClick={onClose} className="btn-icon" aria-label={t('common:actions.close')}>
               <X size={15} />
