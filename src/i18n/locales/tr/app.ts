@@ -149,6 +149,7 @@ const app: Translation<typeof en> = {
     tabMfa: 'İki adımlı doğrulama',
     qrAria: 'Doğrulama uygulaması için QR kodu',
     passwordsMismatch: 'Yeni şifreler aynı değil',
+    tooShort: 'Yeni şifre en az {{min}} karakter olmalı',
     changeFailed: 'Şifre değiştirilemedi',
     passwordChanged: 'Şifre değiştirildi. Bu hesabı kullanan diğer bilgisayarlardaki oturumlar kapatıldı.',
     currentPassword: 'Mevcut şifre',

@@ -76,6 +76,11 @@ function PasswordForm() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    // Our own words, in the page's language, instead of the browser's tooltip (hunt E1-4).
+    if (next.length < min) {
+      setError(t('security.tooShort', { min }));
+      return;
+    }
     if (next !== confirm) {
       setError(t('security.passwordsMismatch'));
       return;
@@ -96,9 +101,9 @@ function PasswordForm() {
   }
   return (
     <form onSubmit={submit} className="space-y-3">
-      <Field type="password" className="aurora-input w-full text-xs" label={t('security.currentPassword')} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required autoFocus />
-      <Field type="password" className="aurora-input w-full text-xs" label={t('security.newPassword', { min })} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={min} maxLength={200} required />
-      <Field type="password" className="aurora-input w-full text-xs" label={t('security.repeatPassword')} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+      <Field type="password" className="aurora-input w-full text-xs" label={t('security.currentPassword')} value={current} onChange={(e) => (setCurrent(e.target.value), setError(''))} autoComplete="current-password" required autoFocus />
+      <Field type="password" className="aurora-input w-full text-xs" label={t('security.newPassword', { min })} value={next} onChange={(e) => (setNext(e.target.value), setError(''))} autoComplete="new-password" maxLength={200} required />
+      <Field type="password" className="aurora-input w-full text-xs" label={t('security.repeatPassword')} value={confirm} onChange={(e) => (setConfirm(e.target.value), setError(''))} autoComplete="new-password" required />
       <p className="text-xs text-[var(--text-tertiary)] leading-relaxed">
         {t('security.passwordTip')}
       </p>

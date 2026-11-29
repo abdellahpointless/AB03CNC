@@ -154,6 +154,7 @@ const app = {
     qrAria: 'QR code for the authenticator app',
     // Password tab
     passwordsMismatch: 'The new passwords do not match',
+    tooShort: 'The new password needs at least {{min}} characters',
     changeFailed: 'Could not change the password',
     passwordChanged: 'Password changed. Other PCs using this account were signed out.',
     currentPassword: 'Current password',
