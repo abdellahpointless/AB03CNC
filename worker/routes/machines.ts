@@ -424,7 +424,8 @@ const REPORT_LIMIT = 2000;
 export async function handleMachinesReport(ctx: Ctx): Promise<Response> {
   const from = Number(ctx.url.searchParams.get('from'));
   const to = Number(ctx.url.searchParams.get('to'));
-  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > 400 * 86_400_000) throw new HttpError(400, 'Invalid date range');
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) throw new HttpError(400, 'Invalid date range');
+  if (to - from > 400 * 86_400_000) throw new HttpError(400, 'A period can be at most 13 months'); // said, not 'invalid' (hunt E1-11)
   const db = ctx.env.DB;
   const [events, cales, people, hidden, perMachine, taken] = await Promise.all([
     db

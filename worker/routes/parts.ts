@@ -32,7 +32,8 @@ function rangeOf(url: URL): { sql: string; args: string[] } | null {
   if (!from && !to) return null;
   const f = Number(from);
   const t = Number(to);
-  if (!Number.isFinite(f) || !Number.isFinite(t) || f >= t || t - f > 400 * 86_400_000) throw new HttpError(400, 'Invalid date range');
+  if (!Number.isFinite(f) || !Number.isFinite(t) || f >= t) throw new HttpError(400, 'Invalid date range');
+  if (t - f > 400 * 86_400_000) throw new HttpError(400, 'A period can be at most 13 months'); // said, not 'invalid' (hunt E1-11)
   // julianday() reads every date format the Excel import may have stored, not only toISOString().
   return { sql: 'julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)', args: [new Date(f).toISOString(), new Date(t).toISOString()] };
 }

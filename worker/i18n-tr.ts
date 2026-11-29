@@ -216,6 +216,7 @@ registerTurkish(
     'Kind must be PRODUCED or MODIFICATION': 'Tür PRODUCED (üretim) veya MODIFICATION (modifikasyon) olmalıdır.',
     'Invalid month': 'Geçersiz ay.',
     'Invalid date range': 'Geçersiz tarih aralığı.',
+    'A period can be at most 13 months': 'Bir dönem en fazla 13 ay olabilir.',
     'status must be APPROVED or REJECTED': 'Durum APPROVED (onaylandı) veya REJECTED (reddedildi) olmalıdır.',
     'ids must be a list of entry ids (max 200)': 'Kayıt kimlikleri bir liste olarak gönderilmelidir (en fazla 200).',
     'Month filter must look like YYYY-MM': 'Ay filtresi YYYY-AA biçiminde olmalıdır (ör. 2026-10).',
