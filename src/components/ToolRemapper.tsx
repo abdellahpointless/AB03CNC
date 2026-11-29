@@ -24,7 +24,7 @@ import { downloadText } from '../lib/download';
 import { formatTimeWon } from '../lib/extractionAnalytics';
 import { Trans } from 'react-i18next';
 import i18n, { useT } from '../i18n';
-import { locale } from '../i18n/format';
+import { fmtNumber, locale } from '../i18n/format';
 
 interface ToolRemapperProps {
   onNavigateToDatabase?: (machineId: MachineId) => void;
@@ -1206,7 +1206,7 @@ N190 M30`;
                                <Trans
                                  t={t}
                                  i18nKey="crash.text"
-                                 values={{ number: usedTool!.number, category: categoryUpper(usedTool!.category), length: usedTool!.length, depth: Math.abs(block.minZDepth || 0) }}
+                                 values={{ number: usedTool!.number, category: categoryUpper(usedTool!.category), length: fmtNumber(usedTool!.length), depth: fmtNumber(Math.abs(block.minZDepth || 0)) }}
                                  components={{ b: <span className="font-bold" />, z: <span className="font-bold font-mono" /> }}
                                />
                              </p>
@@ -1314,7 +1314,7 @@ N190 M30`;
                                   <div className="text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-0.5">{t('approx.required')}</div>
                                   <div className="font-medium text-slate-700 dark:text-slate-300">
                                     {categoryUpper(block.parsedCategory) || "?"} D{block.parsedDiameter ?? "?"} L{block.parsedLength ?? "?"}
-                                    <div className="text-amber-600 dark:text-amber-500 text-xs mt-0.5">{t('approx.reqMin', { value: block.minZDepth !== undefined ? Math.abs(block.minZDepth) + 1 : "?" })}</div>
+                                    <div className="text-amber-600 dark:text-amber-500 text-xs mt-0.5">{t('approx.reqMin', { value: block.minZDepth !== undefined ? fmtNumber(Math.abs(block.minZDepth) + 1) : '?' })}</div>
                                   </div>
                                 </div>
                                 <div className="bg-white/50 dark:bg-black/20 p-2 rounded border border-amber-100 dark:border-amber-900/40">
@@ -1344,7 +1344,7 @@ N190 M30`;
                          <div className="flex flex-wrap gap-x-8 gap-y-3 p-4 bg-white dark:bg-slate-800 rounded-lg border border-amber-100 dark:border-slate-700 shadow-inner">
                            <div className="flex-1 min-w-[120px]">
                              <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">{t('approx.reqMinDepth')}</div>
-                             <div className="font-mono text-sm font-semibold dark:text-slate-200">Z{block.minZDepth ?? 0} ({Math.abs(block.minZDepth || 0) + 1}mm)</div>
+                             <div className="font-mono text-sm font-semibold dark:text-slate-200">Z{block.minZDepth ?? 0} ({fmtNumber(Math.abs(block.minZDepth || 0) + 1)}mm)</div>
                            </div>
                            <div className="flex-1 min-w-[120px]">
                              <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">{t('approx.chosenLength')}</div>
@@ -1415,7 +1415,7 @@ N190 M30`;
                           <div className="text-slate-500 dark:text-slate-400 text-xs mb-1 uppercase tracking-wider font-semibold">{t('fields.length')}</div>
                           <div className="font-medium text-slate-900 dark:text-slate-100">
                             {block.parsedLength !== null ? block.parsedLength : '?'}
-                            <div className="text-xs text-rose-600 dark:text-rose-400 mt-1 font-semibold">{t('missing.reqMin', { value: block.minZDepth !== undefined ? Math.abs(block.minZDepth) + 1 : '?' })}</div>
+                            <div className="text-xs text-rose-600 dark:text-rose-400 mt-1 font-semibold">{t('missing.reqMin', { value: block.minZDepth !== undefined ? fmtNumber(Math.abs(block.minZDepth) + 1) : '?' })}</div>
                           </div>
                         </div>
                       </div>
