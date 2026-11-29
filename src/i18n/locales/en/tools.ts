@@ -122,6 +122,7 @@ const tools = {
     maxSlots: '{{machine}} has a maximum of {{max}} tool slots!',
     numberUsed: 'T-number {{number}} is already used by another tool!',
     numberZero: 'T0 calls no tool: give the tool a T-number from 1.',
+    badSize: 'The diameter and the length are numbers, like 6 or 2.5.',
     saveFailed: 'Could not save the tool. Check the connection and try again.',
     deleteFailed: 'Could not delete the tool.',
   },

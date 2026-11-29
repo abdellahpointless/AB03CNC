@@ -122,6 +122,7 @@ const tools: Translation<typeof en> = {
     maxSlots: '{{machine}} en fazla {{max}} takım cebine sahip!',
     numberUsed: 'Takım numarası {{number}} zaten başka bir takımda kullanılıyor!',
     numberZero: 'T0 hiçbir takımı çağırmaz: takıma 1’den başlayan bir T numarası verin.',
+    badSize: 'Çap ve uzunluk sayıdır, örneğin 6 veya 2,5.',
     saveFailed: 'Takım kaydedilemedi. Bağlantıyı kontrol edip tekrar deneyin.',
     deleteFailed: 'Takım silinemedi.',
   },

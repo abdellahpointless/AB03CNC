@@ -159,6 +159,12 @@ export default function ToolDatabase({
       setErrorMsg(t('errors.numberUsed', { number: num }));
       return;
     }
+    // A size typed is a number (text fields now, for the comma: "abc" or "2.5.5" would have saved a Ø0 tool).
+    const sizeBad = (v: unknown) => String(v ?? '').trim() !== '' && !(Number(v) >= 0);
+    if (sizeBad(toolForm.diameter) || sizeBad(toolForm.length)) {
+      setErrorMsg(t('errors.badSize'));
+      return;
+    }
     // T0 calls no tool; one tool per slot (the server holds both too). A tool already sharing a slot keeps it.
     if (categoryToUse !== 'empty' && !(num >= 1)) {
       setErrorMsg(t('errors.numberZero'));
