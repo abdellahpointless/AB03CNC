@@ -68,6 +68,18 @@ export default function HistoryView() {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [inspectingRecord, setInspectingRecord] = useState<HistoryRecord | null>(null);
+  // Escape closes the code dialog (it did not: hunt D1-5).
+  useEffect(() => {
+    if (!inspectingRecord) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setInspectingRecord(null);
+      setInspectCode('');
+      setIsLoadingCode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inspectingRecord]);
   const [inspectCode, setInspectCode] = useState<string>('');
   const [isLoadingCode, setIsLoadingCode] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -676,16 +688,17 @@ export default function HistoryView() {
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
-              <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between bg-[var(--bg-panel)]">
-                <div className="flex items-center gap-3">
+              {/* On a phone the buttons go under the title (they were cut off at 390 px: hunt D1-5). */}
+              <div className="p-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 bg-[var(--bg-panel)]">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
                     <FileText size={18} />
                   </div>
-                  <div>
-                    <h3 className="font-bold text-[var(--text-primary)] text-sm">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-[var(--text-primary)] text-sm truncate">
                       {inspectingRecord.exportedFileName}
                     </h3>
-                    <div className="text-xs text-[var(--text-tertiary)] flex items-center gap-2 mt-0.5">
+                    <div className="text-xs text-[var(--text-tertiary)] flex flex-wrap items-center gap-x-2 mt-0.5">
                       <span>{t('view.modalOperator')} <strong className="text-[var(--text-primary)]">{inspectingRecord.user || t('shared.unknownUser')}</strong></span>
                       {inspectingRecord.machine && (
                         <>
@@ -723,6 +736,7 @@ export default function HistoryView() {
                     }}
                     className="btn-icon w-7 h-7 text-xs ml-1"
                     title={t('common:actions.close')}
+                    aria-label={t('common:actions.close')}
                   >
                     <X size={16} />
                   </button>
