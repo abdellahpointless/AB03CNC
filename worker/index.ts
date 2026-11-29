@@ -96,6 +96,8 @@ import {
   handleImportCode,
   handleImportHistory,
   handleImportParts,
+  handleExportShop,
+  handleImportShop,
   handleImportSettings,
   handleImportTools,
   handleImportToolsExcel,
@@ -208,6 +210,8 @@ route('POST', '/admin/import/tools-excel', 'admin', handleImportToolsExcel);
 route('POST', '/admin/import/history', 'admin', handleImportHistory);
 route('POST', '/admin/import/code', 'admin', handleImportCode);
 route('POST', '/admin/import/parts', 'admin', handleImportParts);
+route('GET', '/admin/export/shop', 'admin', handleExportShop);
+route('POST', '/admin/import/shop', 'admin', handleImportShop);
 route('POST', '/admin/import/settings', 'admin', handleImportSettings);
 
 

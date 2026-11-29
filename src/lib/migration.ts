@@ -4,6 +4,7 @@ import { currentFeatures } from './features';
 import { compressCode, type StoredCode } from './codeStorage';
 import { fetchAllHistory } from './historyApi';
 import type { HistoryRecord, MachineToolbox } from '../types';
+import { SHOP_TABLES } from './backupTables';
 
 export type LogKind = 'info' | 'ok' | 'warn' | 'error';
 export type Logger = (message: string, kind?: LogKind) => void;
@@ -81,11 +82,45 @@ async function importHistory(
 
 async function importParts(entries: any[], idMap: Record<string, string>, log: Logger): Promise<number> {
   let inserted = 0;
+  let skipped = 0;
+  const unknown = new Set<string>();
   for (const batch of chunk(entries, PARTS_BATCH)) {
-    const res = await api<{ inserted: number }>('/admin/import/parts', { method: 'POST', body: { entries: batch, idMap } });
+    const res = await api<{ inserted: number; skipped?: number; unknown?: string[] }>('/admin/import/parts', { method: 'POST', body: { entries: batch, idMap } });
     inserted += res.inserted;
+    skipped += res.skipped ?? 0;
+    for (const n of res.unknown ?? []) unknown.add(n);
   }
   if (entries.length) log(i18n.t('data:log.partsImported', { inserted, total: entries.length }), 'ok');
+  // Said, with the names (they were left out without a word: hunt R3C-16).
+  if (skipped) log(i18n.t('data:log.partsUnknown', { count: skipped, names: [...unknown].join(', ') }), 'warn');
+  return inserted;
+}
+
+/** Machines, preventive maintenance, the cales and Türkiye's tool database, page by page (hunt R3C-5). */
+async function fetchShop(log: Logger): Promise<Record<string, unknown[]>> {
+  log(i18n.t('data:log.downloadingShop'));
+  const shop: Record<string, unknown[]> = {};
+  for (const table of SHOP_TABLES) {
+    shop[table] = [];
+    for (let offset = 0; ; offset += 500) {
+      const res = await api<{ rows: unknown[]; hasMore: boolean }>(`/admin/export/shop?table=${table}&offset=${offset}`);
+      shop[table].push(...res.rows);
+      if (!res.hasMore) break;
+    }
+  }
+  return shop;
+}
+
+/** Adds what the installation has not got; a record already there is kept as it is. */
+async function importShop(shop: Record<string, unknown>, idMap: Record<string, string>, log: Logger): Promise<number> {
+  let inserted = 0;
+  let total = 0;
+  for (const table of SHOP_TABLES) {
+    const rows = Array.isArray(shop[table]) ? (shop[table] as unknown[]) : [];
+    total += rows.length;
+    for (const batch of chunk(rows, PARTS_BATCH)) inserted += (await api<{ inserted: number }>('/admin/import/shop', { method: 'POST', body: { table, rows: batch, idMap } })).inserted;
+  }
+  if (total) log(i18n.t('data:log.shopImported', { inserted, total }), 'ok');
   return inserted;
 }
 
@@ -114,6 +149,7 @@ export async function buildFullBackup(includePrograms: boolean, log: Logger) {
     if (!res.hasMore) break;
   }
   const analytics = await api<{ savedSecondsPerExtraction: number }>('/analytics');
+  const shop = await fetchShop(log);
 
   const programs: Record<string, StoredCode> = {};
   if (includePrograms) {
@@ -134,12 +170,13 @@ export async function buildFullBackup(includePrograms: boolean, log: Logger) {
     format: BACKUP_FORMAT,
     version: 1,
     exportedAt: new Date().toISOString(),
-    note: 'Passwords are not included. Accounts must be re-created (or kept) on the target installation.',
+    note: 'Passwords are not included. Accounts must be re-created (or kept) on the target installation. A restore only adds what is missing.',
     users,
     toolbox,
     history: [...history].reverse(),
     partEntries,
     settings: { savedSecondsPerExtraction: analytics.savedSecondsPerExtraction },
+    shop,
     programs: includePrograms ? programs : undefined,
   };
 }
@@ -154,7 +191,7 @@ export async function restoreBackup(data: any, opts: { replaceTools: boolean }, 
   const summary: ImportSummary = { users: 0, tools: 0, history: 0, programs: 0, parts: 0 };
   const isNew = data.format === BACKUP_FORMAT;
   const history: any[] = Array.isArray(data.history) ? data.history : [];
-  if (!history.length && !data.toolbox && !Array.isArray(data.partEntries)) {
+  if (!history.length && !data.toolbox && !Array.isArray(data.partEntries) && !(data.shop && typeof data.shop === 'object')) {
     throw new Error(i18n.t('data:errors.emptyBackup'));
   }
 
@@ -174,17 +211,20 @@ export async function restoreBackup(data: any, opts: { replaceTools: boolean }, 
     log(i18n.t('data:log.historyRestored', { count: summary.history, present: history.length - summary.history }), 'ok');
   }
 
-  if (isNew && Array.isArray(data.partEntries) && data.partEntries.length && currentFeatures().partTracking) {
+  // The file's accounts to the ones here, by name, where the ids differ (another installation).
+  const idMap: Record<string, string> = {};
+  if (isNew && (Array.isArray(data.partEntries) || data.shop)) {
     const { users } = await api<{ users: { id: string; username: string }[] }>('/users');
-    // Map entries to current accounts by username when the ids differ.
     const byName = new Map(users.map(u => [u.username.toLowerCase(), u.id]));
-    const idMap: Record<string, string> = {};
-    for (const e of data.partEntries) {
-      const id = byName.get(String(e.username || '').toLowerCase());
-      if (id && e.user_id && e.user_id !== id) idMap[e.user_id] = id;
+    for (const e of [...(Array.isArray(data.users) ? data.users : []), ...(Array.isArray(data.partEntries) ? data.partEntries.map((p: any) => ({ id: p.user_id, username: p.username })) : [])]) {
+      const id = byName.get(String(e?.username || '').toLowerCase());
+      if (id && e.id && e.id !== id) idMap[e.id] = id;
     }
+  }
+  if (isNew && Array.isArray(data.partEntries) && data.partEntries.length && currentFeatures().partTracking) {
     summary.parts = await importParts(data.partEntries, idMap, log);
   }
+  if (isNew && data.shop && typeof data.shop === 'object') await importShop(data.shop, idMap, log);
 
   if (isNew && data.settings?.savedSecondsPerExtraction) {
     await api('/admin/import/settings', { method: 'POST', body: { savedSecondsPerExtraction: data.settings.savedSecondsPerExtraction } });

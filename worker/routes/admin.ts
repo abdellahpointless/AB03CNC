@@ -1,4 +1,4 @@
-import { HttpError, json, readJson } from '../http';
+import { HttpError, intParam, json, readJson } from '../http';
 import { bumpStmt, newId, type Ctx } from '../context';
 import { assertNotMasterUsername, hashPassword, requirePassword, validateUsername } from '../auth';
 import { MAX_TOOLS_PER_MACHINE, bulkInsertToolsStmt, normalizeImportedTool, parseTool, slotClash, validateMachine } from './tools';
@@ -6,6 +6,7 @@ import { codeStatements, historyInsertStatements, normalizeHistory, parseCode } 
 import { validateSap } from './parts';
 import { DEFAULT_SAVED_SECONDS } from './analytics';
 import type { Tool } from '../../src/types';
+import { SHOP_TABLES, type ShopTable } from '../../src/lib/backupTables';
 
 /**
  * Import endpoints used by "Restore from backup". The browser sends data in small batches so each
@@ -247,10 +248,13 @@ export async function handleImportParts(ctx: Ctx): Promise<Response> {
     .bind(JSON.stringify([...new Set(rows.map((r) => r.user_id))]))
     .all<{ id: string; username: string }>();
   const names = new Map(users.map((u) => [u.id, u.username]));
+  // Named back, not dropped without a word (hunt R3C-16): entries of an account that is not here.
+  const unknown = [...new Set(rows.filter((r) => !names.has(r.user_id)).map((r) => r.username || r.user_id))];
+  const skipped = rows.length - rows.filter((r) => names.has(r.user_id)).length;
   const valid = rows.filter((r) => names.has(r.user_id)).map((r) => ({ ...r, username: names.get(r.user_id) }));
   rows.length = 0;
   rows.push(...valid);
-  if (!rows.length) return json({ inserted: 0 });
+  if (!rows.length) return json({ inserted: 0, skipped, unknown });
   const [res] = await ctx.env.DB.batch([
     ctx.env.DB.prepare(
       `INSERT OR IGNORE INTO part_entries (id, user_id, username, sap_number, qty, kind, unit_value, status, month_key, created_at, reviewed_at, reviewed_by)
@@ -260,6 +264,53 @@ export async function handleImportParts(ctx: Ctx): Promise<Response> {
        FROM json_each(?)`,
     ).bind(JSON.stringify(rows)),
     bumpStmt(ctx.env, 'parts'),
+  ]);
+  return json({ inserted: res.meta.changes ?? 0, skipped, unknown });
+}
+
+const shopTable = (v: unknown): ShopTable => {
+  if (!SHOP_TABLES.includes(v as ShopTable)) throw new HttpError(400, 'Unknown table');
+  return v as ShopTable;
+};
+const PAGE = 500;
+
+// GET /api/admin/export/shop?table=&offset=  (a page of that table, for the backup)
+export async function handleExportShop(ctx: Ctx): Promise<Response> {
+  const table = shopTable(ctx.url.searchParams.get('table'));
+  const offset = intParam(ctx.url, 'offset', 0, 0, 100_000_000);
+  // The name is one of SHOP_TABLES (checked above), never the request's text.
+  const sql = table === 'tool_catalog' ? "SELECT key, value, updated_at FROM settings WHERE key = 'tool_catalog' LIMIT ? OFFSET ?" : `SELECT * FROM ${table} ORDER BY rowid LIMIT ? OFFSET ?`;
+  const { results } = await ctx.env.DB.prepare(sql).bind(PAGE + 1, offset).all();
+  return json({ rows: results.slice(0, PAGE), hasMore: results.length > PAGE });
+}
+
+// POST /api/admin/import/shop { table, rows, idMap? }  (max 300 rows; adds only: a row already there is kept as it is)
+export async function handleImportShop(ctx: Ctx): Promise<Response> {
+  const body = await readJson<{ table?: unknown; rows?: unknown; idMap?: Record<string, string> }>(ctx.request, 2_000_000);
+  const table = shopTable(body.table);
+  if (!Array.isArray(body.rows) || body.rows.length > 300) throw new HttpError(400, 'rows must be an array (max 300)');
+  const idMap = body.idMap && typeof body.idMap === 'object' ? body.idMap : {};
+  const target = table === 'tool_catalog' ? 'settings' : table;
+  const cols = (await ctx.env.DB.prepare(`PRAGMA table_info(${target})`).all<{ name: string }>()).results.map((c) => c.name);
+  // Plain values only, the columns this table has; accounts follow the restored ones by name (idMap), as part entries do.
+  let rows = body.rows
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r))
+    .map((r) => Object.fromEntries(cols.filter((c) => c in r && (r[c] === null || ['string', 'number'].includes(typeof r[c]))).map((c) => [c, c === 'user_id' && typeof r[c] === 'string' ? (idMap[r[c] as string] ?? r[c]) : r[c]])));
+  if (table === 'tool_catalog') rows = rows.filter((r) => r.key === 'tool_catalog' && typeof r.value === 'string');
+  if (table === 'machine_owners') {
+    // Only people who are here: an owner who is not would hold a machine no one can see.
+    const { results: here } = await ctx.env.DB.prepare("SELECT id FROM users WHERE role = 'MACHINIST'").all<{ id: string }>();
+    const ids = new Set(here.map((u) => u.id));
+    rows = rows.filter((r) => ids.has(String(r.user_id)));
+  }
+  rows = rows.filter((r) => Object.keys(r).length);
+  if (!rows.length) return json({ inserted: 0 });
+  const used = cols.filter((c) => rows.some((r) => c in r));
+  const [res] = await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      `INSERT OR IGNORE INTO ${target} (${used.join(', ')}) SELECT ${used.map((c) => `json_extract(value, '$.${c}')`).join(', ')} FROM json_each(?)`,
+    ).bind(JSON.stringify(rows)),
+    bumpStmt(ctx.env, table === 'tool_catalog' ? 'tools' : 'machines'),
   ]);
   return json({ inserted: res.meta.changes ?? 0 });
 }
