@@ -217,8 +217,12 @@ export function isLockedFor(machineId: string, user: { id: string; role: string 
   return mine.length > 0 && !mine.some((o) => o.machine_id === machineId);
 }
 
+/** Said after a check or the cales box changes: the app asks again at once what is left (it waited for the sync, 5-14 s: hunt E1-5). */
+export const CHECKS_EVENT = 'cnc-checks-changed';
+const told = <T,>(p: Promise<T>) => p.then((r) => (window.dispatchEvent(new Event(CHECKS_EVENT)), r));
+
 export const checkAction = (machine: string, id: string, action: 'DONE' | 'PROBLEM' | 'RESOLVE', note?: string, stops?: boolean) =>
-  api(`/machines/${encodeURIComponent(machine)}/checks/${encodeURIComponent(id)}/action`, { method: 'POST', body: { action, note, stops } });
+  told(api(`/machines/${encodeURIComponent(machine)}/checks/${encodeURIComponent(id)}/action`, { method: 'POST', body: { action, note, stops } }));
 
 /** The machine's vise is damaged (fixed again with checkAction RESOLVE on viseId). */
 export const reportVise = (machine: string, note?: string) => api(`/machines/${encodeURIComponent(machine)}/vise`, { method: 'POST', body: { note } });
@@ -239,7 +243,7 @@ export const updateCheck = (machine: string, id: string, patch: { title?: string
 export const deleteCheck = (machine: string, id: string) =>
   api(`/machines/${encodeURIComponent(machine)}/checks/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
-const cales = (machine: string, what: string, body?: unknown) => api(`/machines/${encodeURIComponent(machine)}/cales/${what}`, { method: 'POST', body });
+const cales = (machine: string, what: string, body?: unknown) => told(api(`/machines/${encodeURIComponent(machine)}/cales/${what}`, { method: 'POST', body }));
 /** A pair (or one cale of it) is missing or damaged, or a missing pair turned up again. */
 export const reportCales = (machine: string, height: number, kind: 'MISSING' | 'DAMAGED' | 'FOUND', count: 1 | 2 = 2) => cales(machine, 'report', { height, kind, count });
 /** "I found all the cales / all the rest", for this shift. */

@@ -28,7 +28,7 @@ import { useUserSessionStorage } from './hooks/useUserSessionStorage';
 import { useAuth } from './contexts/AuthContext';
 import { SyncProvider, useSync } from './contexts/SyncContext';
 import { MachineId, ToolChangeBlock, Tool } from './types';
-import { fetchCalesStock, fetchRequired, type RequiredItem } from './lib/fleet';
+import { CHECKS_EVENT, fetchCalesStock, fetchRequired, type RequiredItem } from './lib/fleet';
 import { IconCpu as Cpu, IconDatabase as Database, IconTool as Wrench, IconHistory as History, IconShield as Shield, IconRefresh as RefreshCw, IconSquarePlus as PackagePlus, IconClipboardCheck as ClipboardCheck, IconClipboardX as ClipboardX, IconPackages as Boxes, IconActivity as Activity, IconKey as KeyRound, IconShieldCheck as ShieldCheck, IconAlertTriangle as AlertTriangle, IconX as X, IconChevronDown as ChevronDown, IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight, IconLock as Lock, IconBellRinging as BellRing } from '@tabler/icons-react';
 import { ring, unlockSound } from './lib/alarm';
 import { fmtTime } from './i18n/format';
@@ -125,9 +125,11 @@ function Workspace() {
       }, () => undefined);
     ask();
     const id = window.setInterval(ask, 60_000); // a new shift or period starts by the clock
+    window.addEventListener(CHECKS_EVENT, ask);
     return () => {
       alive = false;
       window.clearInterval(id);
+      window.removeEventListener(CHECKS_EVENT, ask);
     };
   }, [features.preventive, features.shiftChecks, user.role, versions.machines]);
   useEffect(() => {
