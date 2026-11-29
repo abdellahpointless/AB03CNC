@@ -290,6 +290,9 @@ export function analyzeGCode(input: string, tools: Tool[], machineId?: string): 
 
     for (let cLine = idx; cLine < nextIdx; cLine++) {
       const gCodePart = codeOnly(lines[cLine]);
+      // A shift or a machine-coordinate line's Z is no cut (a later clamping's 'G52 X-25. Y30. Z-9.' read as 9 mm deep
+      // flagged the face mill too short: hunt R3B).
+      if (/(?<![A-Z_])G0*(?:52|53|10|92|28|30)(?![0-9])/i.test(gCodePart)) continue;
       // Accepts Z-10, Z-10., Z-.5 and Z.5
       const zMatch = gCodePart.match(/(?<![A-Z])Z\s*(-?\d*\.?\d+)/i);
       if (zMatch) {
