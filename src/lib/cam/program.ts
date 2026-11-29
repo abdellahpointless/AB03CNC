@@ -13,7 +13,7 @@ import { exactFaces, faceEdges, type ExactFace } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
-import { clearLevel, filled, swept, thinParts, trim, wallRings, type Ring } from './clear';
+import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten } from './style';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
@@ -469,10 +469,25 @@ function boxLeft(R: Mat3, t: Vec, lo: Vec, hi: Vec): Left {
  */
 /** The setups so far, read back and cut on a grid like the toolpath viewer does (setup 1's frame). */
 function simulate(input: CamInput, done: CamSetup[], size: Vec, raw: Vec): Grid | null {
-  const tp = parseToolpath(post(input, done, size, raw), speedsFor(input.brand));
+  const code = post(input, done, size, raw);
+  // The same program cut again gives the same grid (a make again: the clampings before the one changed), read only after.
+  const key = `${input.brand}\n${code}`;
+  if (simMemo.has(key)) return simMemo.get(key)!;
+  const tp = parseToolpath(code, speedsFor(input.brand));
   const an = analyseProgram(tp, { jawHeight: JAW });
   const sim = buildInput(tp, an);
-  return sim ? carve({ ...sim, maxVoxels: 1_500_000, surfaceMoves: false, dropLoose: false }) : null;
+  const g = sim ? carve({ ...sim, maxVoxels: 1_500_000, surfaceMoves: false, dropLoose: false }) : null;
+  simMemo.set(key, g);
+  // shortcut: the last 8 only (a grid is a few MB); enough for one make and the next.
+  if (simMemo.size > 8) simMemo.delete(simMemo.keys().next().value!);
+  return g;
+}
+const simMemo = new Map<string, Grid | null>();
+
+/** Drops what earlier makes kept (a new model: nothing of the last one's will be asked again). */
+export function forgetPlans(): void {
+  simMemo.clear();
+  forgetRings();
 }
 
 function remaining(input: CamInput, done: CamSetup[], size: Vec, raw: Vec, R: Mat3, t: Vec): Left | null {
@@ -2349,27 +2364,41 @@ export const gougeOf = (c: CamCheck) => Math.round(c.pieces.reduce((t, p) => t +
 export function camProgram(input: CamInput, progress: (done: number, of: number) => void = () => {}): CamResult & { check: CamCheck } {
   input = shapeEditsOf(input);
   const r = planOnce(input, progress);
-  // You (2026-11-27): a clamping with no good way of holding the part (only the POM nest, or the vise does not hold it) with
-  // the operator's side up first is an error, and the first side that holds every clamping in the vise is suggested
-  // (the opposite one tried first): planned fresh with that side up (none of this layout's own choices), no nest.
-  const weak = r.setups.findIndex((s) => !!s.nest || !s.physics.ok);
-  if (!input.orient || input.noSuggest || weak < 0) return r;
-  const up = SIDES.find((x) => x.name === input.orient!.side)!;
-  const flip = SIDES.find((x) => x.d.every((v, k) => v === -up.d[k]))!.name;
-  for (const side of [flip, ...SIDES.map((x) => x.name).filter((x) => x !== flip && x !== up.name)]) {
-    let alt: CamResult & { check: CamCheck };
+  const tries = holdTries(input, r);
+  if (!tries) return r;
+  for (const [k, alt] of tries.inputs.entries()) {
+    let plan: CamResult & { check: CamCheck };
     try {
-      alt = planOnce({ ...input, orient: { side, spin: false }, noNest: true, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }, () => {});
+      plan = planOnce(alt, () => {});
     } catch {
       continue;
     }
-    if (goodPlan(alt)) return { ...r, notes: [...r.notes, { key: 'holdOther', setup: weak + 1, side }] };
+    if (goodPlan(plan)) return withHold(r, tries.weak, tries.sides[k]);
   }
   return r;
 }
 
+/**
+ * You (2026-11-27): a clamping with no good way of holding the part (only the POM nest, or the vise does not hold it) with
+ * the operator's side up first is an error, and the first side that holds every clamping in the vise is suggested (the
+ * opposite one tried first): each planned fresh with that side up (none of this layout's own choices), no nest. They do
+ * not depend on each other: the page plans them side by side (cam.worker: tries).
+ */
+export function holdTries(input: CamInput, r: CamResult): { weak: number; sides: string[]; inputs: CamInput[] } | null {
+  const weak = r.setups.findIndex((s) => !!s.nest || !s.physics.ok);
+  if (!input.orient || input.noSuggest || weak < 0) return null;
+  const up = SIDES.find((x) => x.name === input.orient!.side)!;
+  const flip = SIDES.find((x) => x.d.every((v, k) => v === -up.d[k]))!.name;
+  const sides = [flip, ...SIDES.map((x) => x.name).filter((x) => x !== flip && x !== up.name)];
+  const inputs = sides.map((side): CamInput => ({ ...input, orient: { side, spin: false }, noNest: true, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }));
+  return { weak, sides, inputs };
+}
+
+/** The program with the side suggested for the clamping that holds badly (holdTries). */
+export const withHold = <T extends CamResult>(r: T, weak: number, side: string): T => ({ ...r, notes: [...r.notes, { key: 'holdOther', setup: weak + 1, side }] });
+
 /** Right: like the model, nothing hit, and the vise holds the part safely in every setup. */
-function goodPlan(r: CamResult & { check: CamCheck }): boolean {
+export function goodPlan(r: CamResult & { check: CamCheck }): boolean {
   return r.check.match >= 0.99 && r.check.collisions === 0 && r.check.misplaced === 0 && gougeOf(r.check) < GOUGE_MM3 && r.setups.every((x) => x.physics.ok);
 }
 

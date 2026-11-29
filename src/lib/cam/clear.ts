@@ -57,6 +57,71 @@ const length = (pts: P2[]) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] -
  * past it). `insideOnly`: only pockets (below the jaw tops the outside cannot be cut).
  */
 export function clearLevel(keep: Region, left: Region, r: number, ae: number, insideOnly: boolean, start = r - 0.02, outsideStart = start): Ring[] {
+  // Most of a plan's time: a make again asks the same of every clamping before the one changed (same stock, same tools),
+  // so each answer is kept (frozen: shared by whoever asks again) and given back as it was.
+  const key = memoKey([keep, left], [r, ae, insideOnly ? 1 : 0, start, outsideStart]);
+  const hit = ringMemo.get(key);
+  if (hit) {
+    memoStats.hits++;
+    return hit;
+  }
+  memoStats.misses++;
+  const rings = clearRings(keep, left, r, ae, insideOnly, start, outsideStart);
+  for (const g of rings) Object.freeze(Object.freeze(g).pts);
+  remember(key, Object.freeze(rings) as Ring[]);
+  return rings;
+}
+
+// shortcut: kept for this worker's life up to MEMO_PTS points, oldest dropped first; a page of many parts in turn wants more.
+const MEMO_PTS = 2_000_000;
+const ringMemo = new Map<string, Ring[]>();
+let memoPts = 0;
+export const memoStats = { hits: 0, misses: 0 };
+export function forgetRings(): void {
+  ringMemo.clear();
+  memoPts = 0;
+}
+const ptsOf = (rings: Ring[]) => rings.reduce((t, g) => t + g.pts.length + 1, 1);
+function remember(key: string, rings: Ring[]): void {
+  ringMemo.set(key, rings);
+  memoPts += ptsOf(rings);
+  for (const [k, v] of ringMemo) {
+    if (memoPts <= MEMO_PTS) break;
+    ringMemo.delete(k);
+    memoPts -= ptsOf(v);
+  }
+}
+
+/** Two 32-bit hashes of the numbers' exact bits (and how many): the same regions and values, the same key. */
+const f64 = new Float64Array(1);
+const u32 = new Uint32Array(f64.buffer);
+export function memoKey(regions: Region[], nums: number[]): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  let n = 0;
+  const mix = (v: number) => {
+    f64[0] = v;
+    for (let k = 0; k < 2; k++) {
+      h1 = Math.imul(h1 ^ u32[k], 16777619);
+      h2 = Math.imul(h2 ^ u32[k], 2246822519) ^ (h2 >>> 15);
+    }
+    n++;
+  };
+  for (const v of nums) mix(v);
+  for (const reg of regions) {
+    mix(reg.length);
+    for (const loop of reg) {
+      mix(loop.length);
+      for (const p of loop) {
+        mix(p[0]);
+        mix(p[1]);
+      }
+    }
+  }
+  return `${h1 >>> 0}.${h2 >>> 0}.${n}`;
+}
+
+function clearRings(keep: Region, left: Region, r: number, ae: number, insideOnly: boolean, start: number, outsideStart: number): Ring[] {
   if (area(left) < 0.05) return [];
   // The tool centre may go wherever it sweeps material without touching what stays.
   const reach = offset(left, r - 0.01);

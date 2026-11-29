@@ -359,6 +359,72 @@ function sweepNormal(p: Vec, a: Vec, b: Vec, r: number, slope: Tip, tol: number)
 
 /* ---------- Cutting ---------- */
 
+/**
+ * The first pass's samples where each clamping begins, kept by what cut them (the grid, and every move before with its
+ * clamping and tool): switched on where programs are cut again and again with only a later clampings changed (CAM AI).
+ */
+// shortcut: up to CARVE_BYTES, oldest dropped first; enough for one part's make and the next.
+const CARVE_BYTES = 160_000_000;
+const carveMemo = {
+  on: false,
+  kept: new Map<string, { removed: Int32Array; share: Uint16Array }>(),
+  bytes: 0,
+  get(key: string, size: number) {
+    const hit = this.kept.get(key);
+    return hit && hit.removed.length === size ? hit : undefined;
+  },
+  put(key: string, removed: Int32Array, share: Uint16Array) {
+    if (this.kept.has(key)) return;
+    this.kept.set(key, { removed: removed.slice(), share: share.slice() });
+    this.bytes += removed.byteLength + share.byteLength;
+    for (const [k, v] of this.kept) {
+      if (this.bytes <= CARVE_BYTES) break;
+      this.kept.delete(k);
+      this.bytes -= v.removed.byteLength + v.share.byteLength;
+    }
+  },
+};
+/** On (or off), and what was kept dropped either way (a new part: none of it will be cut again). */
+export function rememberCarves(on: boolean): void {
+  carveMemo.on = on;
+  carveMemo.kept.clear();
+  carveMemo.bytes = 0;
+}
+
+/** Where each clamping after the first begins in the moves, with a key of everything the first pass did before it. */
+function clampingStarts(input: SimInput, n: number[], step: Vec, origin: Vec, toolOf: Map<number | null, SimTool>): { at: number; key: string }[] {
+  const f64 = new Float64Array(1);
+  const u32 = new Uint32Array(f64.buffer);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  let count = 0;
+  const mix = (v: number) => {
+    f64[0] = v;
+    for (let k = 0; k < 2; k++) {
+      h1 = Math.imul(h1 ^ u32[k], 16777619);
+      h2 = Math.imul(h2 ^ u32[k], 2246822519) ^ (h2 >>> 15);
+    }
+    count++;
+  };
+  const mixText = (t: string) => {
+    for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i));
+  };
+  for (const v of [...n, ...step, ...origin]) mix(v);
+  const out: { at: number; key: string }[] = [];
+  input.moves.forEach((mv, i) => {
+    if (i > 0 && mv.setup !== input.moves[i - 1].setup) out.push({ at: i, key: `${h1 >>> 0}.${h2 >>> 0}.${count}` });
+    const s = input.setups[mv.setup];
+    const tool = mv.cutter ?? toolOf.get(mv.tool) ?? { tool: mv.tool, radius: 3, slope: null };
+    mix(mv.setup);
+    mix(mv.points.length);
+    if (s) for (const v of [...s.orient, ...s.offset]) mix(v);
+    mix(tool.radius);
+    mixText(JSON.stringify(tool.slope));
+    for (const p of mv.points) for (const v of p) mix(v);
+  });
+  return out;
+}
+
 export function carve(input: SimInput, onProgress?: (share: number) => void): Grid {
   const { part } = input;
   const ext: Vec = [part.max[0] - part.min[0], part.max[1] - part.min[1], part.max[2] - part.min[2]];
@@ -373,6 +439,19 @@ export function carve(input: SimInput, onProgress?: (share: number) => void): Gr
   const share = new Uint16Array(n[0] * n[1] * n[2]);
   const toolOf = new Map(input.tools.map((t) => [t.tool, t]));
   const [nx, ny, nz] = n;
+  // A make again (CAM AI): the clampings before the one changed cut exactly as before. Where each clamping begins, the
+  // first pass's samples are kept; a carve whose moves up to there are the same starts from them (the same numbers).
+  const starts = carveMemo.on ? clampingStarts(input, n, step, origin, toolOf) : [];
+  let from = 0;
+  for (let b = starts.length - 1; b >= 0; b--) {
+    const hit = carveMemo.get(starts[b].key, removed.length);
+    if (!hit) continue;
+    removed.set(hit.removed);
+    share.set(hit.share);
+    from = starts[b].at;
+    break;
+  }
+  let next = starts.findIndex((x) => x.at > from);
 
   /** Sample index range of the box a tool sweeps from a to b (machine coordinates of a setup). */
   const range = (s: { orient: Mat3; offset: Vec }, a: Vec, b: Vec, r: number): [number, number, number, number, number, number] | null => {
@@ -402,11 +481,13 @@ export function carve(input: SimInput, onProgress?: (share: number) => void): Gr
   };
 
   // Every sample: the move that first reaches it, and how far along that move.
-  input.moves.forEach((mv, index) => {
+  for (let index = from; index < input.moves.length; index++) {
+    if (next >= 0 && next < starts.length && starts[next].at === index) carveMemo.put(starts[next++].key, removed, share);
+    const mv = input.moves[index];
     if (onProgress && index % 500 === 0) onProgress((index / input.moves.length) * 0.85);
-    if (mv.points.length < 2) return;
+    if (mv.points.length < 2) continue;
     const s = input.setups[mv.setup];
-    if (!s) return;
+    if (!s) continue;
     const R = s.orient;
     const t = s.offset;
     const tool = mv.cutter ?? toolOf.get(mv.tool) ?? { tool: mv.tool, radius: 3, slope: null };
@@ -439,7 +520,7 @@ export function carve(input: SimInput, onProgress?: (share: number) => void): Gr
         }
       }
     }
-  });
+  }
   if (input.dropLoose !== false) {
     // Several parts from one blank: the last setup that cuts holds one of them, and that one is the part.
     let last = -1;
