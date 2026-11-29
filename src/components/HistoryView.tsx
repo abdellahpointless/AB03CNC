@@ -364,7 +364,7 @@ export default function HistoryView() {
 
           {/* Compact Inline Pagination Strip */}
           {filteredCount > 0 && (
-            <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs">
+            <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="text-[var(--text-secondary)] font-medium flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)]" />
                 <span>{t('view.records')}</span>
@@ -393,7 +393,8 @@ export default function HistoryView() {
                     <ChevronLeft size={13} />
                   </button>
 
-                  <div className="flex items-center gap-1 px-1">
+                  {/* On a phone only Back and Next here: the numbers ran off the screen (the pager below has them; hunt R2D-3). */}
+                  <div className="flex items-center gap-1 px-1 max-sm:hidden">
                     {pageWindow(totalPages, safeCurrentPage).map(page => {
                       const isCur = page === safeCurrentPage;
                       return (
