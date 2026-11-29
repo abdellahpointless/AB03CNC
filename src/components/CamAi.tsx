@@ -1246,17 +1246,18 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const opNow = sel.kind === 'setup' || sel.kind === 'tool' ? sel.i : opTab;
   // One row per tool: a tool that comes in more than once (an outline, then the roughing after the drills) says where.
   const comesIn = changesAt(inOrder(result?.setups[opNow]?.side ?? '', result?.setups[opNow]?.ops ?? [], opOrder).map((o) => o.code));
-  // What the checks say, row by row (the status chip's popover).
+  // What the checks say, row by row (the status chip's popover). What the accept tick covers is no issue once ticked,
+  // as Download then says (the chip stayed red: hunt R2C).
   const checks = result
     ? [
-        { label: t('camAi.ws.check.match'), value: t('camAi.percent', { v: fmt(result.match * 100, 2) }), bad: result.match < 0.99 },
-        { label: t('camAi.ws.check.size'), value: t(result.sized ? 'camAi.ws.check.sizeOk' : 'camAi.ws.check.sizeBad'), bad: !result.sized },
+        { label: t('camAi.ws.check.match'), value: t('camAi.percent', { v: fmt(result.match * 100, 2) }), bad: result.match < 0.99 && !mayAccept },
+        { label: t('camAi.ws.check.size'), value: t(result.sized ? 'camAi.ws.check.sizeOk' : 'camAi.ws.check.sizeBad'), bad: !result.sized && !mayAccept },
         { label: t('camAi.ws.check.collisions'), value: result.collisions - result.stops ? String(result.collisions - result.stops) : t('camAi.ws.check.none'), bad: result.collisions - result.stops > 0 },
         { label: t('camAi.ws.check.cales'), value: result.cales ? String(result.cales) : t('camAi.ws.check.none'), bad: result.cales > 0 },
         { label: t('camAi.ws.check.stops'), value: result.stops ? String(result.stops) : t('camAi.ws.check.none'), bad: result.stops > 0 },
-        { label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 },
-        { label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !accepted },
-        { label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !accepted },
+        { label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 && !mayAccept },
+        { label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !mayAccept },
+        { label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !mayAccept },
         { label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : 'camAi.ws.check.no'), bad: !result.setups.every((s) => s.physics.ok) },
         { label: t('camAi.ws.check.cutting'), value: t(result.setups.some((s) => s.ops.some((o) => o.unsafe)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.unsafe)) },
         { label: t('camAi.ws.check.order'), value: t(result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) },
