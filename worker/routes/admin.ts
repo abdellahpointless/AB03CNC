@@ -233,7 +233,7 @@ export async function handleImportParts(ctx: Ctx): Promise<Response> {
         kind,
         unit_value: [0, 0.5, 1].includes(Number(e.unit_value)) ? Number(e.unit_value) : kind === 'PRODUCED' ? 1 : 0.5,
         status,
-        month_key: /^\d{4}-\d{2}$/.test(e.month_key) ? e.month_key : createdAt.slice(0, 7),
+        month_key: /^\d{4}-(0[1-9]|1[0-2])$/.test(e.month_key) ? e.month_key : createdAt.slice(0, 7), // 2026-13 was taken as another month (hunt R3C-13)
         created_at: createdAt,
         reviewed_at: typeof e.reviewed_at === 'string' && !Number.isNaN(Date.parse(e.reviewed_at)) ? e.reviewed_at.slice(0, 40) : null,
         reviewed_by: typeof e.reviewed_by === 'string' ? e.reviewed_by.slice(0, 60) : null,
