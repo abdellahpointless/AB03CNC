@@ -2428,6 +2428,11 @@ html.light .tab-submenu { background: rgba(255, 255, 255, 0.97); }
 
 /* TV board title: a heading, styled like before. */
 .sb-title-text { font: inherit; letter-spacing: inherit; margin: 0; }
+/* A phone: title and clock on the first row, the counts under them, all on screen (hunt E1-9). */
+@media (max-width: 640px) {
+  .sb-head { flex-wrap: wrap; row-gap: 8px; }
+  .sb-counts { order: 3; flex-basis: 100%; justify-content: flex-start; }
+}
 
 /* Green badge text on its tinted pill: 5.2:1 (was 4.4:1). */
 html:not(.light) .badge-positive { color: #1fb257; }
