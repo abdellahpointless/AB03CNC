@@ -2653,7 +2653,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       feats[si] = featuresOf(SIDES[si], false, R);
     }
     // What this try changes, to undo when the vise asks for another grip and it is planned again.
-    const was = { drilled: new Map(drilled), notes: notes.length };
+    const was = { drilled: new Map(drilled), notes: notes.length, corners: corners.length };
     input.live?.({ kind: 'stage', stage: 'setup', setup: setups.length, of: Math.max(chosen.length, setups.length + 1), side: SIDES[si].name });
     const side = SIDES[si];
     const f = feats[si];
@@ -2849,6 +2849,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       drilled.clear();
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
+      corners.length = was.corners; // its corners too: planned again, they would be pushed twice
       return addSetup(si, undefined, cap);
     }
     if (step) pick = { cale: step.cale, grip: step.grip };
@@ -3599,8 +3600,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
           const ring = [mid, ...pts.slice(longest + 1), ...pts.slice(0, longest + 1), mid];
           (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: ring });
-          rounded = [...(rounded ?? []), ...g.faces];
           made.add(j);
+        }
+        // Done: the faces of the loops made (a face in no band: when they all are), so roundNotes names the rest.
+        if (made.size) {
+          const loopOf = (id: number) => {
+            const k = exact.find((e) => e.id === id)?.tris[0];
+            if (k === undefined) return -1;
+            const c: P2 = [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3];
+            return bands.findIndex((b) => inside(b, c) !== 0);
+          };
+          rounded = [...(rounded ?? []), ...g.faces.filter((id) => { const j = loopOf(id); return j < 0 ? made.size === g.loops.length : made.has(j); })];
         }
         leave();
       }
@@ -3708,7 +3718,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
 
     // Nothing to do from this side after all: no setup.
-    if (!ops.length) return false;
+    if (!ops.length) {
+      corners.length = was.corners;
+      return false;
+    }
     // 5. The vise and the part (physics.ts): held without slipping, tipping, crushing or squeezing
     // it out of size, nothing bending past its limit. A deeper grip first (planned again), then
     // slower cuts.
@@ -3735,6 +3748,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       drilled.clear();
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
+      corners.length = was.corners; // its corners too: planned again, they would be pushed twice
       return addSetup(si, undefined, cap);
     }
     if (!nested && fixed === undefined && (physics.feed < 1 || !physics.ok || drillAtJaws)) {
@@ -3753,6 +3767,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         drilled.clear();
         was.drilled.forEach((v, k) => drilled.set(k, v));
         notes.length = was.notes;
+        corners.length = was.corners; // its corners too: planned again, they would be pushed twice
         return addSetup(si, other, cap);
       }
       // No parallels hold it: resting on the jaw tops by one of its faces, its body gripped below (the shop holds a part
@@ -3766,6 +3781,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           drilled.clear();
           was.drilled.forEach((v, k) => drilled.set(k, v));
           notes.length = was.notes;
+          corners.length = was.corners; // its corners too: planned again, they would be pushed twice
           return addSetup(si, -onTop.d - sb.lo[2], cap, onTop.d);
         }
       }
@@ -3786,6 +3802,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         drilled.clear();
         was.drilled.forEach((v, k) => drilled.set(k, v));
         notes.length = was.notes;
+        corners.length = was.corners; // its corners too: planned again, they would be pushed twice
         return addSetup(si, undefined, cap);
       }
       // Still not at full feed: of the grips the cuts allow (as deep as the stock still to cut beside the part), the one
@@ -3806,6 +3823,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           drilled.clear();
           was.drilled.forEach((v, k) => drilled.set(k, v));
           notes.length = was.notes;
+          corners.length = was.corners; // its corners too: planned again, they would be pushed twice
           return addSetup(si, best.g, lighter ?? cap, onJaw);
         }
       }
