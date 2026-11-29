@@ -1344,9 +1344,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-[13px] font-medium text-[var(--text-primary)] truncate">{t(`camAi.tools.${o.type}`, { defaultValue: o.type })}</span>
-                      {/* The size gives way first: "not in machine" stays whole (amber text on the light theme). */}
-                      <span className="flex text-xs text-[var(--text-secondary)] tabular-nums">
-                        <span className="truncate">Ø{fmt(o.diameter, 2)} · L{fmt(o.length, 0)}
+                      {/* The size stays whole; "not in machine" goes under it when the row is short of room (it read 'Ø.': hunt
+                          B1-16). Amber text on the light theme. */}
+                      <span className="flex flex-wrap text-xs text-[var(--text-secondary)] tabular-nums">
+                        <span className="shrink-0 whitespace-nowrap">Ø{fmt(o.diameter, 2)} · L{fmt(o.length, 0)}
                           {(comesIn.get(o.code)?.length ?? 0) > 1 && <span title={t('camAi.ws.runs', { count: comesIn.get(o.code)!.length, at: comesIn.get(o.code)!.join(', ') })}> · {t('camAi.ws.runsShort', { count: comesIn.get(o.code)!.length, at: comesIn.get(o.code)!.join(', ') })}</span>}
                         </span>
                         {!o.inMachine && <span className="shrink-0 whitespace-pre text-[#854d0e] dark:text-[#facc15]" title={t(o.code.endsWith('_HAND') ? 'camAi.notInMachineHand' : 'camAi.notInMachineLong')}> · {t('camAi.notInMachine')}</span>}
