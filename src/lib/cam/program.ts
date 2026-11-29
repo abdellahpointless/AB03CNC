@@ -2449,7 +2449,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
   nested.nests = nested.setups
     .filter((x) => x.nest)
     .map((x) => {
-      const own = camProgram({ tris: x.nest!.tris, material: 'POM', tools: input.tools, brand: input.brand, limits: input.limits, speeds: input.speeds, name: `${input.name ?? 'TEIL'} NEST`, noNest: true });
+      const own = camProgram({ tris: x.nest!.tris, material: 'POM', tools: input.tools, brand: input.brand, limits: input.limits, speeds: input.speeds, name: `${input.name ?? 'TEIL'} NEST`, noNest: true, author: input.author, coolant: input.coolant });
       return { side: x.side, nest: x.nest!, code: own.code, check: own.check };
     });
   return shop(input, nested);
