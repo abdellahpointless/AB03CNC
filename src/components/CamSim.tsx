@@ -265,7 +265,7 @@ export default function CamSim({
     if (on) {
       setPlaying(false);
       setJump({ kind: 'end', from: null, key: Date.now() });
-      seek(total);
+      moveTo(total); // the page's tabs and inspector follow to the last clamping (hunt C1-2)
     }
   };
 
@@ -273,9 +273,8 @@ export default function CamSim({
   useEffect(() => setView3d(null), [path, range[0], range[1], fitKey]);
   // Hidden under the clamping 1 editor: paused (a review: it played on unseen).
   useEffect(() => {
-    if (hidden) setPlaying(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hidden]);
+    if (hidden && playing) setPlaying(false); // also when asked to play while hidden (hunt C1-3)
+  }, [hidden, playing]);
   // Keys in the viewport: Space plays, ← → step, F fits (never while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -418,15 +417,16 @@ export default function CamSim({
       </div>
 
       {/* The timeline: one segment per tool, as long as it runs; the clampings as ticks under it. */}
-      <div className="h-[76px] shrink-0 flex items-center gap-3 px-3 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+      <div className="h-[76px] shrink-0 flex items-center gap-3 max-sm:gap-2 px-3 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         <div className="flex items-center gap-1">
-          <button type="button" className={tool} aria-label={t('camAi.sim.prevTool')} title={t('camAi.sim.prevTool')} onClick={() => goRun(-1)}>
+          {/* A phone keeps Play and the track (it was 15 px wide); the tool steps stay in the inspector's list (hunt C1-5). */}
+          <button type="button" className={`${tool} max-sm:hidden`} aria-label={t('camAi.sim.prevTool')} title={t('camAi.sim.prevTool')} onClick={() => goRun(-1)}>
             <PrevTool size={16} />
           </button>
           <button type="button" onClick={playOn} aria-label={t(playing ? 'camAi.sim.pause' : 'camAi.sim.play')} title={`${t(playing ? 'camAi.sim.pause' : 'camAi.sim.play')}  Space`} className="no-glass w-9 h-9 grid place-items-center rounded-full bg-[var(--accent-primary)] text-white hover:brightness-110">
             {playing ? <Pause size={16} /> : <Play size={16} />}
           </button>
-          <button type="button" className={tool} aria-label={t('camAi.sim.nextTool')} title={t('camAi.sim.nextTool')} onClick={() => goRun(1)}>
+          <button type="button" className={`${tool} max-sm:hidden`} aria-label={t('camAi.sim.nextTool')} title={t('camAi.sim.nextTool')} onClick={() => goRun(1)}>
             <NextTool size={16} />
           </button>
         </div>
@@ -472,7 +472,7 @@ export default function CamSim({
         </div>
         <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums" title={t('camAi.sim.clockHelp')}>{clockText(atSeconds)} / {clockText(totalSeconds)}</span>
         <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-          {t('camAi.sim.speed')}
+          <span className="max-sm:sr-only">{t('camAi.sim.speed')}</span>
           <select className="aurora-input h-8 py-0 px-2 text-[13px]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map((v, i) => (
               <option key={v} value={i}>{v}×</option>

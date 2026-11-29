@@ -1243,6 +1243,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const toolsOpen = narrow ? leftDrawer : leftOpen;
   const inspectorOpen = wide ? rightOpen : rightDrawer;
   // On a narrow screen both are drawers over the view: one at a time (two covered Play and the clock: hunt B1-9, C1-1).
+  const drawerBottom = result && !clampMode ? 'bottom-[76px]' : 'bottom-0'; // the simulation's timeline is 76 px
   const openRight = () => {
     if (wide) return setRightOpen(true);
     setRightDrawer(true);
@@ -1965,7 +1966,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     </Popover.Close>
                   )}
                   <Popover.Close asChild>
-                    <button type="button" className={menuItem} onClick={() => setSimFocus({ setup: 0, play: true, key: Date.now() })}>
+                    <button type="button" className={menuItem} onClick={() => { setSetupOpen(null); setSimFocus({ setup: 0, play: true, key: Date.now() }); }}>
+                      {/* The clamping editor closes (its changes stay listed): the run is seen, not played under it (hunt C1-3). */}
                       <PlayerPlay size={16} stroke={1.6} aria-hidden /> {t('camAi.ws.simulateStart')}
                     </button>
                   </Popover.Close>
@@ -2065,8 +2067,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             </div>
           )}
           <div className="relative flex-1 min-h-0">
-            {/* Every change since the program was made, and the one way to make it again with them (the owner). */}
-            {result && shownChanges.length > 0 && (
+            {/* Every change since the program was made, and the one way to make it again with them (the owner).
+                It steps aside while measuring: the measure panel takes the same corner (hunt C1-4). */}
+            {result && shownChanges.length > 0 && !measuring && (
               <section aria-labelledby="cam-changes" className="absolute z-20 right-3 bottom-[124px] w-[min(320px,calc(100%-1.5rem))] rounded-[12px] border border-[var(--blue-500)]/40 bg-[var(--bg-panel)]/95 backdrop-blur shadow-[0_8px_24px_rgba(0,0,0,0.45)] p-3 space-y-2">
                 <h3 id="cam-changes" className="text-[13px] font-semibold text-[var(--text-primary)]">{t('camAi.changes.title', { count: shownChanges.length })}</h3>
                 <ol className="max-h-40 overflow-y-auto list-decimal pl-5 space-y-1 text-xs text-[var(--text-secondary)]" aria-live="polite">
@@ -2223,12 +2226,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           </div>
         ))}
 
-        {/* Narrower windows: the same panels as drawers over the viewport. */}
+        {/* Narrower windows: the same panels as drawers over the viewport, above the simulation's timeline (its Play,
+            clock and speed stay reachable, hunt C1-1). */}
         {!wide && rightDrawer && (
-          <aside aria-labelledby="cam-props" className="absolute top-0 right-0 bottom-0 z-30 w-[300px] max-w-[90vw] flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-[-16px_0_40px_rgba(0,0,0,0.45)]">{inspectorBody}</aside>
+          <aside aria-labelledby="cam-props" className={`absolute top-0 right-0 ${drawerBottom} z-30 w-[300px] max-w-[90vw] flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-[-16px_0_40px_rgba(0,0,0,0.45)]`}>{inspectorBody}</aside>
         )}
         {narrow && leftDrawer && (
-          <nav aria-label={t('camAi.ws.tools')} className="absolute top-0 left-0 bottom-0 z-30 w-[260px] max-w-[90vw] flex flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-[16px_0_40px_rgba(0,0,0,0.45)]">
+          <nav aria-label={t('camAi.ws.tools')} className={`absolute top-0 left-0 ${drawerBottom} z-30 w-[260px] max-w-[90vw] flex flex-col overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-[16px_0_40px_rgba(0,0,0,0.45)]`}>
             <div className="flex justify-end p-2 pb-0">
               <button type="button" className={collapseBtn} onClick={() => setLeftDrawer(false)} aria-label={t('camAi.ws.close')}>
                 <X size={18} stroke={1.6} />
