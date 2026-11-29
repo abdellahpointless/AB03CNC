@@ -152,7 +152,13 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const runSync = useCallback(async () => {
     if (!user) return;
     try {
-      const res = await api<{ versions: Versions; serverTime: number }>('/sync', { timeoutMs: 10_000 });
+      const res = await api<{ versions: Versions; serverTime: number; user?: { id: string } | null }>('/sync', { timeoutMs: 10_000 });
+      // Signed in as someone else in another tab (the session cookie is shared): this tab would save under that name while
+      // showing this one. Reload as the session's person before anything else is sent (hunt R3C-1).
+      if (res.user && res.user.id !== user.id) {
+        window.location.reload();
+        return;
+      }
       setVersions(res.versions);
       setConnection('online');
       setLastSyncAt(Date.now());
