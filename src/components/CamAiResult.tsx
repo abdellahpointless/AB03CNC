@@ -87,7 +87,9 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
   const text = ok
     ? accepted && (!alike(result) || result.misplaced)
       ? [t('camAi.opEdit.acceptedText'), result.misplaced ? t('camAi.opEdit.acceptedHold', { count: result.misplaced }) : ''].filter(Boolean).join(' ')
-      : t('camAi.proven')
+      : result.notes.some((n) => n.key === 'roundLeft' || n.key === 'holeShortAt')
+        ? t('camAi.provenExcept') // left sharp or drilled short on purpose, named below: not quite the model (hunt R3A)
+        : t('camAi.proven')
     : changed
       ? t('camAi.recalcFirst')
       : holdNote

@@ -476,6 +476,7 @@ const cam: Translation<typeof en> = {
     },
     result: 'Sonuç',
     proven: 'Simüle edildi ve kontrol edildi: parça modeldeki gibi çıkıyor, hiçbir takım veya tutucu mengene çenelerine ya da parçaya çarpmıyor.',
+    provenExcept: 'Simüle edildi ve kontrol edildi: hiçbir takım ya da tutucu mengeneye veya parçaya çarpmıyor; parça, aşağıdaki notların andıkları dışında modeldeki gibi çıkıyor (elle bitirilecek).',
     notProven: 'Simüle edilen parça modele yeterince yakın değil (%99 gerekli). Takım yolu görüntüleyicisinde inceleyin.',
     cannotHold: 'Mengene parçayı {{side}} bağlamasında güvenle tutamıyor (kayar, devrilir veya şekli bozulur).',
     faceAtJaws: '{{side}} bağlamasında parça mengene için fazla ince: 3 mm sıkıldığında üst yüzeyi çenelerin 0,5 mm’den az üstünde kalır; alın frezesi ve çapak alma takımı için fazla yakın.',
