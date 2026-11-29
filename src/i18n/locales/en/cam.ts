@@ -728,7 +728,7 @@ const cam = {
       hole: 'hole Ø{{d}}, {{depth}} mm deep (left out of the program until this drill is added)',
       holeSmaller: 'hole Ø{{d}}, {{depth}} mm deep (drilled Ø{{used}} meanwhile: smaller)',
       holeMilled: 'hole Ø{{d}}, {{depth}} mm deep (milled meanwhile, slower)',
-      narrow: 'narrow pockets and inside corners the end mills cannot reach ({{mm3}} mm³ left)',
+      narrow: 'narrow pockets and inside corners the end mills cannot reach (about {{mm3}} mm³ as one clamping sees them; another clamping may cut part of it)',
       chamfer_one: '{{count}} chamfer at 45° (left out until a 90° graver is added)',
       chamfer_other: '{{count}} chamfers at 45° (left out until a 90° graver is added)',
       slope_one: '{{count}} slope cut from the top (left to a clamping on its side until a ball end mill is added)',

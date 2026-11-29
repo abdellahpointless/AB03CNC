@@ -731,7 +731,7 @@ const cam: Translation<typeof en> = {
       hole: 'Ø{{d}} delik, {{depth}} mm derin (bu matkap eklenene kadar programa alınmadı)',
       holeSmaller: 'Ø{{d}} delik, {{depth}} mm derin (şimdilik Ø{{used}} ile delindi: daha küçük)',
       holeMilled: 'Ø{{d}} delik, {{depth}} mm derin (şimdilik frezeyle işleniyor, daha yavaş)',
-      narrow: 'parmak frezelerin ulaşamadığı dar cepler ve iç köşeler ({{mm3}} mm³ kalıyor)',
+      narrow: 'parmak frezelerin ulaşamadığı dar cepler ve iç köşeler (bir bağlamadan bakıldığında yaklaşık {{mm3}} mm³; bir kısmını başka bir bağlama kesebilir)',
       chamfer_one: '45° {{count}} pah (90° kalem eklenene kadar programa alınmadı)',
       chamfer_other: '45° {{count}} pah (90° kalem eklenene kadar programa alınmadı)',
       slope_one: 'üstten kesilecek {{count}} eğim (küresel freze eklenene kadar yan bağlamaya bırakıldı)',
