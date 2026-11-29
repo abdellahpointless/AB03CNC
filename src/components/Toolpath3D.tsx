@@ -121,6 +121,8 @@ interface Props {
   hull?: boolean;
   /** A tool's path hovered (lit in its colour) and clicked: that tool. */
   onPickTool?: (tool: number) => void;
+  /** The user turned the view by dragging (the camera menu's named view no longer holds). */
+  onTurn?: () => void;
   /** Every change of setup turns the part (playing or not, forward or back), not only playing on into the next one. */
   turnAlways?: boolean;
   /** The camera's light off the view axis (lights.ts): no white glare on the faces seen square from the top or the front. */
@@ -582,7 +584,7 @@ interface Api {
 /** Most pixels one frame draws: what the earlier, smaller window drew on a 1080p screen (about 980 x 800 at 1.5x). */
 const MAX_PIXELS = 1_800_000;
 
-export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, hull = false, turnAlways = false, offAxisLight = false }: Props) {
+export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onTurn, hull = false, turnAlways = false, offAxisLight = false }: Props) {
   const modelViewRef = useRef(modelView);
   modelViewRef.current = modelView;
   const diffsRef = useRef(diffs);
@@ -621,6 +623,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
   hullRef.current = hull;
   const onPickToolRef = useRef(onPickTool);
   onPickToolRef.current = onPickTool;
+  const onTurnRef = useRef(onTurn);
+  onTurnRef.current = onTurn;
   const fitFor = useRef<{ path: unknown; at: string }>({ path: null, at: '' });
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -653,6 +657,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     };
     // Turning like CAD software: around the point grabbed, over the top and underneath, no roll.
     const controls = new Orbit(camera, renderer.domElement, invalidate);
+    controls.onTurn = () => onTurnRef.current?.();
     controls.pickables = () => [api.current?.solid ?? null, api.current?.clamp ?? null, api.current?.cales ?? null];
     // Turn round the middle of the part (its real shape once built, else what is framed).
     controls.center = () => {

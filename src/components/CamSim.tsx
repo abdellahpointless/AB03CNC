@@ -128,6 +128,7 @@ export default function CamSim({
   const [hull, setHull] = useState(false);
   const [section, setSection] = useState<{ axis: 0 | 1 | 2; at: number; follow?: boolean } | null>(null);
   const [view3d, setView3d] = useState<{ kind: 'top' | 'front' | 'iso'; key: number } | null>(null);
+  const [free, setFree] = useState(false);
   const [fitKey, setFitKey] = useState(0);
   const [modelView, setModelView] = useState<ModelView>('part');
   const [, setSolid] = useState<SolidState>({ state: 'off', share: 0 });
@@ -253,15 +254,33 @@ export default function CamSim({
     if (r) moveTo(r.from + 1);
   };
   // A click on the track: that instant.
-  const onTrack = (e: React.MouseEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const s = ((e.clientX - box.left) / box.width) * totalSeconds;
+  // The track: a press jumps there, a drag scrubs along it (once per frame; it did nothing until release: hunt C1-15).
+  const seekAt = (el: HTMLElement, x: number) => {
+    const box = el.getBoundingClientRect();
+    const s = Math.min(1, Math.max(0, (x - box.left) / box.width)) * totalSeconds;
     let k = timeline.findIndex((x) => x >= s);
     if (k < 0) k = total - 1;
     soloEnd.current = null;
     setPlaying(false);
     setHeat(false);
     moveTo(k + 1);
+  };
+  const scrubTo = useRef<{ el: HTMLElement; x: number } | null>(null);
+  const onTrackDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    seekAt(e.currentTarget, e.clientX);
+  };
+  const onTrackMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const queued = scrubTo.current;
+    scrubTo.current = { el: e.currentTarget, x: e.clientX };
+    if (!queued)
+      requestAnimationFrame(() => {
+        const q = scrubTo.current;
+        scrubTo.current = null;
+        if (q) seekAt(q.el, q.x);
+      });
   };
   const weak = () => {
     const on = !heat;
@@ -274,36 +293,56 @@ export default function CamSim({
   };
 
   // Framed again (another clamping or program, Fit): the 3D view is back at 3/4, and so is the camera menu's name.
-  useEffect(() => setView3d(null), [path, range[0], range[1], fitKey]);
+  useEffect(() => {
+    setView3d(null);
+    setFree(false);
+  }, [path, range[0], range[1], fitKey]);
   // Hidden under the clamping 1 editor: paused (a review: it played on unseen).
   useEffect(() => {
     if (hidden && playing) setPlaying(false); // also when asked to play while hidden (hunt C1-3)
   }, [hidden, playing]);
   // Keys in the viewport: Space plays, ← → step, F fits (never while typing).
   useEffect(() => {
+    // The button last pressed with the mouse or a finger: it keeps the focus, but Space then plays (hunt C1-11).
+    let pressed: Element | null = null;
+    const onDown = (e: PointerEvent) => {
+      pressed = (e.target as Element | null)?.closest?.('button') ?? null;
+    };
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (hiddenRef.current) return;
       // Not under an open menu or dialog (hunt C1-8): the keys are theirs.
       if (document.querySelector('[role=dialog],[role=menu],[data-radix-popper-content-wrapper]')) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
-      if (e.key === ' ' && el?.tagName !== 'BUTTON') {
+      // A button reached with Tab keeps its own Space.
+      if (e.key === ' ' && (el?.tagName !== 'BUTTON' || el === pressed)) {
         e.preventDefault();
+        if (el?.tagName === 'BUTTON') el.blur(); // its click comes on keyup, which a prevented keydown does not stop
         playOn();
       } else if (e.key === 'ArrowRight') moveTo(Math.min(total, Math.floor(clock.current) + 1));
       else if (e.key === 'ArrowLeft') moveTo(Math.max(0, Math.ceil(clock.current) - 1));
       else if (e.key === 'f' || e.key === 'F') setFitKey((k) => k + 1);
       else if (e.key === 'm' || e.key === 'M') measureRef.current(); // as its tooltip says (hunt C1-9)
     };
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') pressed = null;
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onTab, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onTab, true);
+      window.removeEventListener('keydown', onKey);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
 
   const tool = 'no-glass w-8 h-8 grid place-items-center rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] aria-pressed:bg-[var(--accent-primary)]/20 aria-pressed:text-[var(--text-primary)]';
   const menuItem = 'no-glass w-full flex items-center gap-2 h-8 px-2.5 rounded-[6px] text-[13px] text-left text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]';
   const seg = (on: boolean) => `no-glass h-7 px-2.5 rounded-[6px] text-[13px] ${on ? 'bg-[rgba(var(--ov),0.12)] text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`;
-  const cameraName = view3d ? t(`camAi.sim.camera.${view3d.kind}`) : t('camAi.sim.camera.iso');
+  // Turned by hand since the last named view: 'Free', not a name it no longer has (hunt C1-10).
+  const cameraName = free ? t('camAi.sim.camera.free') : view3d ? t(`camAi.sim.camera.${view3d.kind}`) : t('camAi.sim.camera.iso');
   const setupNow = sel?.index ?? 0;
   // Measuring when another clamping is shown: put away, its value with it (its vise planes were the last clamping's,
   // and its picks stayed drawn there, a review); Measure measures the new one.
@@ -324,7 +363,7 @@ export default function CamSim({
     <div ref={shell} className="absolute inset-0 flex flex-col">
       <div className="ink-dark relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
         <Suspense fallback={null}>
-            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={false} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl) => onPickTool(sel?.index ?? 0, tl))} />
+            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={false} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl) => onPickTool(sel?.index ?? 0, tl))} onTurn={() => setFree(true)} />
         </Suspense>
 
         {/* One floating toolbar. */}
@@ -354,7 +393,7 @@ export default function CamSim({
               <Popover.Content sideOffset={6} className="cam-pop z-[1000] w-44 p-1">
                 {(['top', 'front', 'iso'] as const).map((k) => (
                   <Popover.Close key={k} asChild>
-                    <button type="button" className={menuItem} onClick={() => setView3d({ kind: k, key: Date.now() })}>{t(`camAi.sim.camera.${k}`)}</button>
+                    <button type="button" className={menuItem} onClick={() => { setView3d({ kind: k, key: Date.now() }); setFree(false); }}>{t(`camAi.sim.camera.${k}`)}</button>
                   </Popover.Close>
                 ))}
                 <Popover.Close asChild>
@@ -438,7 +477,7 @@ export default function CamSim({
           </button>
         </div>
         <div className="relative flex-1 min-w-0 h-11">
-          <div className="absolute inset-x-0 top-1.5 h-3.5 flex gap-px rounded-[4px] overflow-hidden cursor-pointer" onClick={onTrack} role="presentation">
+          <div className="absolute inset-x-0 top-1.5 h-3.5 flex gap-px rounded-[4px] overflow-hidden cursor-pointer touch-none" onPointerDown={onTrackDown} onPointerMove={onTrackMove} role="presentation">
             {runs.map((r, i) => {
               const on = !selected || (r.setup === selected.setup && r.tool === selected.tool);
               return <span key={i} title={`${runLabel(r.setup, r.tool)} · ${clockText(r.seconds)}`} className="h-full hover:brightness-125" style={{ width: `${(r.seconds / totalSeconds) * 100}%`, background: colorOf(r.tool), opacity: on ? 1 : 0.45 }} />;

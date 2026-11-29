@@ -118,7 +118,7 @@ const cam: Translation<typeof en> = {
       weakHelp: 'Zayıf noktalar: bitmiş parça, duvarlarının ince olduğu yerde renkli',
       hull: 'Dış biçim',
       hullHelp: 'Parçanın bu andaki hâli, yalnız dış duvarları: delikler, cepler ve tüneller kapalı (mengenenin ve paralellerin değdiği yer)',
-      camera: { top: 'Üst', front: 'Ön', iso: '3/4' },
+      camera: { top: 'Üst', front: 'Ön', iso: '3/4', free: 'Serbest' },
       fit: 'Sığdır',
       show: { part: 'Parça', model: 'Model', both: 'İkisi' },
       diffLeft: 'Modelinizden fazla malzeme',

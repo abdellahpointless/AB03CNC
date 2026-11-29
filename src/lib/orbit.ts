@@ -18,6 +18,8 @@ export class Orbit {
   private picked: THREE.Vector3 | null = null;
   /** What a drag, zoom or double-click aims at (the part, the vise): picked under the pointer. */
   pickables: () => (THREE.Object3D | null)[] = () => [];
+  /** Called when a drag turns the view (a named view such as Top is left). */
+  onTurn: () => void = () => {};
   private drag: { id: number; x: number; y: number; pan: boolean } | null = null;
   private fly: { t0: number; ms: number; from: { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 }; to: { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 } } | null = null;
   private ray = new THREE.Raycaster();
@@ -44,7 +46,10 @@ export class Orbit {
       d.x = e.clientX;
       d.y = e.clientY;
       if (d.pan) this.pan(dx, dy);
-      else this.rotate(dx, dy);
+      else if (dx || dy) {
+        this.rotate(dx, dy);
+        this.onTurn();
+      }
     };
     const up = (e: PointerEvent) => {
       if (this.drag?.id === e.pointerId) this.drag = null;
