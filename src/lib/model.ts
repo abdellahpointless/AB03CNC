@@ -41,5 +41,12 @@ export async function readMesh(bytes: Uint8Array): Promise<{ tris: Float32Array;
   }
   if (tris.length > MODEL_MAX_TRIS * 9) return { error: 'tooBig' };
   if (tris.length < 9 || tris.some((v) => !Number.isFinite(v))) return { error: 'unreadable' };
+  // No volume (a flat sheet, one triangle): not a part's model (hunt A1-7).
+  for (let k = 0; k < 3; k++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = k; i < tris.length; i += 3) [lo, hi] = [Math.min(lo, tris[i]), Math.max(hi, tris[i])];
+    if (hi - lo < 0.1) return { error: 'unreadable' };
+  }
   return faces && faces.length === tris.length / 9 && faces.some((f) => f >= 0) ? { tris, faces } : { tris };
 }
