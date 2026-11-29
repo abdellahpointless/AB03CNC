@@ -450,8 +450,9 @@ export async function handleMachinesReport(ctx: Ctx): Promise<Response> {
       .all<{ machine_id: string; height: number; kind: string; count: number; username: string; at: number }>(),
     db
       .prepare(
+        // Every answer is a confirmation, a problem too, as the machines count them (they did not add up: hunt R3C-8).
         `SELECT username, SUM(ok) AS done, SUM(bad) AS problems FROM (
-           SELECT username, result = 'OK' AS ok, result = 'PROBLEM' AS bad FROM check_completions WHERE at >= ?1 AND at < ?2
+           SELECT username, 1 AS ok, result = 'PROBLEM' AS bad FROM check_completions WHERE at >= ?1 AND at < ?2
            UNION ALL SELECT username, 1, 0 FROM cales_checks WHERE at >= ?1 AND at < ?2
          ) GROUP BY username COLLATE NOCASE ORDER BY done DESC`,
       )

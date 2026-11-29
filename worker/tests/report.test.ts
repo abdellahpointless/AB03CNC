@@ -62,7 +62,7 @@ describe('preventive report', () => {
     const r = await call(handleMachinesReport, `from=${T0}&to=${T0 + 86_400_000}`);
     expect(r.people).toEqual([
       { username: 'ali', done: 3, problems: 0 },
-      { username: 'karim', done: 0, problems: 1 },
+      { username: 'karim', done: 1, problems: 1 }, // a problem answer is a confirmation too, as for the machine (hunt R3C-8)
     ]);
     // per machine, without the hidden test account: 3 checks (one a problem) and 1 cales box
     expect(r.machines).toEqual([{ machine_id: 'HAAS-1', checks: 3, problems: 1, cales: 1 }]);
