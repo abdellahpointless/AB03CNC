@@ -152,6 +152,17 @@ export default function ToolRemapper({
 
   const [pendingToolboxAdditions, setPendingToolboxAdditions] = useState<Tool[]>([]);
   const [showChecklist, setShowChecklist] = useState(false);
+  // A tool chosen that the machine does not have and that is not waiting to be added (a new tool's addition is lost when
+  // the screen closes; the choices are kept): its block is missing again, never a program calling a tool not loaded (D1-2).
+  useEffect(() => {
+    const inv = toolbox[selectedMachine] ?? [];
+    const stale = Object.keys(resolutions).filter((k) => {
+      const tl = resolutions[k];
+      return tl.category !== 'empty' && !inv.some((x) => x.id === tl.id) && !pendingToolboxAdditions.some((x) => x.id === tl.id);
+    });
+    if (stale.length) setResolutions((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !stale.includes(k))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toolbox, selectedMachine, pendingToolboxAdditions, resolutions]);
 
   const [internalLines, setInternalLines] = useState<string[]>([]);
   const lines = propLines ?? internalLines;
