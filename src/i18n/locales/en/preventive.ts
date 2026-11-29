@@ -34,7 +34,7 @@ const preventive = {
     stopped: 'Machine stopped',
   },
   card: {
-    kit: { ok: 'all in place', warn: 'damaged pair', bad: 'missing pair' },
+    kit: { ok: 'all in place', warn: 'damaged pair', bad: 'missing pair', todo: 'not checked this shift' },
     ariaLabel: '{{name}}, {{subtitle}}: {{status}}. Open checklist',
     lockedTitle: 'Locked for you',
     you: 'You',

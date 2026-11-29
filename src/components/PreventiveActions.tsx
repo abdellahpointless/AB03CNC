@@ -351,7 +351,8 @@ function MachineCard({
   // At rest the card already says whether the vise and the cales box are fine.
   const viseBad = checks.some((c) => c.id === viseId(machine.id));
   const calesPairs = cales ? Object.values(cales.state) : [];
-  const calesTone = !cales ? null : calesPairs.some((p) => p.status === 'missing') ? 'bad' : calesPairs.length ? 'warn' : 'ok';
+  // As the box under the card says (hunt E1-12): orange while one may check it and has not this shift.
+  const calesTone = !cales ? null : calesPairs.some((p) => p.status === 'missing') ? 'bad' : calesPairs.length ? 'warn' : !locked && !cales.checked ? 'todo' : 'ok';
   const kit = `${t('vise.title')}: ${viseBad ? t('vise.damaged') : t('vise.good')}${calesTone ? `, ${t('cales.title')}: ${t(`card.kit.${calesTone}`)}` : ''}`;
 
   const label =

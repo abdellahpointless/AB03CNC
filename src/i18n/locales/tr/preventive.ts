@@ -36,7 +36,7 @@ const preventive: Translation<typeof en> = {
     stopped: 'Tezgah duruyor',
   },
   card: {
-    kit: { ok: 'hepsi yerinde', warn: 'hasarlı çift', bad: 'eksik çift' },
+    kit: { ok: 'hepsi yerinde', warn: 'hasarlı çift', bad: 'eksik çift', todo: 'bu vardiyada kontrol edilmedi' },
     ariaLabel: '{{name}}, {{subtitle}}: {{status}}. Kontrol listesini aç',
     lockedTitle: 'Sizin için kilitli',
     you: 'Siz',
