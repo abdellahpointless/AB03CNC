@@ -260,7 +260,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // left out; a typed cutting value or an operation removed is shown only while it is still pending.
   // now: in the program shown already (checked again); the others wait for Make again.
   // sideStock: the side stock the program shown was made with (one change for it, however many keys are typed).
-  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number };
+  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string };
   const [changes, setChanges] = useState<Change[]>([]);
   const changeId = useRef(0);
   // The later clampings' turns the program shown was made with (the panel's "until it is made again").
@@ -2418,7 +2418,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               const on = e.target.checked;
               setShapeIgnore(on ? [...new Set([...shapeIgnore, ...ids])] : shapeIgnore.filter((i) => !ids.includes(i)));
               if (on) setShapeMove(shapeMove.filter((m) => !ids.includes(m.i)));
-              if (result) addChange({ label: t(on ? 'camAi.changes.shapeIgnored' : 'camAi.changes.shapeKept', what), undo: () => { setShapeIgnore(was.ignore); setShapeMove(was.move); } });
+              // Ticked and unticked again: the two changes cancel, nothing waits for Make again (hunt R2B-11).
+              const back = changes.find((c) => c.shape === `${on ? 'kept' : 'ignored'}:${ids.join(',')}`);
+              if (back) {
+                // Back as it was before the first, its Make it in choice too.
+                back.undo?.();
+                setChanges((l) => l.filter((c) => c.id !== back.id));
+              } else if (result) addChange({ label: t(on ? 'camAi.changes.shapeIgnored' : 'camAi.changes.shapeKept', what), shape: `${on ? 'ignored' : 'kept'}:${ids.join(',')}`, undo: () => { setShapeIgnore(was.ignore); setShapeMove(was.move); } });
             }}
           />
           {t('camAi.shape.ignore')}

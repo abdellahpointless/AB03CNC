@@ -626,7 +626,7 @@ const cam: Translation<typeof en> = {
       moved: 'T{{tool}}: OP{{op}} içinde delinir',
       movedBack: 'T{{tool}}: CAM AI’ın seçtiği yerde delinir',
       shapeIgnored: '{{shape}} {{size}}: yok sayıldı',
-      shapeKept: '{{shape}} {{size}}: yeniden yapılır',
+      shapeKept: '{{shape}} {{size}}: artık yok sayılmıyor',
       shapeMoved: '{{shape}} {{size}}: OP{{op}} içinde yapılır',
       shapeMovedBack: '{{shape}} {{size}}: CAM AI’ın seçtiği yerde yapılır',
       cuts: 'T{{tool}}: kesme değerleri girildi',

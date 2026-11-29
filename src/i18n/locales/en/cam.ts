@@ -623,7 +623,7 @@ const cam = {
       moved: 'T{{tool}}: drilled in OP{{op}}',
       movedBack: 'T{{tool}}: drilled where CAM AI has it',
       shapeIgnored: '{{shape}} {{size}}: ignored',
-      shapeKept: '{{shape}} {{size}}: made again',
+      shapeKept: '{{shape}} {{size}}: not ignored any more',
       shapeMoved: '{{shape}} {{size}}: made in OP{{op}}',
       shapeMovedBack: '{{shape}} {{size}}: made where CAM AI has it',
       cuts: 'T{{tool}}: cutting values typed',
