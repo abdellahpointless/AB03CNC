@@ -337,6 +337,7 @@ const cam: Translation<typeof en> = {
       moved: 'Takımların sırası değiştirildi.',
       differs: 'Parça modelden farklı (%{{pct}} benzer, {{mm3}} mm³ parçadan kesiliyor).',
       alike: 'Parça modele benziyor (%{{pct}} benzer).',
+      blind: 'Elle kaydırıldı: kontrol, parçaya yaklaşık 1 mm’nin altındaki bir kesmeyi görmez. Kaydırılan operasyonlara bakın, sonra kabul etmek için işaretleyin.',
       accept: 'Bu parçayı olduğu gibi kabul ediyorum',
       acceptedText: 'Elle değiştirildi, olduğu gibi kabul edildi: tezgaha ya da mengeneye hiçbir şey çarpmıyor.',
       acceptedHold_one: '{{count}} bağlamada mengene parçayı o bağlamanın sıfırının varsaydığı yerden farklı tutuyor: sıfırı tezgahta kontrol edin.',

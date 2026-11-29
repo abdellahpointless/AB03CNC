@@ -73,6 +73,8 @@ export interface CamSummary {
   match: number;
   /** The page's (never the worker's): shapes the last make with no operation removed cut whole that keep material now. */
   lost?: number;
+  /** Moved by hand (X, Y, Z, deeper): the check sees no cut into the part under about 1 mm, so never 'like the model' alone. */
+  blind?: boolean;
   minutes: number;
   toolChanges: number;
   collisions: number;

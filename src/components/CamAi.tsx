@@ -931,7 +931,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Shapes the last make with no operation removed cut whole, now keeping material (an operation removed or deleted):
   // not like the model until accepted (hunt B1-1). CAM AI's own leftovers (ignored, a ball too big...) were left then too.
   const lostShapes = result && madeLeft.current?.model === model ? result.notes.filter((n) => n.key === 'shapeLeft' && n.i !== undefined && !madeLeft.current!.left.has(n.i)).length : 0;
-  const judged = result && lostShapes ? { ...result, lost: lostShapes } : result;
+  // An operation moved by hand (X, Y, Z or deeper): a cut under about 1 mm into the part is below what the check sees.
+  const handMoved = Object.values(opEdits).some((e) => !!(e.dx || e.dy || e.dz || e.deeper));
+  const judged = result && (lostShapes || handMoved) ? { ...result, ...(lostShapes ? { lost: lostShapes } : {}), ...(handMoved ? { blind: true } : {}) } : result;
   // Operations removed (made again without them) may leave what the operator finishes by hand: accepted so too (hunt B1-14).
   const mayAccept = (handEdited || lostShapes > 0 || skip.length > 0) && accepted;
   // A tool changed by hand has no machine number: only the remapper gives it one (Send), never Download.
@@ -1651,7 +1653,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   {[
                     Object.keys(opEdits).length ? t('camAi.opEdit.changed', { count: Object.keys(opEdits).length }) : '',
                     Object.values(opOrder).some((c) => c.length > 0) ? t('camAi.opEdit.moved') : '',
-                    alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
+                    alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false }) ? t('camAi.opEdit.blind') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
                     lostShapes ? t('camAi.shapesLost', { count: lostShapes }) : '',
                   ].filter(Boolean).join(' ')}
                 </p>

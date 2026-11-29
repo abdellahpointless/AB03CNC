@@ -28,7 +28,8 @@ export const safeButHold = (r: CamSummary) => r.collisions === 0 && r.cales === 
 export const safe = (r: CamSummary) => safeButHold(r) && !r.misplaced;
 /** The part as the model: may be accepted as it is after changes by hand (`accepted`, an explicit tick). */
 // A shape the make cut whole left uncut by a removed or deleted operation is no longer the model either (hunt B1-1).
-export const alike = (r: CamSummary) => r.match >= 0.99 && r.sized && r.gouge < GOUGE_MM3 && !r.lost;
+// Nor a part an operation was moved on by hand: under about 1 mm into it the check sees nothing (hunt R2B-1, R2A-3).
+export const alike = (r: CamSummary) => r.match >= 0.99 && r.sized && r.gouge < GOUGE_MM3 && !r.lost && !r.blind;
 /**
  * Accepted (you): a part changed by hand as it is, also where the vise then holds it off where a later clamping's zero
  * assumes (a tool of another Ø changed by hand: the operator knows why). Nothing that hits the machine is ever accepted.
@@ -109,6 +110,8 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
               ? t('camAi.gouge', { mm3: result.gouge })
               : result.lost
               ? t('camAi.shapesLost', { count: result.lost })
+              : result.blind && result.match >= 0.99
+              ? t('camAi.opEdit.blind')
               : unheld
                 ? t(unheld.physics.issues.some((i) => i.key === 'faceAtJaws') ? 'camAi.faceAtJaws' : 'camAi.cannotHold', { side: unheld.side })
                 : clampNote

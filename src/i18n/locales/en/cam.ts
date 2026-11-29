@@ -334,6 +334,7 @@ const cam = {
       moved: 'Tools moved to another order.',
       differs: 'The part differs from the model ({{pct}} % alike, {{mm3}} mm³ cut out of it).',
       alike: 'The part is like the model ({{pct}} % alike).',
+      blind: 'Moved by hand: the check does not see a cut into the part under about 1 mm. Look at the moved operations, then tick to accept them.',
       accept: 'I accept this part as it is',
       acceptedText: 'Changed by hand, accepted as it is: nothing hits the machine or the vise.',
       acceptedHold_one: 'In {{count}} clamping the vise holds it off where that clamping\'s zero assumes: check the zero at the machine.',
