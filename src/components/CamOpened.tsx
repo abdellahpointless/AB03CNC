@@ -75,6 +75,8 @@ export default function CamOpened({
   const [pick, setPick] = useState<number | null>(null);
   const [focus, setFocus] = useState<SimFocus | null>(null);
   const [edit, setEdit] = useState<OpEdit>({});
+  // The text as typed: a comma is a decimal point (0,5 was read 05, a 5 mm move: hunt R2A-2).
+  const [typed, setTyped] = useState<Partial<Record<'dx' | 'dy' | 'dz' | 'deeper', string>>>({});
   const [measuring, setMeasuring] = useState(false);
   const [measureMode] = useState<MeasureMode>('faces');
   const [, setMeasured] = useState<Measurement>(null);
@@ -85,6 +87,7 @@ export default function CamOpened({
   const choose = (k: number) => {
     setPick(k);
     setEdit({});
+    setTyped({});
     setOp(info[k].setup);
     setFocus({ setup: info[k].setup, tool: runs[k].tool ?? undefined, key: Date.now() });
   };
@@ -94,13 +97,26 @@ export default function CamOpened({
     if (!run || pick === null || !inRange) return;
     setHistory((h) => [...h, editRun(code, run, edit)]);
     setEdit({});
+    setTyped({});
   };
   const barBtn = 'no-glass h-8 shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 rounded-[8px] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40';
   const row = (on: boolean) => `no-glass w-full h-11 flex items-center gap-2.5 px-2 rounded-[8px] text-left ${on ? 'bg-[var(--accent-primary)]/15' : 'hover:bg-[rgba(var(--ov),0.06)]'}`;
   const field = (k: 'dx' | 'dy' | 'dz' | 'deeper') => (
     <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
       {t(`camAi.opEdit.${k}`)}
-      <input className="aurora-input h-8 py-0 px-2 text-[13px] tabular-nums" type="number" step={0.1} inputMode="decimal" value={edit[k] ?? ''} onChange={(e) => setEdit({ ...edit, [k]: e.target.value === '' ? undefined : Number(e.target.value) })} />
+      <input
+        className="aurora-input h-8 py-0 px-2 text-[13px] tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={typed[k] ?? (edit[k] ?? '')}
+        aria-invalid={typed[k] !== undefined && typed[k]!.trim() !== '' && !Number.isFinite(Number(typed[k]!.replace(',', '.')))}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const v = Number(raw.replace(',', '.'));
+          setTyped({ ...typed, [k]: raw });
+          setEdit({ ...edit, [k]: raw.trim() === '' || !Number.isFinite(v) ? undefined : v });
+        }}
+      />
     </label>
   );
 
