@@ -1161,7 +1161,7 @@ function MachineSheet({
               <div className="section-label">{t('add.title')}</div>
               <div className="flex flex-wrap gap-2">
                 <input
-                  className="aurora-input flex-1 min-w-[200px] text-xs"
+                  className="aurora-input flex-1 min-w-[200px] max-sm:basis-full text-xs"
                   placeholder={t('add.placeholder')}
                   value={newTitle}
                   maxLength={160}
