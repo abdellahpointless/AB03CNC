@@ -394,7 +394,7 @@ const cam = {
       whiteDown: 'The white face is under the part in clamping 1, where the jaws must grip stock under the outline cut. Turn the part so the white face is up.',
       thinRefused: 'Not made: the blank is too thin in Z for the outline to be cut whole in clamping 1 (4 mm under the part needed). Use a thicker blank.',
       sideRange: 'Each side takes 0 to 200 mm of stock: none under 0, it would put the blank inside the part.',
-      added: '+{{x}} X, +{{y}} Y, +{{z}} Z mm, centred',
+      added: '+{{x}} X, +{{y}} Y, +{{z}} Z mm: centred in X and Y, {{top}} mm over the part in Z, the rest under it',
     },
     live: {
       title: 'Making the program',

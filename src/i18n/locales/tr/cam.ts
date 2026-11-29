@@ -397,7 +397,7 @@ const cam: Translation<typeof en> = {
       whiteDown: 'Beyaz yüz 1. bağlamada parçanın altında; çeneler orada kontur kesiminin altındaki hamı tutmalı. Parçayı beyaz yüz üstte olacak şekilde çevirin.',
       thinRefused: 'Yapılmadı: ham blok Z’de konturun 1. bağlamada tamamen kesilmesi için çok ince (parçanın altında 4 mm gerekir). Daha kalın bir ham blok kullanın.',
       sideRange: 'Her tarafa 0 ile 200 mm arası ham verilir: 0’ın altı ham bloğu parçanın içine sokar.',
-      added: '+{{x}} X, +{{y}} Y, +{{z}} Z mm, ortalanmış',
+      added: '+{{x}} X, +{{y}} Y, +{{z}} Z mm: X ve Y’de ortalanmış, Z’de parçanın {{top}} mm üstünde, kalanı altında',
     },
     live: {
       title: 'Program hazırlanıyor',
