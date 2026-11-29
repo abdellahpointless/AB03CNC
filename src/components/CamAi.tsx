@@ -421,6 +421,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     endRemake();
     setModel(m);
     setChanges([]);
+    // A new part starts with Measure off: a face click picks its top (hunt C1-13).
+    setMeasuring(false);
+    setMeasured(null);
     // Nothing by hand from the part before goes on with this one (a review: they reached its program).
     setOpEdits({});
     setGone({});
@@ -2577,8 +2580,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
 
   /** New program: the model, then what the part is and where it is made. */
   function newProgramDialog() {
+    // Closed with a too big file refused over a part that reads fine: that part's inspector shows no error (hunt A1-8).
     return (
-      <Dialog.Root open={dialog} onOpenChange={setDialog}>
+      <Dialog.Root open={dialog} onOpenChange={(o) => { setDialog(o); if (!o && run.state === 'error' && run.error === 'tooBig' && prep) setRun({ state: 'idle' }); }}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
           <Dialog.Content
