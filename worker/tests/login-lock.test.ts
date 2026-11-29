@@ -5,6 +5,7 @@ import { handleLogin, hashPassword } from '../auth';
 import { HttpError } from '../http';
 import { listRecipients, saveRecipient } from '../alerts';
 import { handleDeleteMaster } from '../routes/master';
+import { handleUpdateUser } from '../routes/users';
 import type { Ctx, Env } from '../context';
 
 // Password guesses: counted before the password is checked, per name and network, the same for
@@ -56,6 +57,19 @@ describe('sign-in limits', () => {
     for (let i = 0; i < 11; i++) statuses.push(await login('nobody-here', `wrong-${i}`));
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
     expect(statuses[10]).toBe(429);
+  });
+});
+
+describe('an admin lets a locked-out person in', () => {
+  it('a new password set by an admin clears the lock on that name (hunt F1-6)', async () => {
+    await DB.prepare("INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('u-sami', 'sami', ?, 'MACHINIST', 0)").bind(await hashPassword({ DB } as Env, 'sami-old-pw', 1000)).run();
+    for (let i = 0; i < 11; i++) await login('sami', `wrong-${i}`, '10.0.0.7');
+    await new Promise((r) => setTimeout(r, 300)); // the failures are counted after each answer
+    expect(await login('sami', 'sami-old-pw', '10.0.0.7')).toBe(429);
+    const url = new URL('https://cnc.test/ma/api/users/u-sami');
+    const request = new Request(url, { method: 'PATCH', body: JSON.stringify({ password: 'brand-new-pw-7' }), headers: { 'Content-Type': 'application/json' } });
+    expect((await handleUpdateUser({ env: { DB, REGION: 'ma' } as Env, request, url, params: { id: 'u-sami' }, user: { id: 'u-chef', username: 'chef', role: 'ADMIN' } } as Ctx)).status).toBe(200);
+    expect(await login('sami', 'brand-new-pw-7', '10.0.0.7')).toBe(200);
   });
 });
 

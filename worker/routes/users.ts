@@ -1,6 +1,6 @@
 import { HttpError, json, readJson } from '../http';
 import { bumpStmt, newId, type Ctx, type Role } from '../context';
-import { assertNotMasterUsername, hashPassword, requirePassword, validateNewPassword, validateUsername } from '../auth';
+import { assertNotMasterUsername, clearLoginLock, hashPassword, requirePassword, validateNewPassword, validateUsername } from '../auth';
 import { auditCtx } from '../security';
 
 function parseRole(v: unknown): Role {
@@ -40,6 +40,7 @@ export async function handleCreateUser(ctx: Ctx): Promise<Response> {
     ).bind(id, username, await hashPassword(ctx.env, password), role, now, now),
     bumpStmt(ctx.env, 'users'),
   ]);
+  await clearLoginLock(ctx.env, username);
   await auditCtx(ctx, 'user_created', `${username} (${role})`);
   return json({ user: { id, username, role } });
 }
@@ -118,6 +119,7 @@ export async function handleUpdateUser(ctx: Ctx): Promise<Response> {
   );
   const results = await db.batch(stmts);
   if (newRole && !results[0].meta.changes) throw new HttpError(400, 'At least one admin account must remain');
+  if (newPassword !== null) await clearLoginLock(ctx.env, target.username);
   await auditCtx(ctx, 'user_updated', `${target.username}: ${notes.join(', ')}`);
   return json({ ok: true });
 }

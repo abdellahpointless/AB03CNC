@@ -320,6 +320,11 @@ async function recordFailure(env: Env, key: string, kind: LimitKind): Promise<bo
 async function loginKey(username: string, request: Request): Promise<string> {
   return `u:${(await sha256Hex(username.toLowerCase())).slice(0, 32)}|${ipKey(request).slice(3)}`;
 }
+/** An admin who sets a new password or makes the account clears that name's sign-in lock on every network (hunt F1-6):
+ *  the person was locked out by the old password's guesses, not the new one's. The network's own lock stays. */
+export async function clearLoginLock(env: Env, username: string): Promise<void> {
+  await env.DB.prepare("DELETE FROM login_attempts WHERE key LIKE ? || '|%'").bind(`u:${(await sha256Hex(username.toLowerCase())).slice(0, 32)}`).run();
+}
 /** Second-step codes are limited per account: whoever guesses them already has the password. */
 const mfaKey = (userId: string) => `m:${userId}`;
 
