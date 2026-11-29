@@ -43,6 +43,14 @@ const KNOWN_ROLES = ['ADMIN', 'MACHINIST', 'MASTER'] as const;
 type KnownRole = (typeof KNOWN_ROLES)[number];
 
 export default function AdminExtractionAnalytics() {
+  // On a phone the names under the bars lean, so each one is readable (they printed over each other: hunt R2D-6).
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 639px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const { t } = useT('history');
   const { user } = useAuth();
   const { analytics: liveAnalytics, versions, refreshNow } = useSync();
@@ -501,6 +509,9 @@ export default function AdminExtractionAnalytics() {
                   axisLine={{ stroke: 'rgba(var(--ov),0.1)' }}
                   interval={0}
                   tick={{ fill: 'var(--text-secondary)', fontWeight: 500 }}
+                  angle={narrow ? -45 : 0}
+                  textAnchor={narrow ? 'end' : 'middle'}
+                  height={narrow ? 64 : 30}
                 />
                 <YAxis
                   allowDecimals={false}
