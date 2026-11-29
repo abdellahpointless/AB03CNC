@@ -178,14 +178,17 @@ export async function handleReportMissed(ctx: Ctx): Promise<Response> {
   const check = await loadCheck(ctx, machine);
   if (check.frequency !== 'SHIFT_START' && check.frequency !== 'SHIFT_END') throw new HttpError(400, 'Only start and end of shift tasks can be reported for the previous shift');
   const { now, tz } = clock(ctx);
+  if (check.created_at >= shiftStart(now, tz)) throw new HttpError(409, 'This task did not exist in the previous shift'); // hunt E1-16
   const prev = previousShift(now, tz).key;
   const db = ctx.env.DB;
   const [confirmed, present] = await db.batch([
     db.prepare('SELECT username FROM check_completions WHERE check_id = ? AND period_key = ?').bind(check.id, prev),
     db.prepare('SELECT username FROM check_completions WHERE machine_id = ?1 AND shift_key = ?2 UNION SELECT username FROM cales_checks WHERE machine_id = ?1 AND shift_key = ?2').bind(machine, prev),
   ]);
-  const names = [...new Set((confirmed.results.length ? confirmed.results : present.results).map((r) => (r as { username: string }).username))];
-  if (!names.length) throw new HttpError(409, 'Nobody worked on this machine in the previous shift');
+  // The person reporting is never named (hunt E1-16): who did not do it is someone else.
+  const others = (rows: unknown[]) => [...new Set(rows.map((r) => (r as { username: string }).username))].filter((n) => n !== ctx.user!.username);
+  const names = confirmed.results.length ? others(confirmed.results) : others(present.results);
+  if (!names.length) throw new HttpError(409, confirmed.results.length || present.results.length ? 'Nobody else worked on this machine in the previous shift' : 'Nobody worked on this machine in the previous shift');
   const [made] = await db.batch([
     db
       .prepare(

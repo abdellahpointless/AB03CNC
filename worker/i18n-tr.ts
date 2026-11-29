@@ -171,6 +171,8 @@ registerTurkish(
       'Sıklık SHIFT_START (vardiya başı), SHIFT_END (vardiya sonu), DAILY (günlük), WEEKLY (haftalık), MONTHLY (aylık) veya QUARTERLY (üç aylık) olmalıdır.',
     'Only start and end of shift tasks can be reported for the previous shift': 'Önceki vardiya için yalnızca vardiya başı ve sonu görevleri bildirilebilir.',
     'Nobody worked on this machine in the previous shift': 'Önceki vardiyada bu tezgahta kimse çalışmadı.',
+    'Nobody else worked on this machine in the previous shift': 'Önceki vardiyada bu tezgahta başka kimse çalışmadı.',
+    'This task did not exist in the previous shift': 'Bu görev önceki vardiyada yoktu.',
     'This task was already reported for the previous shift': 'Bu görev önceki vardiya için zaten bildirildi.',
     'Check not found': 'Kontrol maddesi bulunamadı.',
     'The vise is already reported damaged': 'Mengene zaten hasarlı olarak bildirildi.',

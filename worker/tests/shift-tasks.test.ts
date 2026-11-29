@@ -42,6 +42,7 @@ describe('start and end of shift tasks', () => {
   let end = '';
 
   it('keeps every existing check when the table is rebuilt, and takes the two new kinds', async () => {
+    at('2026-10-25T12:00:00'); // the tasks exist before the shifts the tests look at
     expect((await DB.prepare('SELECT COUNT(*) AS n FROM machine_checks').first<{ n: number }>())!.n).toBe(88);
     expect(await status(call(handleCreateCheck, admin, { machine: 'HAAS-1' }, { title: 'Table cleaned, vise free', frequency: 'SHIFT_START' }))).toBe(200);
     expect(await status(call(handleCreateCheck, admin, { machine: 'HAAS-1' }, { title: 'Chips out, door closed', frequency: 'SHIFT_END' }))).toBe(200);
@@ -96,6 +97,18 @@ describe('start and end of shift tasks', () => {
     expect(await status(call(handleReportMissed, youssef, { machine: 'HAAS-1', id: end }))).toBe(200);
     const ev = await DB.prepare("SELECT note FROM machine_events WHERE action = 'MISSED' AND check_id = ?").bind(end).first<{ note: string }>();
     expect(ev?.note).toBe('ali');
+  });
+
+  it('never names the person reporting, and refuses a task made after the previous shift (hunt E1-16)', async () => {
+    at('2026-10-28T09:00:00'); // ali and youssef both work HAAS-1 in the morning shift
+    const daily = await idOf('Coolant level checked and topped up');
+    await call(handleCheckAction, ali, { machine: 'HAAS-1', id: daily }, { action: 'DONE' });
+    await call(handleCheckAction, youssef, { machine: 'HAAS-1', id: daily }, { action: 'DONE' });
+    at('2026-10-28T17:00:00');
+    const r = await call(handleReportMissed, ali, { machine: 'HAAS-1', id: start });
+    expect(((await r.json()) as { users: string[] }).users).toEqual(['youssef']);
+    expect(await status(call(handleCreateCheck, admin, { machine: 'HAAS-1' }, { title: 'Air gun hung up', frequency: 'SHIFT_END' }))).toBe(200);
+    expect(await status(call(handleReportMissed, youssef, { machine: 'HAAS-1', id: await idOf('Air gun hung up') }))).toBe(409);
   });
 
   it('an end task cannot be ticked before its last 45 minutes (hunt E1-14)', async () => {
