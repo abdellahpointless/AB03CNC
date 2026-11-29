@@ -224,6 +224,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   };
   // Each clamping as the operator turned it (you: +90 / -90 about X or Y in its settings), and the presses that made it.
   const [turned, setTurned] = useState<Record<number, { R: Mat3; presses: string[] }>>({});
+  // Every clamping choice, as one value; and the one the program shown was made with (hunt B1-10).
+  const holdKey = JSON.stringify({ clamp1, stop1, later, laterX, turned });
+  const madeHold = useRef<string | null>(null);
   const [jaw, setJaw] = useState({ open: 0, slide: 0 });
   const [flash, setFlash] = useState(0);
   const [nextHint, setNextHint] = useState<number | undefined>();
@@ -260,7 +263,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // left out; a typed cutting value or an operation removed is shown only while it is still pending.
   // now: in the program shown already (checked again); the others wait for Make again.
   // sideStock: the side stock the program shown was made with (one change for it, however many keys are typed).
-  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string };
+  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string; hold?: true };
   const [changes, setChanges] = useState<Change[]>([]);
   const changeId = useRef(0);
   // The later clampings' turns the program shown was made with (the panel's "until it is made again").
@@ -278,6 +281,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const was = { clamp1, stop1, later, laterX, turned };
     addChange({
       label,
+      hold: true,
       undo: () => {
         setClamp1(was.clamp1);
         setStop1(was.stop1);
@@ -509,6 +513,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   };
 
   const generate = async (with_ = swap, edits = cuts, skips = skip) => {
+    // Every clamping choice this program is made with, as typed (no reading of what CAM AI would have chosen).
+    const holdAsked = holdKey;
     // The hand edits Make again carries (this make only), and the program they were made on.
     const carrying = carry.current;
     const swapsAll = toolSwaps;
@@ -640,6 +646,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       endRemake();
       setRun({ state: 'done', result: m.result });
       plain.current = m.result;
+      madeHold.current = holdAsked;
       // What this make leaves in the shapes, when no operation is removed: what a removed one may not lose (hunt B1-1).
       if (!skips.length) madeLeft.current = { model, left: new Set(m.result.notes.flatMap((n) => (n.key === 'shapeLeft' && n.i !== undefined ? [n.i] : []))) };
       checkedEdits.current = { edits: {}, order: {} };
@@ -1053,6 +1060,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setSkip(nextSkip);
     generate(nextSwap, draft, nextSkip);
   };
+  // Every clamping choice back exactly as the program shown was made with (turned back, a value typed back): its hold
+  // changes go and Download opens again; the same choices make the same program (hunt B1-10).
+  useEffect(() => {
+    if (result && madeHold.current !== null && holdKey === madeHold.current) setChanges((l) => (l.some((c) => c.hold) ? l.filter((c) => !c.hold) : l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdKey]);
   const shownChanges = changes.filter((c) => (c.cuts === undefined || changed.includes(c.cuts)) && (c.removed === undefined || (skipDraft.includes(c.removed) && !skip.includes(c.removed))));
   // You: every change reaches the program downloaded. Those that wait for Make again lock Download and Send until then.
   const waiting = shownChanges.some((c) => !c.now);
@@ -1138,10 +1151,15 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const was = { later, laterX, turned };
     const now = turned[i] ?? { R: s.R as Mat3, presses: [] };
     const keep = <T,>(l: Record<number, T>, upTo: number) => Object.fromEntries(Object.entries(l).filter(([k]) => Number(k) <= upTo)) as Record<number, T>;
-    setTurned({ ...keep(turned, i - 1), [i]: { R: mul3(QUARTER[press], now.R), presses: [...now.presses, press] } });
+    const R = mul3(QUARTER[press], now.R);
+    // Turned back to how it was made (four presses, or one and its opposite): its turn as made, so the changes go (hunt B1-10).
+    const madeTurn = madeHold.current ? (JSON.parse(madeHold.current) as { turned: typeof turned }).turned[i] : undefined;
+    const back = R.every((v, k) => Math.abs(v - (s.R as Mat3)[k]) < 1e-9);
+    setTurned({ ...keep(turned, i - 1), ...(back ? (madeTurn ? { [i]: madeTurn } : {}) : { [i]: { R, presses: [...now.presses, press] } }) });
     setLater((l) => keep(l, i));
     setLaterX((l) => keep(l, i));
     addChange({
+      hold: true,
       label: t('camAi.changes.turned', { op: (i + 1) * 10, turn: `${press[0]} ${press[1] === '+' ? '+90°' : '−90°'}` }),
       undo: () => {
         setLater(was.later);
@@ -1153,7 +1171,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const turnOwn = (i: number) => {
     const was = turned;
     setTurned(Object.fromEntries(Object.entries(turned).filter(([k]) => Number(k) < i)));
-    addChange({ label: t('camAi.changes.turnOwn', { op: (i + 1) * 10 }), undo: () => setTurned(was) });
+    addChange({ hold: true, label: t('camAi.changes.turnOwn', { op: (i + 1) * 10 }), undo: () => setTurned(was) });
   };
   // Deleted operations still deleted (by hand now, or for the next program made), and bringing them back.
   const isGone = (k: string) => !!opEdits[k]?.off || skipDraft.includes(k);
