@@ -270,11 +270,12 @@ function lockedError(lockedUntil: number): HttpError {
 async function reserveAttempt(env: Env, key: string, kind: LimitKind, onLock?: () => Promise<void>): Promise<void> {
   const { max, lockMs } = LIMITS[kind];
   const now = Date.now();
+  // While locked, a try is refused and not counted: the lock ends when its message says it does.
   const row = await env.DB.prepare(
     `INSERT INTO login_attempts (key, failures, window_start, locked_until) VALUES (?1, 1, ?2, 0)
      ON CONFLICT(key) DO UPDATE SET
-       failures = CASE WHEN window_start < ?3 THEN 1 ELSE failures + 1 END,
-       window_start = CASE WHEN window_start < ?3 THEN ?2 ELSE window_start END
+       failures = CASE WHEN locked_until > ?2 THEN failures WHEN window_start < ?3 THEN 1 ELSE failures + 1 END,
+       window_start = CASE WHEN locked_until > ?2 THEN window_start WHEN window_start < ?3 THEN ?2 ELSE window_start END
      RETURNING failures, locked_until`,
   )
     .bind(key, now, now - FAILURE_WINDOW_MS)

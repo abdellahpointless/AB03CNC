@@ -73,6 +73,18 @@ describe('an admin lets a locked-out person in', () => {
   });
 });
 
+describe('when a lock ends', () => {
+  it('tries made during the lock are not counted: the right password signs in once it ends', async () => {
+    await DB.prepare("INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('u-tariq', 'tariq', ?, 'MACHINIST', 0)").bind(await hashPassword({ DB } as Env, 'tariq-pw-1', 1000)).run();
+    for (let i = 0; i < 11; i++) await login('tariq', `wrong-${i}`, '10.0.0.8');
+    await new Promise((r) => setTimeout(r, 300));
+    for (let i = 0; i < 11; i++) expect(await login('tariq', i % 2 ? 'tariq-pw-1' : `again-${i}`, '10.0.0.8')).toBe(429);
+    // The 15 minutes go by.
+    await DB.prepare('UPDATE login_attempts SET locked_until = ? WHERE locked_until > ?').bind(Date.now() - 1, Date.now()).run();
+    expect(await login('tariq', 'tariq-pw-1', '10.0.0.8')).toBe(200);
+  });
+});
+
 describe('alerts after a master is deleted', () => {
   it('their linked chat and pending link are removed, and a leftover row is ignored', async () => {
     const rec = { username: '', chatId: 1, name: 'x', lang: 'en' as const, tgUsername: null, modes: {} as never, linkedAt: 0 };
