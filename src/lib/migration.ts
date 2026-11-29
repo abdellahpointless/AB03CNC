@@ -137,6 +137,8 @@ async function importShop(shop: Record<string, unknown>, region: unknown, idMap:
       start = false;
     }
   }
+  // Done: the installation's records are its own from now on (a restore cut off before this may be run again).
+  await api('/admin/import/shop', { method: 'POST', body: { table: SHOP_TABLES[0], rows: [], region, end: true } });
   if (total) log(i18n.t('data:log.shopImported', { inserted, total }), 'ok');
   return inserted;
 }

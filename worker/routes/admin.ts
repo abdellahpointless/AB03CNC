@@ -274,6 +274,7 @@ const shopTable = (v: unknown): ShopTable => {
   return v as ShopTable;
 };
 const PAGE = 500;
+const RESTORE_OPEN_MS = 24 * 3600_000;
 
 // GET /api/admin/export/shop?table=&after=  (a page of that table after that rowid, for the backup)
 export async function handleExportShop(ctx: Ctx): Promise<Response> {
@@ -298,14 +299,27 @@ const SHOP_IN_USE = `SELECT ${['history', 'part_entries', 'machine_owners', 'che
 // request asks): added to one in use, last week's rows would bring back issues since fixed, cales since found, owners since
 // changed. There, the backup's machines and checks replace the seeded ones.
 export async function handleImportShop(ctx: Ctx): Promise<Response> {
-  const body = await readJson<{ table?: unknown; rows?: unknown; region?: unknown; start?: unknown; idMap?: Record<string, string> }>(ctx.request, 2_000_000);
+  const body = await readJson<{ table?: unknown; rows?: unknown; region?: unknown; start?: unknown; end?: unknown; idMap?: Record<string, string> }>(ctx.request, 2_000_000);
   const table = shopTable(body.table);
   if (body.region !== ctx.env.REGION) throw new HttpError(400, 'This backup was made in another country: its machines and cales were not restored here.');
   if (!Array.isArray(body.rows) || body.rows.length > 300) throw new HttpError(400, 'rows must be an array (max 300)');
   if (body.start === true) {
-    if ((await ctx.env.DB.prepare(SHOP_IN_USE).first<{ n: number }>())?.n) throw new HttpError(409, "This installation already has its own machine and cales records: the backup's were not restored, to keep them as they are.");
-    // The seeded default checks no one has touched: the backup says which this shop kept.
-    await ctx.env.DB.prepare("DELETE FROM machine_checks WHERE id LIKE '%-default-%' AND created_at = 0").run();
+    // A restore begun in the last day and cut off (a network error, the day's quota) may go on: what it added counts as
+    // its own, not as the installation's ("end" closes it).
+    const begun = await ctx.env.DB.prepare("SELECT updated_at FROM settings WHERE key = 'shop_restore'").first<{ updated_at: number }>();
+    const resuming = !!begun && Date.now() - begun.updated_at < RESTORE_OPEN_MS;
+    if (!resuming) {
+      if ((await ctx.env.DB.prepare(SHOP_IN_USE).first<{ n: number }>())?.n) throw new HttpError(409, "This installation already has its own machine and cales records: the backup's were not restored, to keep them as they are.");
+      // The seeded default checks no one has touched: the backup says which this shop kept.
+      await ctx.env.DB.prepare("DELETE FROM machine_checks WHERE id LIKE '%-default-%' AND created_at = 0").run();
+    }
+    await ctx.env.DB.prepare(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('shop_restore', 'open', ?) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at",
+    ).bind(Date.now()).run();
+  }
+  if (body.end === true) {
+    await ctx.env.DB.prepare("DELETE FROM settings WHERE key = 'shop_restore'").run();
+    return json({ inserted: 0 });
   }
   const idMap = body.idMap && typeof body.idMap === 'object' ? body.idMap : {};
   const target = table === 'tool_catalog' ? 'settings' : table;

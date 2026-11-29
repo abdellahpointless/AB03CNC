@@ -15,7 +15,7 @@ let gone = ''; // a default check the shop deleted
 const admin: AuthedUser = { id: 'u-admin', username: 'chef', role: 'ADMIN' };
 
 beforeAll(async () => {
-  mf = new Miniflare(convertV4MiniflareOptions({ modules: true, compatibilityDate: '2026-01-01', script: 'export default { fetch: () => new Response() }', d1Databases: ['A', 'B', 'C', 'D'] }));
+  mf = new Miniflare(convertV4MiniflareOptions({ modules: true, compatibilityDate: '2026-01-01', script: 'export default { fetch: () => new Response() }', d1Databases: ['A', 'B', 'C', 'D', 'E'] }));
   A = (await mf.getD1Database('A')) as unknown as D1Database;
   B = (await mf.getD1Database('B')) as unknown as D1Database;
   C = (await mf.getD1Database('C')) as unknown as D1Database;
@@ -64,7 +64,7 @@ const exportAll = async (db: D1Database) => {
   return out;
 };
 const status = (p: Promise<unknown>) => p.then(() => 200, (e) => (e instanceof HttpError ? e.status : Promise.reject(e)));
-const restore = async (db: D1Database, shop: Record<string, unknown[]>, region = 'ma') => {
+const restore = async (db: D1Database, shop: Record<string, unknown[]>, region = 'ma', close = true) => {
   let n = 0;
   let start = true;
   for (const table of SHOP_TABLES)
@@ -73,6 +73,7 @@ const restore = async (db: D1Database, shop: Record<string, unknown[]>, region =
       n += ((await (await handleImportShop(ctx(db, 'import/shop', { table, rows, region, start, idMap: { 'a-ali': 'b-ali' } }))).json()) as { inserted: number }).inserted;
       start = false;
     }
+  if (close) await handleImportShop(ctx(db, 'import/shop', { table: SHOP_TABLES[0], rows: [], region, end: true }));
   return n;
 };
 const count = async (db: D1Database, table: string) => (await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
@@ -122,6 +123,22 @@ describe('backup of the shop records', () => {
     expect(await count(B, 'cales_events')).toBe(1200);
     expect(await B.prepare("SELECT value FROM settings WHERE key = 'tool_catalog'").first('value')).toBe('{"tools":[]}');
     expect(await status(restore(B, shop))).toBe(409);
+  });
+
+  it('a restore cut off partway may run again and finish; once finished, the installation is in use', async () => {
+    const shop = await exportAll(A);
+    const E = (await mf.getD1Database('E')) as unknown as D1Database;
+    vi.resetModules();
+    await (await import('../schema')).ensureSchema(E, 'ma');
+    await E.prepare("INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('b-ali', 'ali', 'x', 'MACHINIST', 0)").run();
+    // Cut off after the owners: no 'end'.
+    const part = Object.fromEntries(SHOP_TABLES.map((t) => [t, ['machines', 'machine_owners'].includes(t) ? shop[t] : []]));
+    await restore(E, part, 'ma', false);
+    expect(await count(E, 'machine_owners')).toBe(1);
+    await restore(E, shop);
+    expect(await count(E, 'cales_events')).toBe(1200);
+    expect(await count(E, 'machine_checks')).toBe(await count(A, 'machine_checks'));
+    expect(await status(restore(E, shop))).toBe(409);
   });
 
   it("refuses a table that is not the shop's", async () => {
