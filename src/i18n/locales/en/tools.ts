@@ -86,6 +86,7 @@ const tools = {
     note: {
       badCode: 'Row {{row}}: "{{code}}" is not a tool code (left out)',
       unknownType: 'Row {{row}}: {{code}}: unknown tool type (left out)',
+      badDiameter: 'Row {{row}}: {{code}}: Ø {{b}} is not possible (left out)',
       diameter: 'Row {{row}}: {{code}}: Ø {{a}} in the code, {{b}} in the Ø column (kept {{b}})',
       length: 'Row {{row}}: {{code}}: length {{a}} in the code, {{b}} in the description (kept {{a}})',
       description: 'Row {{row}}: {{code}}: described differently on another row ("{{b}}"; kept "{{a}}")',

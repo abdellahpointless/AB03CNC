@@ -87,6 +87,7 @@ const tools: Translation<typeof en> = {
     note: {
       badCode: '{{row}}. satır: "{{code}}" bir takım kodu değil (alınmadı)',
       unknownType: '{{row}}. satır: {{code}}: bilinmeyen takım türü (alınmadı)',
+      badDiameter: '{{row}}. satır: {{code}}: Ø {{b}} olamaz (alınmadı)',
       diameter: '{{row}}. satır: {{code}}: kodda Ø {{a}}, çap sütununda {{b}} ({{b}} alındı)',
       length: '{{row}}. satır: {{code}}: kodda boy {{a}}, açıklamada {{b}} ({{a}} alındı)',
       description: '{{row}}. satır: {{code}}: başka bir satırda farklı açıklama ("{{b}}"; "{{a}}" alındı)',

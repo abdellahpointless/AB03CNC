@@ -165,7 +165,7 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export type CatalogNoteKind = 'badCode' | 'unknownType' | 'diameter' | 'length' | 'description' | 'noMaterial';
+export type CatalogNoteKind = 'badCode' | 'unknownType' | 'badDiameter' | 'diameter' | 'length' | 'description' | 'noMaterial';
 /** Something in the list the owner may want to fix (the tool is still read, except badCode and unknownType). */
 export interface CatalogNote {
   /** Row in the file (1 = the header). */
@@ -186,7 +186,7 @@ const num = (s: string | undefined) => (s === undefined || s.trim() === '' ? NaN
  * (Turkish, English or German).
  */
 export function catalogFromRows(rows: string[][]): { tools: CatalogTool[]; notes: CatalogNote[] } {
-  const cellsAt = (i: number) => rows.slice(1).map((r) => (r[i] ?? '').trim().toUpperCase());
+  const cellsAt = (i: number) => rows.map((r) => (r[i] ?? '').trim().toUpperCase());
   const width = Math.max(0, ...rows.slice(0, 50).map((r) => r.length));
   let codeCol = -1;
   let best = 0;
@@ -195,7 +195,9 @@ export function catalogFromRows(rows: string[][]): { tools: CatalogTool[]; notes
     if (hits > best) (best = hits), (codeCol = i);
   }
   if (codeCol < 0) return { tools: [], notes: [] };
-  const head = (rows[0] ?? []).map(fold);
+  // A list without a header row: its first row is a tool, not the column names (it was left out without a word: hunt R3C-10).
+  const headless = CODE.test((rows[0]?.[codeCol] ?? '').trim().toUpperCase());
+  const head = headless ? [] : (rows[0] ?? []).map(fold);
   const col = (...names: RegExp[]) => head.findIndex((h, i) => i !== codeCol && names.some((n) => n.test(h)));
   const menuCol = col(/\bnx\b/, /^malzeme\b/, /^material\b/);
   const descCol = col(/^aciklama/, /^description/, /^beschreibung/, /^bezeichnung/);
@@ -205,7 +207,7 @@ export function catalogFromRows(rows: string[][]): { tools: CatalogTool[]; notes
   const byCode = new Map<string, CatalogTool & { row: number }>();
   const notes: CatalogNote[] = [];
   rows.forEach((r, idx) => {
-    if (idx === 0) return;
+    if (idx === 0 && !headless) return;
     const row = idx + 1;
     const code = (r[codeCol] ?? '').trim().toUpperCase();
     if (!code) return;
@@ -225,6 +227,8 @@ export function catalogFromRows(rows: string[][]): { tools: CatalogTool[]; notes
     }
     const listed = num(diaCol >= 0 ? r[diaCol] : undefined);
     const diameter = listed > 0 ? listed : c.diameter;
+    // What the server refuses (normalizeCatalogTool) is left out here, by row, not refused on Save (hunt R3C-11).
+    if (!(diameter > 0 && diameter <= 500)) return void notes.push({ row, code, kind: 'badDiameter', b: String(diameter) });
     // The list's own Ø (and its description) win over the code's: the code names the tool, the Ø column measures it.
     if (listed > 0 && Math.abs(listed - c.diameter) > 1e-6) notes.push({ row, code, kind: 'diameter', a: String(c.diameter), b: String(listed) });
     const said = /\/\s*(\d+(?:[.,]\d+)?)\s*mm\s*lang/i.exec(description);

@@ -220,4 +220,12 @@ describe.skipIf(!LIST || !existsSync(LIST))("the shop's list", () => {
     const count = (k: string) => notes.filter((n) => n.kind === k).length;
     expect([count('diameter'), count('length'), count('description')]).toEqual([3, 4, 2]);
   });
+
+  it('a list without a header row keeps its first tool; an impossible Ø is left out by row (hunt R3C-10, R3C-11)', () => {
+    const r = catalogFromRows(parseCsv(['SF_06.00_050_000_KS', 'SF_08.00_040_000_KS', 'SB_06.00_050_000_KS'].join('\n')));
+    expect(r.tools.map((t) => t.code)).toEqual(['SF_06.00_050_000_KS', 'SF_08.00_040_000_KS', 'SB_06.00_050_000_KS']);
+    const big = catalogFromRows(parseCsv([HEAD, 'Aluminum-Haas,SF_06.00_050_000_AL,AL,,,600,2,1,', 'Aluminum-Haas,SF_08.00_040_000_AL,AL,,,8,2,2,'].join('\n')));
+    expect(big.tools.map((t) => t.code)).toEqual(['SF_08.00_040_000_AL']);
+    expect(big.notes).toContainEqual(expect.objectContaining({ row: 2, kind: 'badDiameter', b: '600' }));
+  });
 });
