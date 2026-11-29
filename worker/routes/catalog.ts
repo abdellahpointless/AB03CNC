@@ -28,8 +28,13 @@ export async function loadCatalog(env: Env): Promise<Catalog> {
   }
 }
 
-// GET /api/tools/catalog
+// GET /api/tools/catalog?since=<updatedAt>  (the same list as the one the app has: only { unchanged }, not the whole list again)
 export async function handleGetCatalog(ctx: Ctx): Promise<Response> {
+  const since = Number(ctx.url.searchParams.get('since'));
+  if (since > 0) {
+    const row = await ctx.env.DB.prepare("SELECT updated_at FROM settings WHERE key = 'tool_catalog'").first<{ updated_at: number }>();
+    if (row?.updated_at === since) return json({ unchanged: true });
+  }
   return json(await loadCatalog(ctx.env));
 }
 

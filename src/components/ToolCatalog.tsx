@@ -25,9 +25,15 @@ export interface Catalog {
 export function useToolCatalog(enabled: boolean) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [failed, setFailed] = useState(false);
+  const have = useRef<number | null>(null);
   const reload = useCallback(async () => {
     try {
-      setCatalog(await api<Catalog>('/tools/catalog'));
+      // Any tool edit moves the tools version: the list (up to a megabyte) comes again only when it changed.
+      const res = await api<Catalog | { unchanged: true }>(`/tools/catalog${have.current ? `?since=${have.current}` : ''}`);
+      if (!('unchanged' in res)) {
+        have.current = res.updatedAt;
+        setCatalog(res);
+      }
       setFailed(false);
     } catch {
       setFailed(true);
