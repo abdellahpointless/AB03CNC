@@ -4,7 +4,7 @@ import { stepMesh } from '../src/lib/step';
 import { camProgram, finerRapids, posted, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
-import { arcs, collinear, shopStyle, shorten } from '../src/lib/cam/style';
+import { arcs, collinear, shopStyle, shorten, straighter } from '../src/lib/cam/style';
 import { forMachine } from '../src/lib/cam/export';
 import { parseToolpath, speedsFor, type Move } from '../src/lib/toolpath';
 
@@ -96,10 +96,10 @@ const machineWords = (code: string) =>
     .join(' ');
 const lines = (code: string) => code.split('\n').length;
 
-const plan = async (name: string, material: string) => {
+const plan = async (name: string, material: string, overZ = 8.5) => {
   const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
   const b = bounds(tris);
-  const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
+  const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? overZ : 4)) as [number, number, number];
   const input: CamInput = { material, tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw };
   const r = camProgram(input);
   // The program as the post writes it, before the shop's words.
@@ -123,13 +123,14 @@ describe('fewer lines, the same moves on every machine', () => {
     const { r, post } = await plan(name, mat);
     const words = shopStyle(post, 'HAAS', (c) => shorten(c, true));
     expect(words.shortened).toBe(true);
-    const flat = arcs(words.code);
+    // The flat arcs, then the feeds nearly straight within the same 0.012 mm as one line (camProgram checks them together).
+    const flat = straighter(arcs(words.code));
     const helix = arcs(flat, true);
     const joined = shopStyle(helix, 'HAAS', collinear);
     expect(joined.shortened).toBe(true);
     const steps: [string, string, string, boolean][] = [
       ['shop words', post, words.code, false],
-      ['arcs', words.code, flat, true],
+      ['arcs and nearly straight lines', words.code, flat, true],
       ['helices', flat, helix, true],
       ['one line', helix, joined.code, false],
     ];
@@ -160,5 +161,24 @@ describe('fewer lines, the same moves on every machine', () => {
     expect(named.filter((l) => l.startsWith('M01 ('))).toHaveLength(named.length - (r.setups.length - 1));
     expect(text.filter((l) => l === 'M01 (CHECK TOOL)')).toHaveLength(r.setups.length - 1);
     expect(text.at(-2)).toMatch(/^M30 \( Gesamt-Bearbeitungszeit =\d+\.\dMIN \)$/);
+  }, 600_000);
+});
+
+describe('no lift where the next cut starts', () => {
+  // Hunt 2026-11-29 (a real part, and this one 3 times): a piece ended where the next began, at its depth, and the tool went
+  // up to the clearance and straight back down to the same place (3 lines and the air time, for nothing).
+  it('feat-pockets-more in POM: never up and back down to the same X/Y and depth', async () => {
+    // The blank as the page makes it (7 mm over in Z).
+    const { r } = await plan('feat-pockets-more', 'POM', 7);
+    const text = r.code.split('\n').map((l) => l.replace(/^N\d+ /, '').replace(/\s*\(.*\)$/, ''));
+    const zOf = (l: string) => Number(l.match(/Z(-?[\d.]+)/)?.[1]);
+    const back = text.flatMap((l, k) => {
+      if (k < 1 || !/^G00 Z/.test(l) || !/^G00 Z/.test(text[k + 1] ?? '') || !/^G01 Z/.test(text[k + 2] ?? '')) return [];
+      // The depth the tool was at before going up, from the last line that set Z.
+      const before = text.slice(0, k).reverse().find((x) => /Z-?[\d.]/.test(x));
+      return before && zOf(before) === zOf(text[k + 2]) ? [k] : [];
+    });
+    expect(back).toEqual([]);
+    expect(r.check.match).toBeGreaterThan(0.99);
   }, 600_000);
 });

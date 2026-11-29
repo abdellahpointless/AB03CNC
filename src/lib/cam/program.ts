@@ -15,7 +15,7 @@ import { slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
-import { arcs, collinear, shopStyle, shorten } from './style';
+import { arcs, collinear, shopStyle, shorten, straighter } from './style';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
@@ -983,6 +983,9 @@ function milling(tool: CamTool, planned: Work[], mat: string, limits: Limits, st
   const lines = [`G00 G90 X${n3(first[0])} Y${n3(first[1])} S${cut.s} M03`, `G00 Z${n3(clear)}`];
   let rpm = cut.s;
   let prevZ = stockTop;
+  // Where the last ring left the tool, as written: the next one entered right there at that depth goes on from it,
+  // with no lift and plunge back to the same place.
+  let here: { at: string; z: string } | null = null;
   for (const { z, above, rings, keep, done: before, fresh } of work) {
     // A new place: nothing of it cut yet, whatever depth the last one went to.
     if (fresh) prevZ = stockTop;
@@ -1009,19 +1012,28 @@ function milling(tool: CamTool, planned: Work[], mat: string, limits: Limits, st
         const feed = () => (fset ? '' : ((fset = true), ` F${c.f}.`));
         let zNow = clear;
         passes.forEach((pz, pi) => {
-          // Over the entry in the cut ring's path, first and after an open piece (lifted and over by
-          // rapid as the shop does, never back over the cut at feed).
-          if (!pi || !ring.closed) lines.push(`G00 Z${n3((zNow = clear))}`, `G00 ${xy(entry.from)}`);
-          // Down in that path (its disc is cut to the level's bottom) by rapid, the last mm at the entry
-          // feed, across into this ring, round.
-          if (zNow - pz > 1 + 1e-6) lines.push(`G00 Z${n3(pz + 1)}`);
-          lines.push(`G01 Z${n3(pz)} F${c.fz}.`, `G01 ${xy(q)}`);
+          // Already at the entry at this depth (the last piece ended there): straight on into this ring.
+          const on = (!pi || !ring.closed) && here?.at === xy(entry.from) && here.z === n3(pz);
+          here = null;
+          if (on) {
+            lines.push(`G01 ${xy(q)} F${c.fz}.`);
+            zNow = pz;
+          } else {
+            // Over the entry in the cut ring's path, first and after an open piece (lifted and over by
+            // rapid as the shop does, never back over the cut at feed).
+            if (!pi || !ring.closed) lines.push(`G00 Z${n3((zNow = clear))}`, `G00 ${xy(entry.from)}`);
+            // Down in that path (its disc is cut to the level's bottom) by rapid, the last mm at the entry
+            // feed, across into this ring, round.
+            if (zNow - pz > 1 + 1e-6) lines.push(`G00 Z${n3(pz + 1)}`);
+            lines.push(`G01 Z${n3(pz)} F${c.fz}.`, `G01 ${xy(q)}`);
+          }
           fset = false;
           for (const p of pts.slice(1)) lines.push(`G01 ${xy(p)}${feed()}`);
           zNow = pz;
           // A closed ring: back across to the entry for its next pass.
           if (ring.closed && pi < passes.length - 1) lines.push(`G01 ${xy(q)}`, `G01 ${xy(entry.from)} F${c.fz}.`);
           else if (ring.closed) lines.push(`G01 ${xy(q)}`);
+          here = { at: xy(ring.closed ? q : pts[pts.length - 1]), z: n3(pz) };
         });
         continue;
       }
@@ -1075,6 +1087,8 @@ function milling(tool: CamTool, planned: Work[], mat: string, limits: Limits, st
           if (dist2(pts[k0 % m], at) > 1e-6) lines.push(`G01 ${xy(at)}`);
         } else for (const p of pts.slice(1)) lines.push(`G01 ${xy(p)}${feed()}`);
       });
+      // Where its last pass left the tool (a closed ring back where its ramp ended, an open piece at its far end).
+      here = { at: xy(ring.closed ? at : pts[m - 1]), z: n3(passes[passes.length - 1]) };
     }
     prevZ = z;
   }
@@ -2026,7 +2040,8 @@ function shop<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T):
   // Circles as arcs, then ramps that go round as one helix: each step checked again on its own, so a helix
   // that makes a check worse never costs the flat arcs.
   for (const helix of [false, true]) {
-    const arced = arcs(code, helix);
+    // With the flat arcs, straight feeds within their tolerance of one line as one line (straighter), checked with them.
+    const arced = helix ? arcs(code, true) : straighter(arcs(code, false));
     if (arced === code) continue;
     const c = checkProgram(input.tris, arced, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
     // Nothing worse: the match (never from a pass to below 0.99), collisions, holders, rapids, grazes, cales, gouges.

@@ -295,6 +295,87 @@ export function collinear(code: string): string {
   return out.map((l) => (/^N\d+ /.test(l) ? `N${++n} ${l.replace(/^N\d+ /, '')}` : l)).join('\n');
 }
 
+/**
+ * Feeds at one depth whose points all lie within STRAIGHT of one straight line, passed in order: one line (inside the
+ * 0.012 mm the arcs may replace pieces by; the real part's two pieces 0.0086 mm off straight are one). Every point left out is measured from the
+ * line written for it, never from a shorter one before, so the error never adds up. Feeds only, along X and Y, at one
+ * feed; never over another line. A rapid, a ramp or a line with its own feed starts a new run.
+ */
+const STRAIGHT = 0.009;
+export function straighter(code: string): string {
+  const lines = code.split('\n');
+  const out: string[] = [];
+  const pos: (number | null)[] = [null, null, null];
+  // The last X and Y as written (so a line kept says them as the program did).
+  const tok: (string | null)[] = [null, null];
+  // The run being joined: where it starts, the points passed (with their X and Y as written), the index of its first line.
+  let run: { a: P; pts: { p: P; x: string; y: string; raw: string }[]; head: string; at: number } | null = null;
+  const flush = () => {
+    if (!run) return;
+    const { a, pts, head } = run;
+    const lines: string[] = [];
+    let from = a;
+    for (let i = 0; i < pts.length; ) {
+      // The furthest point the line from `from` reaches with every point before it within STRAIGHT, in order.
+      let e = i;
+      for (let j = i + 1; j < pts.length; j++) {
+        const [dx, dy] = [pts[j].p[0] - from[0], pts[j].p[1] - from[1]];
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-9) break;
+        let t0 = 0;
+        let ok = true;
+        for (let k = i; k < j && ok; k++) {
+          const [qx, qy] = [pts[k].p[0] - from[0], pts[k].p[1] - from[1]];
+          const t = (qx * dx + qy * dy) / len;
+          ok = t > t0 + 1e-9 && t < len - 1e-9 && Math.abs(qx * dy - qy * dx) / len <= STRAIGHT;
+          t0 = t;
+        }
+        if (!ok) break;
+        e = j;
+      }
+      // A line joined to none is kept as written; a joined one says the axes it changes, the run's feed on its first.
+      const to = pts[e];
+      const axes = `${to.p[0] !== from[0] ? ` X${to.x}` : ''}${to.p[1] !== from[1] ? ` Y${to.y}` : ''}`;
+      lines.push(e === i ? to.raw : `N0 G01${axes}${i ? '' : head}`);
+      from = to.p;
+      i = e + 1;
+    }
+    out.splice(run.at, out.length - run.at, ...lines);
+    run = null;
+  };
+  for (const raw of lines) {
+    const m = raw.match(PURE);
+    const ws = m ? words(m[2]) : [];
+    const plain = !!m && m[1] === '1' && ws.every(([k]) => k !== 'Z') && pos.every((v) => v !== null);
+    if (!plain) {
+      flush();
+      const l = raw.replace(/^N\d+ /, '').replace(/\([^)]*\)/g, '');
+      if (/(?<![A-Z])(G0*52|G0*53|G0*28|G0*30|M0*6|G8\d|G73)(?![0-9])/.test(l)) pos.fill(null);
+      else
+        for (const [k, v] of words(m ? m[2] : l))
+          if ('XYZ'.includes(k)) {
+            pos['XYZ'.indexOf(k)] = num(v);
+            if (k !== 'Z') tok['XY'.indexOf(k)] = v;
+          }
+      out.push(raw);
+      continue;
+    }
+    // A line with its own feed starts a run (its feed goes on its first line).
+    if (m![3]) flush();
+    const a: P = [pos[0]!, pos[1]!];
+    for (const [k, v] of ws) {
+      pos['XYZ'.indexOf(k)] = num(v);
+      tok['XY'.indexOf(k)] = v;
+    }
+    run ??= { a, pts: [], head: m![3] ?? '', at: out.length };
+    run.pts.push({ p: [pos[0]!, pos[1]!], x: tok[0]!, y: tok[1]!, raw });
+    out.push(raw);
+  }
+  flush();
+  let n = 0;
+  return out.map((l) => (/^N\d+ /.test(l) ? `N${++n} ${l.replace(/^N\d+ /, '')}` : l)).join('\n');
+}
+
 /** How far a run's points may lie off the arc written for them (CAM AI's offsets and its 0.001 mm rounding). */
 const ON_ARC = 0.003;
 /** How far the old straight pieces may stray from the arc (CAM AI's own offset tolerance, 0.002 to 0.01 mm). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcs, collinear, shopStyle, shorten } from '../src/lib/cam/style';
+import { arcs, collinear, shopStyle, shorten, straighter } from '../src/lib/cam/style';
 import { parseToolpath, speedsFor } from '../src/lib/toolpath';
 
 // A program as CAM AI's post writes it: every word on every line, each hole its own cycle line.
@@ -329,3 +329,47 @@ describe('circles written as arcs', () => {
   });
 });
 
+
+describe('straighter: nearly straight feeds as one line', () => {
+  const progAt = (start: string, ...moves: string[]) => [`N1 G00 ${start}`, 'N2 G01 Z-3. F600.', ...moves.map((m, i) => `N${i + 3} ${m}`), `N${moves.length + 3} G00 Z2.`].join('\n');
+  const prog = (...moves: string[]) => progAt('X0. Y0.', ...moves);
+  const cut = (code: string) => code.split('\n').slice(2, -1).map((l) => l.replace(/^N\d+ /, ''));
+
+  it('joins points within 0.009 mm of the line, passed in order, keeping the first feed', () => {
+    // The real part's pair: 0.009 mm off the line from the first to the last.
+    expect(cut(straighter(progAt('X14.101 Y-3.943', 'G01 X14.453 Y-3.605 F1200.', 'G01 X14.89 Y-3.158')))).toEqual(['G01 X14.89 Y-3.158 F1200.']);
+  });
+
+  it('keeps a bend over 0.009 mm, a step back, a new feed and a ramp', () => {
+    // 0.02 mm off the line from start to end: the bend stays (and the point before it, 0.01 mm off: over 0.009).
+    const bend = prog('G01 X10. Y0. F1200.', 'G01 X20. Y0.02', 'G01 X30. Y0.');
+    expect(cut(straighter(bend))).toHaveLength(3);
+    const near = prog('G01 X10. Y0. F1200.', 'G01 X20. Y0.016', 'G01 X30. Y0.');
+    expect(cut(straighter(near))).toEqual(['G01 X20. Y0.016 F1200.', 'G01 X30. Y0.']);
+    const back = prog('G01 X10. Y0. F1200.', 'G01 X5. Y0.', 'G01 X20. Y0.');
+    expect(cut(straighter(back))).toHaveLength(3);
+    const feed = prog('G01 X10. Y0. F1200.', 'G01 X20. Y0. F800.', 'G01 X30. Y0.');
+    expect(cut(straighter(feed))).toEqual(['G01 X10. Y0. F1200.', 'G01 X30. F800.']);
+    const ramp = prog('G01 X10. Y0. F1200.', 'G01 X20. Y0. Z-4.', 'G01 X30. Y0.');
+    expect(cut(straighter(ramp))).toHaveLength(3);
+  });
+
+  it('never lets the error add up: each point left out is within 0.009 mm of the line written for it', () => {
+    // A long gentle curve: 0.004 mm a step off the line before, 0.4 mm off over the whole run.
+    const pts = Array.from({ length: 100 }, (_, i) => [i + 1, 0.00004 * (i + 1) ** 2] as const);
+    const code = straighter(prog(...pts.map(([x, y], i) => `G01 X${x.toFixed(3)} Y${y.toFixed(3)}${i ? '' : ' F1200.'}`)));
+    const kept = cut(code).map((l) => l.match(/X(-?[\d.]+) Y(-?[\d.]+)/)!.slice(1).map(Number) as [number, number]);
+    expect(kept.length).toBeLessThan(pts.length);
+    let from: [number, number] = [0, 0];
+    let i = 0;
+    for (const to of kept) {
+      const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+      for (; i < pts.length && pts[i][0] < to[0] - 1e-9; i++) {
+        const [qx, qy] = [pts[i][0] - from[0], Number(pts[i][1].toFixed(3)) - from[1]];
+        expect(Math.abs(qx * dy - qy * dx) / Math.hypot(dx, dy)).toBeLessThanOrEqual(0.009 + 1e-9);
+      }
+      i++;
+      from = to;
+    }
+  });
+});
