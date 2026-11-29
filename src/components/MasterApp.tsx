@@ -270,7 +270,7 @@ function CountryCard({ country, index, onCreateAdmin, onChanged }: { country: Co
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Flag country={country.id} className="w-10 h-[27px] rounded-[4px] shadow-sm" />
+          <Flag country={country.id} title={t(`common:country.${country.id}`)} className="w-10 h-[27px] rounded-[4px] shadow-sm" />
           <div>
             <h2 className="text-lg font-bold text-[var(--text-primary)] leading-tight">{t(`common:country.${country.id}`)}</h2>
             <div className="text-xs text-[var(--text-tertiary)]">{t(`common:language.${country.language as 'en' | 'tr'}`)}</div>
@@ -591,7 +591,7 @@ function MachineHealth({ countries }: { countries: ActiveCountry[] }) {
         return (
           <div key={c.id} className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <Flag country={c.id} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
+              <Flag country={c.id} title={t(`common:country.${c.id}`)} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
             </div>
             {c.machines.list.length === 0 ? (
               <p className="text-xs text-[var(--text-tertiary)]">{t('machines.none')}</p>
@@ -638,7 +638,7 @@ function TopOperators({ countries }: { countries: ActiveCountry[] }) {
           return (
             <div key={c.id} className="space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                <Flag country={c.id} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
+                <Flag country={c.id} title={t(`common:country.${c.id}`)} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
               </div>
               {c.topOperators.length === 0 ? (
                 <p className="text-xs text-[var(--text-tertiary)]">{t('operators.none')}</p>
@@ -698,7 +698,7 @@ function CountryAdmins({ countries, reload, onAdd }: { countries: Country[]; rel
             <div key={c.id} className="p-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                  <Flag country={c.id} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
+                  <Flag country={c.id} title={t(`common:country.${c.id}`)} className="w-5 h-[14px] rounded-[2px]" /> {t(`common:country.${c.id}`)}
                 </div>
                 <button onClick={() => onAdd(c.id)} className="btn-secondary text-xs py-1 px-3">
                   <UserPlus size={13} /> <span>{t('admins.add')}</span>
@@ -779,6 +779,12 @@ function CreateAdminModal({ region, onClose, onCreated }: { region: RegionId; on
   const { t } = useT('master');
   const [done, setDone] = useState('');
   const country = t(`common:country.${region}`);
+  // Escape closes it, as the other windows (hunt R2D-11).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <motion.div
       className="fixed inset-0 modal-backdrop flex items-center justify-center p-4 z-[99999]"
@@ -787,10 +793,10 @@ function CreateAdminModal({ region, onClose, onCreated }: { region: RegionId; on
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
     >
-      <motion.div className="glass-modal max-w-sm w-full p-6" initial={{ opacity: 0, scale: 0.94, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={SPRING_POP}>
+      <motion.div className="glass-modal max-w-sm w-full p-6" role="dialog" aria-modal="true" aria-label={t('admins.add')} initial={{ opacity: 0, scale: 0.94, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={SPRING_POP}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-bold text-[var(--text-primary)] flex items-center gap-2">
-            <Flag country={region} className="w-6 h-4 rounded-[2px]" /> {t('admins.add')}
+            <Flag country={region} title={country} className="w-6 h-4 rounded-[2px]" /> {t('admins.add')}
           </h3>
           <button onClick={onClose} className="btn-icon w-7 h-7" title={t('common:actions.close')}>
             <X size={14} />
