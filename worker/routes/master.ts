@@ -314,6 +314,10 @@ export async function handleCreateFirstMaster(ctx: Ctx): Promise<Response> {
   // accounts before the first master exists (other countries get their admins from a master).
   const fullHub: Env = { ...hub, COUNTRIES: Object.fromEntries(REGIONS.map((r) => [r.id, r.id === 'ma' ? ctx.env.DB : undefined])) };
   await assertUsernameFreeEverywhere(fullHub, username);
+  // The other countries too: a Türkiye user of that name would be shadowed by the hub-first sign-in.
+  for (const r of REGIONS) {
+    if (r.id !== 'ma' && (await ctx.env.NAME_TAKEN?.(r.id, username))) throw new HttpError(409, `This username is already used in ${r.name}. Choose another one.`);
+  }
   const now = Date.now();
   const res = await hub.DB.prepare(
     `INSERT INTO users (id, username, password_hash, role, created_at, password_changed_at)

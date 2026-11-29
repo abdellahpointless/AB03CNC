@@ -18,6 +18,8 @@ export interface Env {
   HUB?: D1Database;
   /** Set by the router for master requests only: every country's database, for the dashboard. */
   COUNTRIES?: Partial<Record<RegionId, D1Database>>;
+  /** Set by the router for country requests: whether a name is taken in another country (that answer only, no database). */
+  NAME_TAKEN?: (region: RegionId, username: string) => Promise<boolean>;
   /**
    * Optional secret (set in Cloudflare: Settings -> Variables and Secrets).
    * When present, passwords are hashed as PBKDF2(HMAC(pepper, password)), so a copy of the

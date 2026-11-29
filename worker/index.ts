@@ -321,7 +321,18 @@ function instanceEnv(env: Env, instance: RegionId | 'master'): Env | null {
   const region = regionById(instance)!;
   const db = (env as unknown as Record<string, D1Database | undefined>)[region.dbBinding];
   if (!db) return null;
-  return { ...env, ...alertSettings(env), DB: db, DB_TR: undefined, DB_HUB: undefined, HUB: env.DB_HUB, COUNTRIES: undefined, REGION: instance };
+  // The first master is made from Morocco: its name must be free in every country, but no other country's database is
+  // handed over, only the answer.
+  const nameTaken = async (id: RegionId, username: string) => {
+    const other = (env as unknown as Record<string, D1Database | undefined>)[regionById(id)?.dbBinding ?? ''];
+    if (!other) return false;
+    try {
+      return !!(await other.prepare('SELECT 1 AS x FROM users WHERE username = ?').bind(username).first());
+    } catch {
+      return false; // a country with no users table yet has no one of that name
+    }
+  };
+  return { ...env, ...alertSettings(env), DB: db, DB_TR: undefined, DB_HUB: undefined, HUB: env.DB_HUB, COUNTRIES: undefined, NAME_TAKEN: nameTaken, REGION: instance };
 }
 
 async function handleApi(request: Request, rawEnv: Env, url: URL, instance: RegionId | 'master', rest: string, exec?: ExecutionContext): Promise<Response> {
