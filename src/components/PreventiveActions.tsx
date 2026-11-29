@@ -236,7 +236,7 @@ export default function PreventiveActions() {
             checks={byMachine.get(m.id) || []}
             cales={
               shifts
-                ? { state: calesOf(mine.cales, m.id), checked: mine.calesChecked.includes(m.id), requested: mine.calesRequests.filter((r) => r.machine_id === m.id).map((r) => r.height) }
+                ? { state: calesOf(mine.cales, m.id), checked: mine.calesChecked.includes(m.id), must: myMachines.includes(m.id) && user?.role !== 'ADMIN', requested: mine.calesRequests.filter((r) => r.machine_id === m.id).map((r) => r.height) }
                 : null
             }
             onChanged={load}
@@ -321,7 +321,8 @@ function MachineCard({
   /** This machine's checks and open problems (the vise report is one of them). */
   checks: MachineCheck[];
   /** The cales box, when shift checks are on. */
-  cales: { state: CalesState; checked: boolean; requested: number[] } | null;
+  /** must: the person has to check it this shift (looks after the machine, not an admin), as the server asks. */
+  cales: { state: CalesState; checked: boolean; must: boolean; requested: number[] } | null;
   onChanged: () => Promise<void>;
 }) {
   const { t } = useT('preventive');
@@ -351,8 +352,8 @@ function MachineCard({
   // At rest the card already says whether the vise and the cales box are fine.
   const viseBad = checks.some((c) => c.id === viseId(machine.id));
   const calesPairs = cales ? Object.values(cales.state) : [];
-  // As the box under the card says (hunt E1-12): orange while one may check it and has not this shift.
-  const calesTone = !cales ? null : calesPairs.some((p) => p.status === 'missing') ? 'bad' : calesPairs.length ? 'warn' : !locked && !cales.checked ? 'todo' : 'ok';
+  // Orange while the person has to check it this shift and has not (hunt E1-12; an admin is never asked to).
+  const calesTone = !cales ? null : calesPairs.some((p) => p.status === 'missing') ? 'bad' : calesPairs.length ? 'warn' : cales.must && !cales.checked ? 'todo' : 'ok';
   const kit = `${t('vise.title')}: ${viseBad ? t('vise.damaged') : t('vise.good')}${calesTone ? `, ${t('cales.title')}: ${t(`card.kit.${calesTone}`)}` : ''}`;
 
   const label =
