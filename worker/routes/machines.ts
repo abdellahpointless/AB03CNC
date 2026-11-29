@@ -392,16 +392,19 @@ export async function handleSetOwners(ctx: Ctx): Promise<Response> {
   if (!Array.isArray(body.userIds) || body.userIds.length > 100 || !body.userIds.every((x) => typeof x === 'string' && x.length <= 64)) {
     throw new HttpError(400, 'userIds must be a list of user ids');
   }
-  const ids = [...new Set(body.userIds as string[])];
+  let ids = [...new Set(body.userIds as string[])];
   let names: string[] = [];
   if (ids.length) {
     const { results } = await ctx.env.DB.prepare(
-      `SELECT id, username FROM users WHERE id IN (${ids.map(() => '?').join(',')})`,
+      `SELECT id, username, role FROM users WHERE id IN (${ids.map(() => '?').join(',')})`,
     )
       .bind(...ids)
-      .all<{ id: string; username: string }>();
+      .all<{ id: string; username: string; role: string }>();
     if (results.length !== ids.length) throw new HttpError(400, 'Unknown user in the list');
-    names = results.map((r) => r.username).sort();
+    // Machinists only, as the picker: one made admin since drops out on the next save, not stuck there unseen (hunt R3C-6).
+    const kept = results.filter((r) => r.role === 'MACHINIST');
+    ids = kept.map((r) => r.id);
+    names = kept.map((r) => r.username).sort();
   }
   const now = Date.now();
   await ctx.env.DB.batch([
