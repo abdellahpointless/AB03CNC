@@ -3547,28 +3547,38 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const zTip = g.top - g.r;
         // Every facet of its band (the rounds and the blends at its corners) is a round's, made or not: never a chamfer
         // for the graver (it ran round a round when no corner-rounding mill was there: hunt R2B-7).
-        for (const l of g.loops) {
+        const bands = g.loops.map((l) => {
           const own: Region = Math.sign(signedArea(l.wall)) > 0 ? [l.wall] : [[...l.wall].reverse()];
           const band = Math.sign(signedArea(l.wall)) > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05));
           for (let k = 0; k * 9 < P.length; k++) {
             const z = (P[k * 9 + 2] + P[k * 9 + 5] + P[k * 9 + 8]) / 3;
             if (z >= zTip - 0.01 && z <= g.top + 0.01 && inside(band, [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]) !== 0) roundTris.add(k);
           }
-        }
+          return band;
+        });
+        // A loop no corner-rounding mill makes here is left sharp on purpose, as the inside corners at a mill's radius
+        // are: no clamping more steps it off from the sides (two did once the graver no longer ran round it: hunt R3A),
+        // and the shapes list names it (roundNotes).
+        const made = new Set<number>();
+        const leave = () => g.loops.forEach((_, j) => made.has(j) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: bands[j] }));
         const tool = udms.find((u) => Math.abs((roundingOf(u) ?? 0) - g.r) < 0.01 && u.length >= stockTop - zTip + 2);
         if (!tool) {
           needOnce({ category: 'fraise rayon', diameter: Math.round(2 * g.r + 6), minLength: Math.ceil(stockTop - zTip + 2), why: { key: 'round', r: Math.round(g.r * 100) / 100, count: g.faces.length } });
+          leave();
           continue;
         }
         const rho = tool.diameter / 2 - g.r;
-        if (zTip < jawLimit + 0.5 || rho < 0.5) continue;
+        if (zTip < jawLimit + 0.5 || rho < 0.5) {
+          leave();
+          continue;
+        }
         // Clear of the part: the tip at its level, the body over the edge's top.
         const atTip = offset(slice(P, zTip + 0.02), rho - 0.03);
         let over: Region = [];
         for (let z = g.top + 0.05; z <= Math.max(g.top + 0.05, 0); z += 0.5) over = union(over, slice(P, z));
         const body = over.length ? offset(over, tool.diameter / 2 - 0.03) : [];
         const grown = offset(slice(P, zTip - 0.05), rho);
-        for (const l of g.loops) {
+        for (const [j, l] of g.loops.entries()) {
           // Its path: the grown loop nearest it (as far as the tip's radius), the same way round.
           const sign = Math.sign(signedArea(l.wall));
           const q = grown
@@ -3590,7 +3600,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const ring = [mid, ...pts.slice(longest + 1), ...pts.slice(0, longest + 1), mid];
           (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: ring });
           rounded = [...(rounded ?? []), ...g.faces];
+          made.add(j);
         }
+        leave();
       }
       for (const [tool, paths] of byTool) ops.push(rounding(tool, paths, mat, limits, plane));
     }

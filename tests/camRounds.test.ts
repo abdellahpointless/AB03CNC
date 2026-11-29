@@ -68,6 +68,11 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     // Its facets are a round's, not a chamfer: no graver round them (hunt R2B-7).
     expect(r.setups.flatMap((s) => s.ops).some((o) => o.name === 'FASE')).toBe(false);
   }, 240_000);
+  it('aluminium with the app\'s auto stock (+4, +4, +7): the edges left sharp on purpose, no side clamping steps them off (two did: hunt R3A)', async () => {
+    const r = await plan('rnd-top-r3', 'ALU', [], { raw: [54, 40, 27] });
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(true);
+  }, 240_000);
   it('a pocket\'s rim rounded R2: asked for when no R2 mill, made inside the pocket with one in the machine', async () => {
     const none = await plan('rnd-pocket-rim-r2', 'POM');
     expect(rounding(none)).toEqual([]);
