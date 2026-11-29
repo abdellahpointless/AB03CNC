@@ -103,7 +103,8 @@ export default function DailyReport() {
         [t('daily.notDone'), count('MISSED'), count('MISSED') > 0],
         [t('daily.calesIssues'), count('CALES_MISSING') + count('CALES_DAMAGED'), count('CALES_MISSING') + count('CALES_DAMAGED') > 0],
         [t('daily.taken'), data.taken.reduce((n, r) => n + r.count, 0), false],
-        [t('daily.people'), people.length, false],
+        // People with a check confirmed (the table also lists those only reported as not doing theirs: hunt R2D-2).
+        [t('daily.people'), people.filter((p) => p.done > 0).length, false],
       ]
     : [];
 
