@@ -273,6 +273,7 @@ registerTurkish(
     [/^T-number (.+) is already used by another tool!$/, (n) => `T numarası ${n} zaten başka bir takımda kullanılıyor!`],
     [/^Slot (\d+) is past the last slot of this machine \((\d+)\)$/, (n, max) => `${n}. cep bu tezgahın son cebinden (${max}) sonra geliyor.`],
     [/^Slot (\d+) already holds T(\d+)$/, (n, t) => `${n}. cepte zaten T${t} var.`],
+    [/^(.+?): Slot (\d+) already holds T(\d+)$/, (m, n, t) => `${m}: ${n}. cepte zaten T${t} var.`],
 
     // ---- http.ts: generic validators (keep these last) ----
     [/^(.+) must be a string$/, (f) => `${field(f)} metin olmalıdır.`],

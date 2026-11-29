@@ -1,7 +1,7 @@
 import { HttpError, json, readJson } from '../http';
 import { bumpStmt, newId, type Ctx } from '../context';
 import { assertNotMasterUsername, hashPassword, requirePassword, validateUsername } from '../auth';
-import { MAX_TOOLS_PER_MACHINE, bulkInsertToolsStmt, normalizeImportedTool, parseTool, validateMachine } from './tools';
+import { MAX_TOOLS_PER_MACHINE, bulkInsertToolsStmt, normalizeImportedTool, parseTool, slotClash, validateMachine } from './tools';
 import { codeStatements, historyInsertStatements, normalizeHistory, parseCode } from './history';
 import { validateSap } from './parts';
 import { DEFAULT_SAVED_SECONDS } from './analytics';
@@ -126,9 +126,9 @@ export async function handleImportToolsExcel(ctx: Ctx): Promise<Response> {
       return tool;
     });
 
-    const { results: existing } = await ctx.env.DB.prepare('SELECT id, number, sort_order FROM tools WHERE machine = ?')
+    const { results: existing } = await ctx.env.DB.prepare('SELECT id, number, pocket, category, sort_order FROM tools WHERE machine = ?')
       .bind(machine)
-      .all<{ id: string; number: number; sort_order: number }>();
+      .all<{ id: string; number: number; pocket: number | null; category: string; sort_order: number }>();
     const idByNumber = new Map<number, string>();
     for (const e of existing) if (!idByNumber.has(e.number)) idByNumber.set(e.number, e.id);
     const maxOrder = existing.reduce((m, e) => Math.max(m, e.sort_order), -1);
@@ -152,6 +152,9 @@ export async function handleImportToolsExcel(ctx: Ctx): Promise<Response> {
         throw new HttpError(400, `${machine}: a machine can hold at most ${MAX_TOOLS_PER_MACHINE} tools`);
       }
     }
+    // One tool per slot, as every other save (hunt R2A-4); replace keeps none of the machine's rows.
+    const clash = slotClash(mode === 'replace' ? [] : existing, tools);
+    if (clash) throw new HttpError(409, `${machine}: ${clash}`);
     stmts.push(bulkInsertToolsStmt(ctx.env, machine, tools, ctx.user!.username, startOrder));
     summary.push({ machine, added: tools.length - updated, updated, total: tools.length });
   }

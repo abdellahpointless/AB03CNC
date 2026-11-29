@@ -5,6 +5,7 @@ import { HttpError } from '../http';
 import type { AuthedUser, Ctx } from '../context';
 import { handleGetCatalog, handleSaveCatalog } from '../routes/catalog';
 import { handleBatchTools, handlePutTool } from '../routes/tools';
+import { handleImportToolsExcel } from '../routes/admin';
 import { featuresOfApiPath } from '../../src/regions';
 
 // Türkiye's tool database (A032-A034): admins replace it; everyone else adds a tool to a machine only from it.
@@ -128,5 +129,16 @@ describe('one tool per slot, and no T0 (hunt D1-6)', () => {
     expect((await batch([{ id: 'b25', ...tool, number: 25, pocket: 20 }])).status).toBe(409);
     expect((await batch([{ id: 'b26', ...tool, number: 26, pocket: 26 }, { id: 'b27', ...tool, number: 27, pocket: 26 }])).status).toBe(409);
     expect((await batch([{ id: 'b28', ...tool, number: 28, pocket: 28 }])).status).toBe(200);
+  });
+
+  it("holds for the Excel import too (hunt R2A-4)", async () => {
+    await features({ toolCatalog: false });
+    const xl = (mode: string, tools: object[]) => call(handleImportToolsExcel, admin, { method: 'POST', body: { mode, machines: { 'HAAS-F': tools } } });
+    expect(await xl('update', [{ ...tool, number: 40, pocket: 40 }, { ...tool, number: 41, pocket: 40 }])).toEqual({ status: 409, data: 'HAAS-F: Slot 40 already holds T40' });
+    expect(await xl('update', [{ ...tool, number: 42, pocket: 20 }])).toEqual({ status: 409, data: 'HAAS-F: Slot 20 already holds T20' });
+    // The same T-number takes its own row's place; replace keeps none of the machine's tools.
+    expect((await xl('update', [{ ...tool, number: 20, pocket: 20, diameter: 9 }])).status).toBe(200);
+    expect((await xl('replace', [{ ...tool, number: 42, pocket: 20 }])).status).toBe(200);
+    await features({ toolCatalog: true });
   });
 });

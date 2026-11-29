@@ -112,6 +112,20 @@ export function normalizeImportedTool(raw: any, index: number): Tool | null {
 }
 
 /** One statement that inserts/updates many tools for a machine (keeps array order as sort order). */
+type SlotRow = { id: string; number: number; pocket: number | null; category: string };
+/** One tool per slot (hunt D1-6): why these tools may not join the machine's rows, or null. A tool of the same T-number or id
+ *  replaces its row instead of sharing the slot. */
+export function slotClash(rows: SlotRow[], tools: Tool[]): string | null {
+  for (const [k, tool] of tools.entries()) {
+    if (tool.category === 'empty') continue;
+    const slot = tool.pocket ?? tool.number;
+    const other = rows.find((r) => r.id !== tool.id && r.number !== tool.number && r.category !== 'empty' && (r.pocket ?? r.number) === slot && !tools.some((t) => t.number === r.number || t.id === r.id))
+      ?? tools.find((t, j) => j < k && t.category !== 'empty' && (t.pocket ?? t.number) === slot);
+    if (other) return `Slot ${slot} already holds T${other.number}`;
+  }
+  return null;
+}
+
 export function bulkInsertToolsStmt(env: Env, machine: string, tools: Tool[], username: string, startOrder = 0): D1PreparedStatement {
   const payload = tools.map((t) => ({
     id: t.id,
@@ -255,14 +269,8 @@ export async function handleBatchTools(ctx: Ctx): Promise<Response> {
   const { results: rows } = await ctx.env.DB.prepare('SELECT id, number, pocket, category, sort_order FROM tools WHERE machine = ?')
     .bind(machine)
     .all<{ id: string; number: number; pocket: number | null; category: string; sort_order: number }>();
-  // One tool per slot (hunt D1-6): a new one in a slot another tool holds is refused (one of the same T-number it replaces).
-  for (const [k, tool] of tools.entries()) {
-    if (tool.category === 'empty') continue;
-    const slot = tool.pocket ?? tool.number;
-    const other = rows.find((r) => r.id !== tool.id && r.number !== tool.number && r.category !== 'empty' && (r.pocket ?? r.number) === slot && !tools.some((t) => t.number === r.number || t.id === r.id))
-      ?? tools.find((t, j) => j < k && t.category !== 'empty' && (t.pocket ?? t.number) === slot);
-    if (other) throw new HttpError(409, `Slot ${slot} already holds T${other.number}`);
-  }
+  const clash = slotClash(rows, tools);
+  if (clash) throw new HttpError(409, clash);
   const byId = new Map<string, { id: string; number: number; sort_order: number }>(rows.map((r) => [r.id, r]));
   const byNumber = new Map<number, { id: string; number: number; sort_order: number }>();
   for (const r of rows) if (!byNumber.has(r.number)) byNumber.set(r.number, r);
