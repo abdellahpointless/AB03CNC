@@ -2829,6 +2829,10 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
   return (
     <section aria-labelledby={`clamp${n}-title`} className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
       <h3 id={`clamp${n}-title`} className="section-label">{t('camAi.clamp1.title')}</h3>
+      {/* Held in the POM nest: no parallels nor thickness to choose there (they were offered: hunt B1-11). */}
+      {made.notes.some((x) => /POM-NEST/.test(x)) ? (
+        <p className="text-[var(--text-primary)]">{t('camAi.sim.nest')}</p>
+      ) : (<>
       <p className="text-[var(--text-primary)]">
         {made.onJaw !== undefined ? t('camAi.clamp1.onJaw', { depth: fmt(made.onJaw, 1), grip: fmt(made.grip, 0) }) : made.step !== undefined ? t('camAi.clamp1.onStep', { cale: fmt(made.cale, 0), depth: fmt(made.step, 1), grip: fmt(made.grip, 0) }) : made.cale === 0 ? t('camAi.clamp1.onTable') : t('camAi.clamp1.on', { cale: fmt(made.cale, 0), grip: fmt(made.grip, 0) })}
       </p>
@@ -2875,6 +2879,7 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
         </div>
       )}
       {'cale' in now && now.cale === 0 && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.clamp1.noneWarn')}</p>}
+      </>)}
       <p className="text-xs text-[var(--text-secondary)]">{t('camAi.clamp1.laterHint')}</p>
     </section>
   );
