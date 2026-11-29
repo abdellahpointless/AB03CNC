@@ -948,7 +948,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const holdAt = holdOther && prep ? [...prep.layouts.keys()].sort((a, b) => Number(prep.layouts[a].spin) - Number(prep.layouts[b].spin)).find((i) => prep.layouts[i].side === holdOther.side) ?? -1 : -1;
   const ok = !!verdict?.ok;
   // What still stands before the program can be made (the status bar says it).
-  const next = !prep ? 'model' : !partType ? 'partType' : !locked1 ? 'setup1' : !locked2 ? 'setup2' : !raw || under1 === 'tooThin' || topThin ? 'stock' : !machine || !tools.length || wrongCooling ? 'machine' : !templatesFor ? 'material' : refused1 ? 'clamp' : null;
+  const next = !prep ? 'model' : !partType ? 'partType' : !locked1 ? 'setup1' : !locked2 ? 'setup2' : !raw || under1 === 'tooThin' || topThin ? 'stock' : !machine || !tools.length ? 'machine' : wrongCooling ? 'cooling' : !templatesFor ? 'material' : refused1 ? 'clamp' : null;
   // A setup picked again after a program was made: that program is no longer the one shown.
   const unlock = (k: 0 | 1) => {
     if (k === 0) {

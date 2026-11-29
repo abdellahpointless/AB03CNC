@@ -102,6 +102,7 @@ const cam: Translation<typeof en> = {
         setup2: 'Sıradaki: bağlama 2’nin üst yüzünü seçip onaylayın.',
         stock: 'Sıradaki: ham ölçülerini kontrol edin.',
         machine: 'Sıradaki: envanterinde takım olan bir tezgah seçin (Parça).',
+        cooling: 'Sıradaki: bu tezgahın soğutması bu malzemenin istediği değil: başka bir tezgah ya da malzeme seçin (Parça).',
         material: 'Sıradaki: malzeme şablonlarını seçin (Parça).',
         clamp: 'Sıradaki: bağlama 1’in paralelleri parçayı tutamaz: başka seçin (Bağlama 1).',
       },
