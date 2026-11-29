@@ -1707,7 +1707,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   {t('camAi.stock.auto')}
                 </button>
                 {!autoStock && (
-                  <fieldset className="space-y-2" disabled={busy}>
+                  <fieldset
+                    className="space-y-2"
+                    disabled={busy}
+                    // Over a made program the first touch or key asks first and changes nothing: typed per key, the
+                    // question took the keys after the first ('13' became 1: hunt R2C-2).
+                    onPointerDownCapture={(e) => { if (result && !dialog && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); choose(() => {}); } }}
+                    onKeyDownCapture={(e) => { if (result && !dialog && (e.target as HTMLElement).tagName === 'INPUT' && e.key.length === 1) { e.preventDefault(); choose(() => {}); } }}
+                  >
                     <legend className="sr-only">{t('camAi.stock.manual')}</legend>
                     <div className="inline-flex rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={t('camAi.stock.manual')}>
                       {(['total', 'side'] as const).map((m) => (
