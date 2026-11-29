@@ -156,7 +156,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       // Signed in as someone else in another tab (the session cookie is shared): this tab would save under that name while
       // showing this one. Reload as the session's person before anything else is sent (hunt R3C-1).
       if (res.user && res.user.id !== user.id) {
-        window.location.reload();
+        // At most one reload a minute: if the sign-in still disagrees after one, stop syncing rather than loop.
+        let last = 0;
+        try { last = Number(sessionStorage.getItem('cnc-user-reload')) || 0; sessionStorage.setItem('cnc-user-reload', String(Date.now())); } catch { /* private window */ }
+        if (Date.now() - last > 60_000) window.location.reload();
         return;
       }
       setVersions(res.versions);
