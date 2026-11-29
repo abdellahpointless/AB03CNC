@@ -390,11 +390,11 @@ export interface Need {
 
 /** What CAM AI did not program (camAi.note.* on the page). */
 export interface CamNote {
-  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'clampNest' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft';
-  /** shapeLeft, shapeNoReach, roundLeft: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
+  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'clampNest' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt';
+  /** shapeLeft, shapeNoReach, roundLeft, holeShortAt: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
   shape?: string;
   size?: string;
-  /** shapeLeft, shapeNoReach, roundLeft: the shape's index (recognizeFaces' features of the model, as the page lists them). */
+  /** shapeLeft, shapeNoReach, roundLeft, holeShortAt: the shape's index (recognizeFaces' features of the model, as the page lists them). */
   i?: number;
   side?: string;
   /** The clamping (1, 2, ...) and the designer's parallels (mm) a clamp note is about. */

@@ -739,6 +739,7 @@ const cam = {
       jawWall: 'Side {{side}}: where a pocket opens onto a face the vise holds, a wall under 0.1 mm thick stays across it, up to 0.5 mm above the jaw tops ({{mm3}} mm³; no tool may go there): to take off by hand',
       holeShort_one: '{{count}} through hole ends over a parallel or the nest floor, so it does not come out at its full Ø at the bottom: drill it through by hand',
       holeShort_other: '{{count}} through holes end over a parallel or the nest floor, so they do not come out at their full Ø at the bottom: drill them through by hand',
+      holeShortAt: '{{shape}} {{size}} ends over a parallel or the nest floor, so it does not come out at its full Ø at the bottom (about {{mm3}} mm³ left): drill it through by hand',
       clampRefused: 'Clamping {{setup}}: {{cale}} mm parallels cannot hold the part here (the jaws would grip under 3 mm, all of it, or over its top; 0 mm: on the table, they grip 45): CAM AI used its own',
       clampAsk: 'Clamping {{setup}}: no parallels (the part on the jaws’ step) waits for the shop’s answer on what the part rests on: CAM AI used its own parallels',
       moveRefused: 'Clamping {{setup}}: the Ø{{d}} drill’s holes cannot be drilled with {{side}} up (that clamping does not reach them): drilled where CAM AI had them',

@@ -98,3 +98,17 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(note!.mm3).toBeLessThan(85);
   }, 240_000);
 });
+
+describe('a through hole drilled short over a parallel (hunt R2B-10)', () => {
+  it('moved to OP20, where it ends over a parallel: named on its shape with what is left, not only counted', async () => {
+    const all = modelShapes(await input('rnd-top-r3', 'POM'))!;
+    const hole = all.findIndex((s) => s.kind === 'hole' && s.through);
+    const base = await plan('rnd-top-r3', 'POM');
+    expect(base.notes.some((n) => n.key === 'holeShortAt' || n.key === 'holeShort')).toBe(false);
+    const r = await plan('rnd-top-r3', 'POM', [], { moveShapes: [{ i: hole, to: 'Z-' }] });
+    const note = r.notes.find((n) => n.key === 'holeShortAt');
+    expect(note).toMatchObject({ i: hole, shape: 'hole' });
+    expect(note!.mm3).toBeGreaterThan(5);
+    expect(r.notes.some((n) => n.key === 'holeShort')).toBe(false);
+  }, 240_000);
+});

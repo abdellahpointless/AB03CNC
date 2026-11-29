@@ -2074,8 +2074,9 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   // A STEP model's shapes (recognize.ts), each checked: the material the program leaves in one is named on it.
   // The general undercut note goes where they name what it is.
   const shapes = shapeNotes(input, r.pose, check.pieces);
-  const rounds = roundNotes(input, r, new Set(shapes.map((n) => n.i!)));
-  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || (shapes.length > 0 && n.key === 'undercut');
+  const named = new Set(shapes.map((n) => n.i!));
+  const rounds = roundNotes(input, r, named);
+  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
   return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds], code, check };
 }
 
@@ -3882,7 +3883,21 @@ function planFor(input: CamInput, vertical: number): CamResult {
       })
     : [];
   const short = [...drilled.values()].filter((rest) => rest > 0).length;
-  if (short) notes.push({ key: 'holeShort', count: short });
+  // A STEP model's through hole drilled short is named on its shape, with what its drill point leaves (about 2/3 of the
+  // hole's section along the narrow end): the check is blind to so thin a ring (hunt R2B-10). The rest are counted.
+  const named = new Set<string>();
+  for (const [k, rest] of drilled) {
+    if (!(rest > 0) || !shapes) continue;
+    const [axis, at, r40] = k.split(':');
+    const c = at.split(',').map(Number);
+    const i = shapes.findIndex((f) => f.kind === 'hole' && f.through && f.axis && f.at && f.d && 'XYZ'.indexOf(f.axis) === Number(axis) && Math.abs(f.d * 20 - Number(r40)) <= 1
+      && [0, 1, 2].filter((a) => a !== Number(axis)).every((a, j) => Math.abs((f.at![j] + c0[a]) * 20 - c[a]) <= 1));
+    if (i < 0) continue;
+    const f = shapes[i];
+    notes.push({ key: 'holeShortAt', shape: f.kind, size: shapeSize(f), i, mm3: Math.max(1, Math.round(((2 / 3) * Math.PI * (f.d! / 2) ** 2 * rest))) });
+    named.add(k);
+  }
+  if (short > named.size) notes.push({ key: 'holeShort', count: short - named.size });
   return { code: post(input, setups, size, raw), setups, missing, notes, size, raw, pose, blank: { lo: rawLo, hi: rawHi }, short, centred: !!input.centred, corners: cornersOut };
 }
 

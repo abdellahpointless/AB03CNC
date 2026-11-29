@@ -742,6 +742,7 @@ const cam: Translation<typeof en> = {
       jawWall: '{{side}} yüzü: mengenenin tuttuğu yüze açılan cebin önünde, çene üstlerinin 0,5 mm üstüne kadar 0,1 mm’den ince bir duvar kalıyor ({{mm3}} mm³; oraya takım giremez): elle alınacak',
       holeShort_one: '{{count}} boydan boya delik bir paralelin veya yuva tabanının üstünde bitiyor, bu yüzden altta tam çapında çıkmıyor: elle delip geçirin',
       holeShort_other: '{{count}} boydan boya delik bir paralelin veya yuva tabanının üstünde bitiyor, bu yüzden altta tam çaplarında çıkmıyor: elle delip geçirin',
+      holeShortAt: '{{shape}} {{size}} bir paralelin ya da yuvanın tabanının üstünde bitiyor, alt tarafta tam çapında çıkmıyor (yaklaşık {{mm3}} mm³ kalıyor): elle delip geçirin',
       clampRefused: '{{setup}}. bağlama: {{cale}} mm paralel parçayı burada tutamaz (çeneler 3 mm’den az, parçanın tamamını ya da üstünü tutar; 0 mm: tablada, 45 mm tutar): CAM AI kendi seçimini kullandı',
       clampAsk: '{{setup}}. bağlama: paralelsiz (parça çene basamağında) atölyenin parçanın neye oturduğu cevabını bekliyor: CAM AI kendi paralelini kullandı',
       moveRefused: '{{setup}}. bağlama: Ø{{d}} matkabın delikleri {{side}} yukarıdayken delinemez (o bağlama ulaşamıyor): CAM AI’ın seçtiği yerde delinir',
