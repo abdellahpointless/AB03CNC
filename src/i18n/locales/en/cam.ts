@@ -261,6 +261,8 @@ const cam = {
     open: {
       menu: 'Open a program…',
       close: 'Close the program',
+      closeAskTitle: 'Close the program?',
+      closeAskBody: 'Its changes by hand are thrown away. Download it first if you want to keep them.',
       locked_one: '{{count}} tool into the vise',
       locked_other: '{{count}} tools into the vise',
       lockedCales_one: '{{count}} tool into a parallel',

@@ -714,16 +714,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   generateRef.current = generate;
   const result = run.state === 'done' ? run.result : null;
   // Leaving CAM AI (back, or Send to the remapper) keeps nothing of it: with a program made or being made, asked first.
-  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean; change?: boolean } | null>(null);
+  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; send: boolean; fresh?: boolean; change?: boolean; close?: boolean } | null>(null);
   // An opened program too (its changes by hand go with it: hunt B1-12).
   const leave = (go: () => void, send = false) => (result || busy || opened ? setLeaveAsk({ go, send }) : go());
-  // Reload or closing the tab with a program made or being made: the browser asks first (hunt A1-5).
-  useEffect(() => {
-    if (!result && !busy) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [result, busy]);
   // New program over a program made: asked first, as leaving (the dialog's choices replace it at once; hunt A1-2).
   const askNew = (opener?: HTMLElement | null) => (result ? setLeaveAsk({ go: () => openDialog(opener ?? undefined), send: false, fresh: true }) : openDialog(opener ?? undefined));
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
@@ -818,6 +811,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   }, [sel.kind, sel.kind === 'setup' ? sel.i : -1]);
   // A program opened from a file (an engineer's): shown and changed by hand in its own view (CamOpened).
   const [opened, setOpened] = useState<{ name: string; code: string } | null>(null);
+  // Reload or closing the tab with a program made or being made, or one opened: the browser asks first (hunts A1-5, R2A-6).
+  useEffect(() => {
+    if (!result && !busy && !opened) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [result, busy, opened]);
   const [openError, setOpenError] = useState(false);
   const programRef = useRef<HTMLInputElement>(null);
   const openProgram = async (file: File | undefined) => {
@@ -1843,7 +1843,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   if (opened)
     return (
       <>
-        <CamOpened name={opened.name} code={opened.code} model={model} machine={machine} onSend={(...a) => leave(() => onSend(...a), true)} onExit={() => leave(onExit)} onClose={() => setOpened(null)} />
+        <CamOpened name={opened.name} code={opened.code} model={model} machine={machine} onSend={(...a) => leave(() => onSend(...a), true)} onExit={() => leave(onExit)} onClose={(changed) => (changed ? setLeaveAsk({ go: () => setOpened(null), send: false, close: true }) : setOpened(null))} />
         {leaveDialog()}
       </>
     );
@@ -2531,8 +2531,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
           <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[26rem] max-w-[calc(100vw-2rem)] p-5 space-y-4">
-            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(leaveAsk?.change ? 'camAi.ws.changeAskTitle' : leaveAsk?.fresh ? 'camAi.ws.newAskTitle' : 'camAi.ws.leaveTitle')}</Dialog.Title>
-            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(leaveAsk?.change ? 'camAi.ws.changeAskBody' : leaveAsk?.fresh ? 'camAi.ws.newAskBody' : 'camAi.ws.leaveBody')}</Dialog.Description>
+            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(leaveAsk?.close ? 'camAi.open.closeAskTitle' : leaveAsk?.change ? 'camAi.ws.changeAskTitle' : leaveAsk?.fresh ? 'camAi.ws.newAskTitle' : 'camAi.ws.leaveTitle')}</Dialog.Title>
+            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(leaveAsk?.close ? 'camAi.open.closeAskBody' : leaveAsk?.change ? 'camAi.ws.changeAskBody' : leaveAsk?.fresh ? 'camAi.ws.newAskBody' : 'camAi.ws.leaveBody')}</Dialog.Description>
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>
                 <button type="button" className="btn-secondary text-xs min-h-11 px-4">{t('camAi.ws.leaveStay')}</button>
@@ -2546,7 +2546,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   go?.();
                 }}
               >
-                {leaveAsk?.send ? t('camAi.send') : leaveAsk?.change ? t('camAi.ws.changeAskGo') : leaveAsk?.fresh ? t('camAi.ws.new') : t('camAi.ws.leaveConfirm')}
+                {leaveAsk?.send ? t('camAi.send') : leaveAsk?.close ? t('camAi.open.close') : leaveAsk?.change ? t('camAi.ws.changeAskGo') : leaveAsk?.fresh ? t('camAi.ws.new') : t('camAi.ws.leaveConfirm')}
               </button>
             </div>
           </Dialog.Content>

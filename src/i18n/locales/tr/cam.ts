@@ -264,6 +264,8 @@ const cam: Translation<typeof en> = {
     open: {
       menu: 'Bir program aç…',
       close: 'Programı kapat',
+      closeAskTitle: 'Program kapatılsın mı?',
+      closeAskBody: 'Elle yapılan değişiklikleri silinir. Saklamak isterseniz önce indirin.',
       locked_one: '{{count}} takım mengeneye giriyor',
       locked_other: '{{count}} takım mengeneye giriyor',
       lockedCales_one: '{{count}} takım paralele giriyor',

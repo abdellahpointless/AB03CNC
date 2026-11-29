@@ -45,7 +45,8 @@ export default function CamOpened({
   machine: { id: string; name: string; brand?: string } | undefined;
   onSend: (code: string, fileName: string, machine: string) => void;
   onExit: () => void;
-  onClose: () => void;
+  /** Whether it has changes by hand (asked first, then: hunt R2A-7). */
+  onClose: (changed: boolean) => void;
 }) {
   const { t } = useTranslation(['cam', 'remapper']);
   // Every change by hand, the last first undone.
@@ -159,7 +160,7 @@ export default function CamOpened({
           <Popover.Portal>
             <Popover.Content align="end" sideOffset={6} className="cam-pop z-[1000] w-64 p-1">
               <Popover.Close asChild>
-                <button type="button" className="no-glass w-full flex items-center gap-2.5 h-9 px-2.5 rounded-[6px] text-[13px] text-left hover:bg-[rgba(var(--ov),0.08)]" onClick={onClose}>
+                <button type="button" className="no-glass w-full flex items-center gap-2.5 h-9 px-2.5 rounded-[6px] text-[13px] text-left hover:bg-[rgba(var(--ov),0.08)]" onClick={() => onClose(changes > 0)}>
                   <X size={16} stroke={1.6} aria-hidden /> {t('camAi.open.close')}
                 </button>
               </Popover.Close>
