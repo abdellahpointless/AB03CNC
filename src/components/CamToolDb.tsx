@@ -7,6 +7,10 @@ import { fmtNumber as fmt } from '../i18n/format';
 import { api } from '../lib/api';
 import { LIBRARY } from '../lib/cam/tools';
 import { ADDABLE, cleanDbTool, codeOf, FAMILIES, KINDS_OF, searchNeedle, type DbCut, type DbTool, type ToolDb } from '../lib/cam/toolDb';
+
+/** Planned with, but added in Tool Inventory under this category (a corner-rounding mill's radius is read from its
+ *  description, e.g. R2): not here (hunt R2B-6). */
+const IN_INVENTORY: Record<string, string> = { UDM: 'fraise rayon', KF: 'fraise boule' };
 import type { Family, TemplateKind, TemplateTool } from '../lib/cam/templates';
 
 /*
@@ -240,7 +244,7 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
                 <section key={type} className="mb-3">
                   <h3 className="px-2 pt-2.5 pb-1 text-xs font-semibold text-[var(--text-secondary)]">
                     {typeName(type)} <span className="font-normal">· {type} · {rs.length}</span>
-                    {!(type in ADDABLE) && <span className="font-normal"> · {t('camAi.db.notPlanned')}</span>}
+                    {type in IN_INVENTORY ? <span className="font-normal"> · {t('camAi.db.inInventory', { category: IN_INVENTORY[type] })}</span> : !(type in ADDABLE) && <span className="font-normal"> · {t('camAi.db.notPlanned')}</span>}
                   </h3>
                   {rs.map((r) => (
                     <button

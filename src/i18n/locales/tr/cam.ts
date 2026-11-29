@@ -213,6 +213,7 @@ const cam: Translation<typeof en> = {
       exists: 'Bu takım veritabanında zaten var.',
       none: 'Eşleşen takım yok.',
       notPlanned: 'yalnızca gösterilir, CAM AI bunlarla henüz program yapmaz',
+      inInventory: 'CAM AI bunlarla planlar: Takım Listesi’nde “{{category}}” kategorisiyle ekleyin (köşe radyüslü frezede radyüs açıklamada yazılı olsun, örn. R2)',
       long: '{{mm}} mm boy',
       editor: 'Seçilen takım',
       pick: 'Kesme verilerini görmek ve değiştirmek için bir takım seçin veya bir takım ekleyin.',
