@@ -987,6 +987,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         setShapeIgnore([]);
         setShapeMove([]);
         setAccepted(false);
+        // Its paths go from the view too (they stayed drawn: hunt R2C).
+        setLive(NO_LIVE);
+        setGhosts([]);
       }
     };
     // A program made goes with a change of the part's settings: asked first (in New program, asked when it opened): hunt B1-13.
