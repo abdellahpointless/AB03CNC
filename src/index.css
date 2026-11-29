@@ -324,6 +324,11 @@ button > * {
   z-index: 2;
 }
 
+/* An icon in a button keeps its size when the row is narrow (squashed to 0 px: hunt R2D-5). */
+button > svg {
+  flex-shrink: 0;
+}
+
 .btn-primary {
   border-radius: var(--radius-md);
   background: linear-gradient(180deg, #4880ed 0%, var(--blue-500) 50%, var(--blue-600) 100%);

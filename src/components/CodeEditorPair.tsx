@@ -725,7 +725,7 @@ export default function CodeEditorPair({
               )}
             </div>
             
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => {
                   // Switched off for the country: show what is coming. Beta-locked people only get the title.
