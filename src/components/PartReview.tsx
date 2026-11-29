@@ -259,7 +259,8 @@ export default function PartReview() {
                   <th className="pb-2.5 font-semibold">{t('review.columns.kind')}</th>
                   <th className="pb-2.5 font-semibold text-right">{t('review.columns.value')}</th>
                   <th className="pb-2.5 font-semibold">{t('review.columns.submittedDate')}</th>
-                  <th className="pb-2.5 font-semibold text-right">{t('review.columns.action')}</th>
+                  {/* On a phone the table scrolls sideways: Approve / Reject stay pinned on screen (hunt E1-10). */}
+                  <th className="pb-2.5 font-semibold text-right max-sm:sticky max-sm:right-0 max-sm:bg-[var(--bg-card)] max-sm:!pl-2">{t('review.columns.action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] font-mono">
@@ -305,7 +306,7 @@ export default function PartReview() {
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 text-right">
+                      <td className="py-3 text-right max-sm:sticky max-sm:right-0 max-sm:bg-[var(--bg-card)] max-sm:!pl-2">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
