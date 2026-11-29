@@ -86,8 +86,11 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
   }, 240_000);
   it("a pocket ignored: its rim is not rounded either (the mill plunged 2 mm into its solid stock: hunt R2B-2)", async () => {
-    const pocket = modelShapes(await input('rnd-pocket-rim-r2', 'POM', [R2]))!.findIndex((s) => s.kind === 'pocket');
+    const shapes = modelShapes(await input('rnd-pocket-rim-r2', 'POM', [R2]))!;
+    const pocket = shapes.findIndex((s) => s.kind === 'pocket');
     expect(pocket).toBeGreaterThanOrEqual(0);
+    // Its rim listed as a rounded edge of its own, as an outline's is (hunt R2B-9).
+    expect(shapes.filter((s) => s.kind === 'round')).toMatchObject([{ r: 2, count: 4 }]);
     const r = await plan('rnd-pocket-rim-r2', 'POM', [R2], { ignoreShapes: [pocket] });
     expect(rounding(r)).toEqual([]);
     expect(r.check.collisions).toBe(0);

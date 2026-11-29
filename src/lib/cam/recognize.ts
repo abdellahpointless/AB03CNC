@@ -792,6 +792,9 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
     // Through: along its side's axis as far as its walls go; else from its floor up to the top of the walls round it.
     const zs = gf.flatMap((f) => f.tris.flatMap((t) => [0, 1, 2].map((c) => T[t * 9 + c * 3 + 2])));
     const [z0, z1] = r.through ? (zs.length ? [Math.max(r.h, Math.min(...zs)), Math.min(r.top, Math.max(...zs))] : [r.h, r.top]) : [r.h, wallTop(r)];
+    // Its mouth's rounds (across its axis, a quarter round at most, or their corner blends) are an edge's, listed by
+    // themselves (6) as an outline's are; the room stays this shape's (hunt R2B-9).
+    const rim = (f: ExactFace) => (f.kind === 'cylinder' && !f.concave && f.r! <= EDGE_R && (f.span ?? 360) <= 91 && Math.abs(apply(r.R, f.n)[2]) < 1e-3) || blendR(f) !== undefined;
     const corner = mineFaces.filter((f) => f.kind === 'cylinder' && f.concave && axisOf(apply(r.R, f.n)) === 2 && (f.span ?? 360) <= 181).map((f) => f.r!);
     let width = kind === 'slot' ? (r.width ?? keyway(r, gf) ?? slotWidth(r, gf)) : undefined;
     const minCorner = corner.length ? Math.min(...corner) : 0;
@@ -837,7 +840,7 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       : {
           kind,
           from: [...from].sort(),
-          faces: fs,
+          faces: kind === 'slope' ? fs : fs.filter((id) => !rim(byId.get(id)!)),
           box: snap(boxOf(Rt, [e.lo[0], e.lo[1], mouth ? r.h : z0], [e.hi[0], e.hi[1], z1]), gf, P),
           ...(kind === 'slope' ? { angle } : mouth ? { depth: mouth.depth } : r.through ? { through: true } : { depth: r3(z1 - r.h) }),
           ...(corner.length && kind !== 'slope' ? { corner: r3(minCorner) } : {}),
