@@ -49,8 +49,10 @@ export default function CalesStock() {
     try {
       await fn();
       await load();
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -378,7 +380,8 @@ ${low.map((r) => `<tr>${cell(`${r.height} mm`)}${cell(r.stock, true)}${cell(r.ne
                               onBlur={(e) => {
                                 const el = e.currentTarget;
                                 if (el.value === '') el.value = String(q);
-                                else if (Number(el.value) !== q) void run(`qty:${h}`, () => setCalesStock(h, Number(el.value)));
+                                // A refused value goes back to the saved one, the error says why (hunt E1-6).
+                                else if (Number(el.value) !== q) void run(`qty:${h}`, () => setCalesStock(h, Number(el.value))).then((ok) => ok || (el.value = String(q)));
                               }}
                             />
                           </td>
