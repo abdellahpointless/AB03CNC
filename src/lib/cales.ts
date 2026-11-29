@@ -69,7 +69,10 @@ export function lowStock(stock: StockRow[]) {
     .map((r) => ({ ...r, need: MIN_SPARE - r.stock }));
 }
 
-/** What to order per size, in single cales: every pair still missing or damaged on any machine, less the general stock. */
+/**
+ * The order sheet per size, in single cales: what brings the general stock back to MIN_SPARE, as the page and its PDF
+ * say (the owner, 2026-11-29: they gave other numbers, hunt E1-1); what is missing or damaged on the machines beside it.
+ */
 export function orderRows(state: CaleRow[], stock: StockRow[]) {
   const spare = new Map(stock.map((s) => [s.height, s.qty]));
   return CALE_HEIGHTS.map((h) => {
@@ -77,6 +80,6 @@ export function orderRows(state: CaleRow[], stock: StockRow[]) {
     const missing = rows.reduce((n, r) => n + (r.status === 'MISSING' ? r.count : 0), 0);
     const damaged = rows.reduce((n, r) => n + (r.status === 'DAMAGED' ? r.count : 0), 0);
     const qty = spare.get(h) ?? 0;
-    return { height: h as number, missing, damaged, stock: qty, toOrder: Math.max(0, missing + damaged - qty) };
-  }).filter((r) => r.missing || r.damaged);
+    return { height: h as number, missing, damaged, stock: qty, toOrder: Math.max(0, MIN_SPARE - qty) };
+  }).filter((r) => r.missing || r.damaged || r.toOrder);
 }

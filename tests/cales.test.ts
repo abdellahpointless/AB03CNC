@@ -22,7 +22,7 @@ describe('cales box', () => {
     expect(calesSummary(state)).toEqual({ missing: [41, 8], damaged: [30], missingCales: 3, damagedCales: 2 });
   });
 
-  it('orders, per size, what is missing or damaged on any machine and not covered by the general stock', () => {
+  it('orders, per size, what brings the general stock back to 4, as the page does (hunt E1-1); missing and damaged beside it', () => {
     const rows = orderRows(
       [
         { machine_id: 'HAAS-1', height: 30, status: 'MISSING', count: 2 },
@@ -30,16 +30,16 @@ describe('cales box', () => {
         { machine_id: 'HAAS-1', height: 43, status: 'DAMAGED', count: 1 },
         { machine_id: 'FANUC-1', height: 8, status: 'MISSING', count: 2 },
       ],
-      [
-        { height: 30, qty: 1 },
-        { height: 43, qty: 5 },
-      ],
+      CALE_HEIGHTS.map((h) => ({ height: h as number, qty: h === 30 ? 1 : h === 43 ? 5 : h === 8 ? 0 : 4 })),
     );
     expect(rows).toEqual([
       { height: 43, missing: 0, damaged: 1, stock: 5, toOrder: 0 },
-      { height: 30, missing: 2, damaged: 1, stock: 1, toOrder: 2 },
-      { height: 8, missing: 2, damaged: 0, stock: 0, toOrder: 2 },
+      { height: 30, missing: 2, damaged: 1, stock: 1, toOrder: 3 },
+      { height: 8, missing: 2, damaged: 0, stock: 0, toOrder: 4 },
     ]);
+    // The same total as the page's list.
+    const stock = CALE_HEIGHTS.map((h) => ({ height: h as number, qty: h === 30 ? 1 : h === 43 ? 5 : h === 8 ? 0 : 4 }));
+    expect(orderRows([], stock).reduce((n, r) => n + r.toOrder, 0)).toBe(lowStock(stock).reduce((n, r) => n + r.need, 0));
   });
 });
 
