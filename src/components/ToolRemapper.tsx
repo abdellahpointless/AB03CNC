@@ -143,7 +143,8 @@ export default function ToolRemapper({
   const blocksSignature = propBlocksSignature ?? internalBlocksSignature;
   const setBlocksSignature = propSetBlocksSignature ?? setInternalBlocksSignature;
   // The tool blocks are the program on screen, on this machine (another program or machine: analyse again).
-  const blocksCurrent = blocks.length > 0 && blocksSignature === signatureOf(selectedMachine, sourceCode);
+  const analysisCurrent = blocksSignature === signatureOf(selectedMachine, sourceCode);
+  const blocksCurrent = blocks.length > 0 && analysisCurrent;
 
   const [internalResolutions, setInternalResolutions] = useState<Record<string, Tool>>({});
   const resolutions = propResolutions ?? internalResolutions;
@@ -363,7 +364,8 @@ N190 M30`;
   };
 
   const finalizeCodeGeneration = () => {
-    if (!blocksCurrent) { setShowConfirm(false); handleProcess(); return; }
+    // Only the signature: a program with no tool change has no blocks, and re-analysing it would open this again forever.
+    if (!analysisCurrent) { setShowConfirm(false); handleProcess(); return; }
     const { finalCode, addedFanucOffsets } = generateRemappedCode(lines, blocks, resolutions, engineId);
     if (addedFanucOffsets) {
        alert(t('alerts.fanucOffsetsAdded'));
@@ -502,6 +504,12 @@ N190 M30`;
       setAddError(tTools('add.pickFirst'));
       return;
     }
+    // A size typed is a number ("abc" or "2.5.5" would have made a Ø0 tool).
+    const sizeBad = (v: string) => v.trim() !== '' && !(Number(v) >= 0);
+    if (!fromCatalog && (sizeBad(newToolForm.diameter) || sizeBad(newToolForm.length))) {
+      setAddError(tTools('errors.badSize'));
+      return;
+    }
     const id = existingTool ? existingTool.id : crypto.randomUUID().slice(0, 13);
     const newTool: Tool = fromCatalog && inlinePick
       ? { ...toolFromCatalog(inlinePick, finalNumber, id), pocket: pocketNum, code: inlinePick.code }
@@ -511,8 +519,8 @@ N190 M30`;
           pocket: pocketNum,
           category: newToolForm.category,
           description: newToolForm.description,
-          diameter: parseFloat(newToolForm.diameter) || 0,
-          length: parseFloat(newToolForm.length) || 0
+          diameter: Number(newToolForm.diameter) || 0,
+          length: Number(newToolForm.length) || 0
         };
 
     setPendingToolboxAdditions(prev => {
