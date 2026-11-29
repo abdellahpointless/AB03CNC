@@ -829,13 +829,18 @@ export default function CamPartView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clampKey, blankKey, R]);
 
-  // Entering clamp mode: the camera backs off to show the vise. Fit: the same, or the first view's distance.
+  // Entering clamp mode: the camera backs off to show the vise.
   useEffect(() => {
     const a = api.current;
     if (a && clampOn) a.frame(Math.max(a.size * 1.2, 70));
-    else if (a && fitKey) a.frame((a.size * 2.1) / 2.6);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clampOn, fitKey]);
+  }, [clampOn]);
+  // Fit: the same in clamp mode, else the first view's distance (only when pressed: leaving clamp mode stays put).
+  const clampOnRef = useRef(clampOn);
+  clampOnRef.current = clampOn;
+  useEffect(() => {
+    const a = api.current;
+    if (a && fitKey) a.frame(clampOnRef.current ? Math.max(a.size * 1.2, 70) : (a.size * 2.1) / 2.6);
+  }, [fitKey]);
 
   const KEYS: Record<string, ClampAct> = { ArrowUp: 'back', ArrowDown: 'forward', ArrowLeft: 'open', ArrowRight: 'close', PageUp: 'up', PageDown: 'down' };
 

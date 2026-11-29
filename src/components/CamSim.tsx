@@ -53,6 +53,17 @@ export function toolRuns(moves: { setup: number; tool: number | null }[], setup:
   return out;
 }
 
+/**
+ * Last used to press a button: the pointer (true) or Tab. A button the mouse pressed keeps the focus, and so does a
+ * menu's trigger once an item is clicked: Space then plays, not that button again (hunt C1-11). Kept for the page's
+ * life, so a click before the simulator opened counts too.
+ */
+let pointerLast = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (pointerLast = true), true);
+  window.addEventListener('keydown', (e) => e.key === 'Tab' && (pointerLast = false), true);
+}
+
 export default function CamSim({
   code,
   brand,
@@ -303,11 +314,6 @@ export default function CamSim({
   }, [hidden, playing]);
   // Keys in the viewport: Space plays, ← → step, F fits (never while typing).
   useEffect(() => {
-    // The button last pressed with the mouse or a finger: it keeps the focus, but Space then plays (hunt C1-11).
-    let pressed: Element | null = null;
-    const onDown = (e: PointerEvent) => {
-      pressed = (e.target as Element | null)?.closest?.('button') ?? null;
-    };
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (hiddenRef.current) return;
@@ -315,7 +321,7 @@ export default function CamSim({
       if (document.querySelector('[role=dialog],[role=menu],[data-radix-popper-content-wrapper]')) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
       // A button reached with Tab keeps its own Space.
-      if (e.key === ' ' && (el?.tagName !== 'BUTTON' || el === pressed)) {
+      if (e.key === ' ' && (el?.tagName !== 'BUTTON' || pointerLast)) {
         e.preventDefault();
         if (el?.tagName === 'BUTTON') el.blur(); // its click comes on keyup, which a prevented keydown does not stop
         playOn();
@@ -324,17 +330,8 @@ export default function CamSim({
       else if (e.key === 'f' || e.key === 'F') setFitKey((k) => k + 1);
       else if (e.key === 'm' || e.key === 'M') measureRef.current(); // as its tooltip says (hunt C1-9)
     };
-    const onTab = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') pressed = null;
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onTab, true);
     window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onTab, true);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
 
