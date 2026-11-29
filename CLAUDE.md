@@ -54,8 +54,7 @@ npm test
 npm run build && npx wrangler dev   # app + API on http://localhost:8787
 ```
 
-- 4 tests fail before any change (time-zone: `tests/shifts.test.ts`, `tests/fleet.test.ts`,
-  `worker/tests/shift-tasks.test.ts`); do not chase them unless asked.
+- Morocco is on UTC+0 from 20 September 2026 (the shop's clock, as the time-zone data has it); date tests follow it.
 - `npm run learn-shop` with no arguments overwrites `src/lib/cam/shopKnowledge.json`; only run
   it on purpose, with program folders or a lessons export as arguments.
 - Browser checks: Playwright and Chromium are preinstalled; `__Host-` cookies work on
