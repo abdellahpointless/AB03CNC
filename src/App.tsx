@@ -397,7 +397,8 @@ function Workspace() {
       <div className="px-4 sm:px-6 pt-3 sm:pt-4 relative z-20">
         <header className="glass-panel px-4 sm:px-5 py-2.5 sm:py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 relative">
           {/* Left: Rounded-square logo mark + text + badge + subtitle */}
-          <div className="flex items-center gap-3 relative z-10 shrink min-w-0">
+          {/* From 1024 px it keeps its width: the controls wrap instead (the name was cut to "CNC Process …": hunt R2D-8). */}
+          <div className="flex items-center gap-3 relative z-10 shrink lg:shrink-0 min-w-0">
             <div className="relative shrink-0">
               <div 
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-[var(--radius-md)] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 flex items-center justify-center text-white font-mono font-bold text-sm sm:text-base shadow-[0_4px_16px_rgba(59,111,212,0.4)] cursor-pointer select-none"
