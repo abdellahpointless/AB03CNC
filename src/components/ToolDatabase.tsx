@@ -370,7 +370,7 @@ export default function ToolDatabase({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="section-label text-[var(--blue-text)]">{t('add.title', { machine: machineLabel })}</span>
                 {isAdmin && (
-                  <button type="button" onClick={() => setByHand(true)} className="text-xs underline text-[var(--text-secondary)] hover:text-[var(--text-primary)] min-h-[36px]">
+                  <button type="button" onClick={() => setByHand(true)} className="no-glass text-xs underline text-[var(--text-secondary)] hover:text-[var(--text-primary)] min-h-[36px]">
                     {t('add.byHand')}
                   </button>
                 )}
@@ -425,7 +425,7 @@ export default function ToolDatabase({
                   {t('form.addTitle', { machine: machineLabel })}
                 </span>
                 {catalogOn && (
-                  <button type="button" onClick={() => setByHand(false)} className="text-xs underline text-[var(--text-secondary)] hover:text-[var(--text-primary)] min-h-[36px]">
+                  <button type="button" onClick={() => setByHand(false)} className="no-glass text-xs underline text-[var(--text-secondary)] hover:text-[var(--text-primary)] min-h-[36px]">
                     {t('add.fromDatabase')}
                   </button>
                 )}
