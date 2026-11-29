@@ -64,6 +64,7 @@ const fmt2 = (v: number) => v.toLocaleString(locale(), { minimumFractionDigits: 
 /** Full-screen toolpath preview: top and side views, one colour per tool, play through the program. */
 /** holderHits: holders found going into the part (the remapper's collision check, for this code); focusHit: open at the first collision. */
 export default function ToolpathViewer({
+  machineTools,
   code,
   title,
   brand,
@@ -80,6 +81,8 @@ export default function ToolpathViewer({
   focusTool = null,
   engineId,
 }: {
+  /** The machine's tools: a tool change the remapper wrote is drawn with that tool's own size (D1-3). */
+  machineTools?: readonly { number: number; diameter: number; length: number }[];
   code: string;
   title: string;
   brand?: string;
@@ -105,7 +108,7 @@ export default function ToolpathViewer({
   engineId?: string;
 }) {
   const { t } = useT('remapper');
-  const path = useMemo(() => parseToolpath(code, speedsFor(brand)), [code, brand]);
+  const path = useMemo(() => parseToolpath(code, speedsFor(brand), machineTools), [code, brand, machineTools]);
   const lines = useMemo(() => code.split('\n'), [code]);
   const [jawHeight, setJawHeight] = useState(readJawHeight);
   // The turns found by comparing with the model, simulated instead of the program's own (null: the program's).

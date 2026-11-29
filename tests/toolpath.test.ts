@@ -20,6 +20,12 @@ describe('toolpath reader', () => {
     expect(parseToolpath(cam.join('\n'), S).tools[0]).toMatchObject({ tool: 6, label: 'KUGELFRAESER R3/30MM LANG / KF_06.00_030_R03_ALHS', diameter: 6, length: 30 });
     cam[1] = 'N169 T37 M6 (AUTO-REMAP: T37 fraise boule)';
     expect(parseToolpath(cam.join('\n'), S).tools[0].label).toBe('fraise boule · KUGELFRAESER R3/30MM LANG / KF_06.00_030_R03_ALHS');
+    // With the machine's tools (the remapper's viewer): a remapped tool's own size, not the comment of the tool it replaced (D1-3).
+    const remapped = parseToolpath(cam.join('\n'), S, [{ number: 37, diameter: 8, length: 45 }]);
+    expect(remapped.tools[0]).toMatchObject({ diameter: 8, length: 45 });
+    expect(remapped.moves.every((m) => m.dia === undefined || m.dia === 8)).toBe(true);
+    // A tool change the remapper did not write keeps its comment's size.
+    expect(parseToolpath(cam.join('\n').replace(' (AUTO-REMAP: T37 fraise boule)', ''), S, [{ number: 37, diameter: 8, length: 45 }]).tools[0]).toMatchObject({ diameter: 6, length: 30 });
     // Only the operation's name before it: that one.
     expect(parseToolpath(['(TOOLPATH BOHREN)', 'T3 M6', 'G0 X0 Y0 Z10.'].join('\n'), S).tools[0].label).toBe('TOOLPATH BOHREN');
   });

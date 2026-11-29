@@ -172,7 +172,11 @@ function toolSize(lines: string[], i: number): { diameter: number | null; length
 /** Operator instructions that describe how the part is clamped. */
 const SETUP_NOTE = /UNTERLAGE|ZWISCHENLAGE|INTERCAL|UNTERCAL|CALCO|NA BASE|(?<![A-ZÀ-Ý-])CALES?\b|EINSPANNEN|SPANNEN|DREHEN|HOCHKANT|RAFI|TASTER|GRAD|\bIN [XYZ]|L'?\s*ET[EÉ]?AU/i;
 
-export function parseToolpath(code: string, speeds: MachineSpeeds): Toolpath {
+/**
+ * `machineTools`: the machine's tools, for a tool change the remapper wrote (its "AUTO/APPROX/MANUAL-REMAP" note): that
+ * tool's own size, not the program's comment, which still describes the tool it replaced (hunt D1-3).
+ */
+export function parseToolpath(code: string, speeds: MachineSpeeds, machineTools?: readonly { number: number; diameter: number; length: number }[]): Toolpath {
   const lines = code.split('\n');
   const moves: Move[] = [];
   const tools = new Map<number, ToolInfo>();
@@ -285,7 +289,9 @@ export function parseToolpath(code: string, speeds: MachineSpeeds): Toolpath {
     if (v.has('T')) pendingTool = v.get('T')!;
     if (has(m, 6)) {
       tool = pendingTool;
-      ({ length: reach, diameter: dia } = toolSize(lines, i));
+      const own = machineTools && /(?:AUTO|APPROX|MANUAL)-REMAP:/i.test(lines[i]) ? machineTools.find((x) => x.number === tool && x.diameter > 0) : undefined;
+      const size = own ? { diameter: own.diameter, length: own.length > 0 ? own.length : null } : toolSize(lines, i);
+      ({ length: reach, diameter: dia } = size);
       label = toolLabel(lines, i);
       // A tool change with no description of its own (a bare "T5 M6" added by hand): the tool that
       // number was the last time it was described.
@@ -293,7 +299,7 @@ export function parseToolpath(code: string, speeds: MachineSpeeds): Toolpath {
       if (before && !label && dia === null) ({ label, dia, reach } = before);
       if (tool !== null && (label || dia !== null)) described.set(tool, { label, dia, reach });
       toolChanges++;
-      if (tool !== null && !tools.has(tool)) tools.set(tool, { tool, label, op: toolOp(lines, i), firstLine: i, seconds: 0, ...toolSize(lines, i) });
+      if (tool !== null && !tools.has(tool)) tools.set(tool, { tool, label, op: toolOp(lines, i), firstLine: i, seconds: 0, ...size });
       addTime(speeds.toolChange);
     }
     if (v.has('F')) feed = v.get('F')!;

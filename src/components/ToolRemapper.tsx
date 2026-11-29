@@ -907,6 +907,7 @@ N190 M30`;
         setFileName={setFileName}
         onExport={handleExport}
         isOutputStale={isStale}
+        machineTools={toolbox[selectedMachine]}
         onReanalyze={handleProcess}
         onLoadSample={handleLoadFanucSample}
         onLoadHaasSample={handleLoadHaasSample}

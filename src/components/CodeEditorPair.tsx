@@ -97,6 +97,8 @@ interface CodeEditorPairProps {
   onLoadHaasSample?: () => void;
   /** The output was generated from a different program/machine than what is shown now. */
   isOutputStale?: boolean;
+  /** The machine's tools (the toolpath viewer draws a remapped tool with its own size). */
+  machineTools?: readonly { number: number; diameter: number; length: number }[];
   onReanalyze?: () => void;
   /** Safety check of the output; errors ask for a confirmation before export. */
   safety?: SafetyReport | null;
@@ -280,6 +282,7 @@ export default function CodeEditorPair({
   onLoadSample,
   onLoadHaasSample,
   isOutputStale = false,
+  machineTools,
   onReanalyze,
   safety = null,
   onSafetyOverride,
@@ -946,6 +949,7 @@ export default function CodeEditorPair({
             title={fileName || 'program'}
             brand={machineBrand}
             engineId={engineId}
+            machineTools={machineTools}
             onClose={() => {
               setShowToolpath(false);
               // The jaw height may have changed in the viewer.
