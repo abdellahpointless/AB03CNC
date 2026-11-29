@@ -2080,7 +2080,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
 
 /** A STEP model's shapes, once per model (its faces' array). */
 const shapesOf = new WeakMap<Int32Array, Feature[]>();
-function modelShapes(input: CamInput): Feature[] | undefined {
+export function modelShapes(input: CamInput): Feature[] | undefined {
   const f = input.faces;
   if (!f || f.length !== input.tris.length / 9) return undefined;
   return shapesOf.get(f) ?? shapesOf.set(f, recognizeFaces(input.tris, f).features).get(f)!;
@@ -3539,6 +3539,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
             .sort((a, b) => a.d - b.d)[0];
           if (!q || Math.abs(q.d - rho) > 0.05) continue;
           if (q.x.some((p) => inside(atTip, p) !== 0 || (body.length && inside(body, p) !== 0))) continue;
+          // A shape ignored or moved to a clamping still to come keeps its room as stock here: its rim is not rounded
+          // (the mill plunged 2 mm into the solid stock of an ignored pocket: hunt R2B-2).
+          const keptHere = keptAt?.(zTip);
+          if (keptHere?.length && q.x.some((p) => inside(keptHere, p) !== 0)) continue;
           // Climb: the material on its right, the loop reversed; from the middle of its longest side.
           const pts = [...q.x].reverse();
           const longest = pts.map((p, i) => ({ i, L: Math.hypot(pts[(i + 1) % pts.length][0] - p[0], pts[(i + 1) % pts.length][1] - p[1]) })).sort((a, b) => b.L - a.L)[0].i;

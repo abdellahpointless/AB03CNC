@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram } from '../src/lib/cam/program';
+import { camProgram, modelShapes, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { roundingRadius, roundTip } from '../src/lib/stockSim';
@@ -13,12 +13,13 @@ import type { Tool } from '../src/types';
  * radius under the edge's top. Test parts: tools/test-part/make_round_parts.py.
  */
 
-const plan = async (name: string, material: string, extra: Tool[] = []) => {
+const input = async (name: string, material: string, extra: Tool[] = []): Promise<CamInput> => {
   const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
   const b = bounds(tris);
   const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
-  return camProgram({ material, tools: [...haasTools, ...extra], brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw });
+  return { material, tools: [...haasTools, ...extra], brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw };
 };
+const plan = async (name: string, material: string, extra: Tool[] = [], edits: Partial<CamInput> = {}) => camProgram({ ...(await input(name, material, extra)), ...edits });
 const rounding = (r: Awaited<ReturnType<typeof plan>>) => r.setups.flatMap((s) => s.ops.filter((o) => o.purpose === 'round'));
 const R2: Tool = { id: 'r2', number: 98, category: 'fraise rayon', description: 'Fraise rayon R2', diameter: 10, length: 30 };
 
@@ -73,6 +74,14 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(r.check.match).toBeGreaterThan(0.999);
     expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
   }, 240_000);
+  it("a pocket ignored: its rim is not rounded either (the mill plunged 2 mm into its solid stock: hunt R2B-2)", async () => {
+    const pocket = modelShapes(await input('rnd-pocket-rim-r2', 'POM', [R2]))!.findIndex((s) => s.kind === 'pocket');
+    expect(pocket).toBeGreaterThanOrEqual(0);
+    const r = await plan('rnd-pocket-rim-r2', 'POM', [R2], { ignoreShapes: [pocket] });
+    expect(rounding(r)).toEqual([]);
+    expect(r.check.collisions).toBe(0);
+  }, 240_000);
+
   it('a loop rounded on two of its four edges only: not run round (the mill would round the sharp ones)', async () => {
     const r = await plan('rnd-partial-r2', 'POM', [R2]);
     expect(rounding(r)).toEqual([]);
