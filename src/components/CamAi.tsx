@@ -1685,7 +1685,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     Object.keys(opEdits).length ? t('camAi.opEdit.changed', { count: Object.keys(opEdits).length }) : '',
                     Object.values(opOrder).some((c) => c.length > 0) ? t('camAi.opEdit.moved') : '',
                     alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false }) ? t('camAi.opEdit.blind') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
-                    lostShapes ? t('camAi.shapesLost', { count: lostShapes }) : '',
+                    // Its 'Download is blocked until you accept' goes once accepted (it stayed: hunt R2C-4).
+                    lostShapes && !accepted ? t('camAi.shapesLost', { count: lostShapes }) : '',
                   ].filter(Boolean).join(' ')}
                 </p>
                 {safeButHold(judged) && (!alike(judged) || judged.misplaced > 0) && (
