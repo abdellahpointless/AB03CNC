@@ -65,10 +65,13 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(r.missing.find((m) => m.category === 'fraise rayon')).toMatchObject({ diameter: 12, why: { key: 'round', r: 3 } });
     // Left sharp till one is added, and said so (50 x 36 block, R4 corners: 2 x (42 + 28) = 140 mm of edge, 1.93 mm2 a mm).
     expect(r.notes.find((n) => n.key === 'roundLeft')?.mm3).toBeGreaterThan(200);
+    // Its facets are a round's, not a chamfer: no graver round them (hunt R2B-7).
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.name === 'FASE')).toBe(false);
   }, 240_000);
   it('a pocket\'s rim rounded R2: asked for when no R2 mill, made inside the pocket with one in the machine', async () => {
     const none = await plan('rnd-pocket-rim-r2', 'POM');
     expect(rounding(none)).toEqual([]);
+    expect(none.setups.flatMap((s) => s.ops).some((o) => o.name === 'FASE')).toBe(false);
     expect(none.missing.find((m) => m.category === 'fraise rayon')?.diameter).toBe(10);
     const r = await plan('rnd-pocket-rim-r2', 'POM', [R2]);
     const [op] = rounding(r);

@@ -732,7 +732,7 @@ const cam: Translation<typeof en> = {
       chamfer_other: '45° {{count}} pah (90° kalem eklenene kadar programa alınmadı)',
       slope_one: 'üstten kesilecek {{count}} eğim (küresel freze eklenene kadar yan bağlamaya bırakıldı)',
       slope_other: 'üstten kesilecek {{count}} eğim (küresel freze eklenene kadar yan bağlamalara bırakıldı)',
-      round: 'R{{r}} yuvarlatılmış kenarlar ({{count}}; R{{r}} köşe yuvarlama frezesi eklenene kadar parmak frezelerin kademelerine bırakıldı)',
+      round: 'R{{r}} yuvarlatılmış kenarlar ({{count}}; R{{r}} köşe yuvarlama frezesi eklenene kadar keskin kalır)',
     },
     setup: 'Bağlama {{n}} · {{side}} yüzü yukarıda',
     ops: 'İşlemler',

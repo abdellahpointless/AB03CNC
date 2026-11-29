@@ -3545,9 +3545,19 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const byTool = new Map<CamTool, { z: number; top: number; pts: P2[] }[]>();
       for (const g of roundedLoops(P, exact, R, t, doneR)) {
         const zTip = g.top - g.r;
+        // Every facet of its band (the rounds and the blends at its corners) is a round's, made or not: never a chamfer
+        // for the graver (it ran round a round when no corner-rounding mill was there: hunt R2B-7).
+        for (const l of g.loops) {
+          const own: Region = Math.sign(signedArea(l.wall)) > 0 ? [l.wall] : [[...l.wall].reverse()];
+          const band = Math.sign(signedArea(l.wall)) > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05));
+          for (let k = 0; k * 9 < P.length; k++) {
+            const z = (P[k * 9 + 2] + P[k * 9 + 5] + P[k * 9 + 8]) / 3;
+            if (z >= zTip - 0.01 && z <= g.top + 0.01 && inside(band, [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]) !== 0) roundTris.add(k);
+          }
+        }
         const tool = udms.find((u) => Math.abs((roundingOf(u) ?? 0) - g.r) < 0.01 && u.length >= stockTop - zTip + 2);
         if (!tool) {
-          needOnce({ category: 'fraise rayon', diameter: Math.round(2 * g.r + 6), minLength: Math.ceil(stockTop - zTip + 2), why: { key: 'round', r: Math.round(g.r * 100) / 100, count: g.loops.length } });
+          needOnce({ category: 'fraise rayon', diameter: Math.round(2 * g.r + 6), minLength: Math.ceil(stockTop - zTip + 2), why: { key: 'round', r: Math.round(g.r * 100) / 100, count: g.faces.length } });
           continue;
         }
         const rho = tool.diameter / 2 - g.r;
@@ -3580,13 +3590,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const ring = [mid, ...pts.slice(longest + 1), ...pts.slice(0, longest + 1), mid];
           (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: ring });
           rounded = [...(rounded ?? []), ...g.faces];
-          // Every facet of its band (the rounds and the blends at its corners) is the mill's: no chamfer for the graver.
-          const own: Region = sign > 0 ? [l.wall] : [[...l.wall].reverse()];
-          const band = sign > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05));
-          for (let k = 0; k * 9 < P.length; k++) {
-            const z = (P[k * 9 + 2] + P[k * 9 + 5] + P[k * 9 + 8]) / 3;
-            if (z >= zTip - 0.01 && z <= g.top + 0.01 && inside(band, [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]) !== 0) roundTris.add(k);
-          }
         }
       }
       for (const [tool, paths] of byTool) ops.push(rounding(tool, paths, mat, limits, plane));

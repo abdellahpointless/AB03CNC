@@ -729,7 +729,7 @@ const cam = {
       chamfer_other: '{{count}} chamfers at 45° (left out until a 90° graver is added)',
       slope_one: '{{count}} slope cut from the top (left to a clamping on its side until a ball end mill is added)',
       slope_other: '{{count}} slopes cut from the top (left to clampings on their side until a ball end mill is added)',
-      round: 'rounded edges R{{r}} ({{count}}; left to the end mills\' levels until a corner-rounding mill R{{r}} is added)',
+      round: 'rounded edges R{{r}} ({{count}}; left sharp until a corner-rounding mill R{{r}} is added)',
     },
     setup: 'Setup {{n}} · side {{side}} up',
     ops: 'Operations',
