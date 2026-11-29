@@ -176,8 +176,8 @@ export type CamMessage =
   | { type: 'plan'; plan: Plan }
   /** The sides to plan for the hold suggestion (in order), those not known yet: the page plans them side by side ('tried'). */
   | { type: 'tries'; tries: TryRequest['input'][]; known: (boolean | undefined)[] }
-  /** A helper's side planned: whether it holds every clamping in the vise. */
-  | { type: 'held'; good: boolean };
+  /** A helper's side planned: whether it holds every clamping in the vise (null: it could not be planned there). */
+  | { type: 'held'; good: boolean | null };
 
 const post = (m: CamMessage) => postMessage(m);
 
@@ -220,10 +220,11 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     try {
       const mesh = await meshOf(e.data.model.bytes);
       rememberCarves(false);
-      if ('error' in mesh) return post({ type: 'held', good: false });
+      if ('error' in mesh) return post({ type: 'held', good: null });
       return post({ type: 'held', good: goodPlan(camProgram({ ...e.data.input, tris: mesh.tris, faces: mesh.faces })) });
     } catch {
-      return post({ type: 'held', good: false });
+      // Out of memory, say: the main worker plans this side itself.
+      return post({ type: 'held', good: null });
     }
   }
   if ('type' in e.data && e.data.type === 'tried') {
@@ -247,12 +248,13 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     }
   }
   const { model, ...input } = e.data as CamRequest;
+  // The plan of the program shown, first thing: the page keeps it in case this make is stopped.
+  if (last) post({ type: 'plan', plan: last });
   try {
     // A STEP model's exact faces too (faces.ts): its holes are taken from them.
     const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
     const { tris, faces } = mesh;
-    if (last) post({ type: 'plan', plan: last });
     post({ type: 'progress', done: 0, of: 3 });
     // The operator's shape edits as the planner takes them (shapeEditsOf), kept so for hand edits' checks too.
     const asked = shapeEditsOf({ ...input, tris, faces });
@@ -268,7 +270,20 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
         post({ type: 'tries', tries: asks, known });
         const good = await new Promise<(boolean | null)[]>((done) => (waiting = done));
         good.forEach((g, i) => g !== null && held.set(triedKey(asks[i]), g));
-        k = firstHeld(good.map((g, i) => g ?? known[i])) ?? -1;
+        const all = good.map((g, i) => g ?? known[i]);
+        // A side no helper could plan (it failed to load, ran out of memory): planned here, in turn, as camProgram does.
+        k = -1;
+        for (let i = 0; i < all.length && k < 0; i++) {
+          if (all[i] === undefined) {
+            try {
+              all[i] = goodPlan(camProgram(tries.inputs[i]));
+              held.set(triedKey(asks[i]), all[i]!);
+            } catch {
+              all[i] = false;
+            }
+          }
+          if (all[i]) k = i;
+        }
       }
       if (k >= 0) r = withHold(made, tries.weak, tries.sides[k]);
     }

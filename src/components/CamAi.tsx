@@ -439,13 +439,15 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const run = (h: Worker) => {
       const i = queue.shift();
       if (i === undefined || finished) return h.terminate();
-      const done = (good: boolean) => {
+      const done = (good: boolean | null) => {
+        // A helper that could not plan its side (it failed to load, ran out of memory): the worker plans the sides not known.
+        if (good === null) return finished || finish();
         res[i] = good;
         settle();
         run(h);
       };
       h.onmessage = (e: MessageEvent<CamMessage>) => e.data.type === 'held' && done(e.data.good);
-      h.onerror = () => done(false);
+      h.onerror = () => done(null);
       h.postMessage({ type: 'try', model: { name: part.name, bytes: part.bytes.slice() }, input: tries[i] });
     };
     // Memory too: a computer with under 8 GB (as the browser says; not every browser does) gets one helper.
@@ -595,8 +597,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const stop = () => {
     makeSeq.current++;
     endHelpers();
-    worker.current?.terminate();
-    worker.current = null;
+    // A make under way stops with its worker; one not begun yet (the tool database still loading) leaves it holding the plan.
+    const making = workerBusy.current;
+    if (making) {
+      worker.current?.terminate();
+      worker.current = null;
+    }
     workerBusy.current = false;
     const was = remake.current;
     remake.current = null;
@@ -604,7 +610,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     // The program shown before, its changes as listed and its plan (for changes by hand): on the worker kept aside, or
     // given to a new one (the one making was stopped with it).
     if (was.worker) worker.current = was.worker;
-    else if (was.plan) {
+    else if (making && was.plan) {
       const w = newWorker();
       workerBusy.current = false;
       w.onmessage = (e: MessageEvent<CamMessage>) => void editReply(e.data);
