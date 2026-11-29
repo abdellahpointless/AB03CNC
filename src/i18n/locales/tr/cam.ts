@@ -681,6 +681,7 @@ const cam: Translation<typeof en> = {
       faceAtJaws: '3 mm sıkıldığında üst yüzeyi çenelerin 0,5 mm’den az üstünde kalır',
       drillAtJaws: 'bir geçiş deliği bir çenenin üstünden çıkıyor: bu bağlamada sonuna kadar delinemez',
       nest: 'yuvada',
+      nestTall: 'yuvada {{mm}} mm yüksekliğinde durur, cebinin 3 katından fazla (en fazla {{most}} mm): devrilir ya da eğilir',
     },
     zonesTitle: 'Hassasiyetin önemli olduğu yerler',
     purpose: {

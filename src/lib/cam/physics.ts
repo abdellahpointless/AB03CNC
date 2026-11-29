@@ -132,7 +132,9 @@ export type PhysicsIssue =
   /** A through hole comes out over a jaw that the grip could not keep under it: drilled through, it would go into it. */
   | { key: 'drillAtJaws' }
   /** Held in the POM nest (the last way): the pocket holds it all round, the set screws keep it down. */
-  | { key: 'nest'; screws: number };
+  | { key: 'nest'; screws: number }
+  /** Stands taller in the nest than NEST_TALL times its pocket's depth. */
+  | { key: 'nestTall'; mm: number; most: number };
 
 export interface SetupCheck {
   /** Clamping force: least that holds, most the part takes, and the one to use (N). */
@@ -244,13 +246,20 @@ export const SET_SCREW = 500;
  * force (nothing slips, tips or bends); only the helix's pull up must be held by the set screws'
  * friction (screw side and the wall opposite). Slower cuts when the screws cannot.
  */
-export function checkNest(l: { material: string; loads: OpLoad[]; screws: number }): SetupCheck {
+/**
+ * A part stands in the POM nest at most this many times its pocket's depth (the owner, 2026-11-29: a 320 mm plate was
+ * stood 327 mm tall in a 30 mm pocket and passed, hunt A1-1). The shop's own 8 x 8 pin stands 66 in 30.
+ */
+export const NEST_TALL = 3;
+
+export function checkNest(l: { material: string; loads: OpLoad[]; screws: number; height?: number; depth?: number }): SetupCheck {
   const m = materialData(l.material);
   const side = Math.max(0, ...l.loads.map((o) => o.side));
   const lift = side / 2;
   const hold = 2 * m.mu * l.screws * SET_SCREW;
   const feed = lift > 0 ? Math.min(1, hold / (SAFETY.hold * lift)) : 1;
   const issues: PhysicsIssue[] = [{ key: 'nest', screws: l.screws }];
+  if (l.height && l.depth && l.height > NEST_TALL * l.depth + 1e-6) issues.push({ key: 'nestTall', mm: Math.round(l.height), most: Math.floor(NEST_TALL * l.depth) });
   if (feed < 1) issues.push(feed >= MIN_FEED ? { key: 'slowed', share: Math.round(feed * 100) / 100 } : { key: 'cannotHold', need: Math.round(SAFETY.hold * lift), most: Math.round(hold) });
   return {
     clamp: { min: Math.round(SAFETY.hold * lift), max: l.screws * SET_SCREW, use: l.screws * SET_SCREW },

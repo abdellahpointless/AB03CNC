@@ -678,6 +678,7 @@ const cam = {
       faceAtJaws: 'gripped 3 mm, its top face stands less than 0.5 mm above the jaws',
       drillAtJaws: 'a through hole comes out over a jaw: it cannot be drilled through so',
       nest: 'in the nest',
+      nestTall: 'stands {{mm}} mm tall in the nest, more than 3 times its pocket ({{most}} mm at most): it would tip or bend',
     },
     zonesTitle: 'Where precision matters',
     purpose: {
