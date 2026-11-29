@@ -11,6 +11,20 @@ import { UpdateBanner } from './components/UpdateBanner';
 
 installPressFeedback();
 
+// Browser keys from before the lab's keys got neutral names: renamed on any page, so a shared PC keeps none of the old
+// ones for the next person (they were renamed only once the lab itself was opened: hunt R2A-5).
+try {
+  for (const k of Object.keys(localStorage)) {
+    const m = /^cnc-cam\w*?-(.+)$/.exec(k);
+    if (!m) continue;
+    const v = localStorage.getItem(k);
+    if (v !== null && localStorage.getItem(`cnc-lab-${m[1]}`) === null) localStorage.setItem(`cnc-lab-${m[1]}`, v);
+    localStorage.removeItem(k);
+  }
+} catch {
+  /* private window: nothing stored */
+}
+
 /*
  * The country is chosen once. The site's address then always opens that country, until the
  * person asks to change country (the "change country" links open /?choose).
