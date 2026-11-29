@@ -21,7 +21,7 @@ type Period = 'week' | 'month' | 'custom';
 
 export default function CalesStock() {
   const { t } = useT('preventive');
-  const { machines, versions } = useSync();
+  const { machines, versions, refreshNow } = useSync();
   const fleet = useMemo(() => toFleet(machines), [machines]);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
@@ -49,6 +49,7 @@ export default function CalesStock() {
     try {
       await fn();
       await load();
+      void refreshNow(); // the tab's open-requests count follows now, not at the next sync (hunt R3C-18)
       return true;
     } catch (err) {
       setError(errorMessage(err));
