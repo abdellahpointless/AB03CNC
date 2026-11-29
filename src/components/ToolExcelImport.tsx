@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconDownload as Download, IconFileSpreadsheet as FileSpreadsheet, IconUpload as Upload, IconX as X } from '@tabler/icons-react';
 import { motion } from 'motion/react';
@@ -16,6 +16,12 @@ type Mode = 'update' | 'replace';
 /** Admin dialog: shows the expected Excel layout, reads a filled-in file, previews it, then imports. */
 export function ToolExcelImport({ onClose }: { onClose: () => void }) {
   const { t } = useT('tools');
+  // Escape closes it, as a backdrop click does (hunt R2C).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const { toolbox, refreshNow, toolMachines, reloadMachines } = useSync();
   const examples = exampleRows(toolMachines);
   const headers = templateHeaders();

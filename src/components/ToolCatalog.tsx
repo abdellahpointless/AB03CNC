@@ -138,6 +138,12 @@ const noteText = (t: ReturnType<typeof useT>['t'], n: CatalogNote) => t(`catalog
 /** The tool database: everyone browses it; admins load the shop's list (.csv or .xlsx) to replace it. */
 export function ToolCatalogDialog({ catalog, isAdmin, onClose, onSaved }: { catalog: Catalog | null; isAdmin: boolean; onClose: () => void; onSaved: (c: Catalog) => void }) {
   const { t } = useT('tools');
+  // Escape closes it, as a backdrop click does (hunt R2C).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ file: string; tools: CatalogTool[]; notes: CatalogNote[] } | null>(null);
   const [busy, setBusy] = useState(false);
