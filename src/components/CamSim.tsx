@@ -111,6 +111,8 @@ export default function CamSim({
   hiddenRef.current = hidden;
   const onSetupRef = useRef(onSetup);
   onSetupRef.current = onSetup;
+  const measureRef = useRef(onMeasureToggle);
+  measureRef.current = onMeasureToggle;
   const { t } = useTranslation('cam');
   const path = useMemo(() => parseToolpath(code, speedsFor(brand)), [code, brand]);
   const program = useMemo(() => analyseProgram(path, { jawHeight: DEFAULT_JAW_HEIGHT }), [path]);
@@ -245,6 +247,8 @@ export default function CamSim({
     setPlaying(false);
     const at = Math.max(0, step - 1);
     const k = runs.findIndex((r) => at >= r.from && at <= r.to);
+    // Next on the last tool goes to the end, not back to that tool's start (hunt C1-7).
+    if (dir > 0 && k >= runs.length - 1) return moveTo(total);
     const r = runs[Math.min(runs.length - 1, Math.max(0, k + dir))];
     if (r) moveTo(r.from + 1);
   };
@@ -280,6 +284,8 @@ export default function CamSim({
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (hiddenRef.current) return;
+      // Not under an open menu or dialog (hunt C1-8): the keys are theirs.
+      if (document.querySelector('[role=dialog],[role=menu],[data-radix-popper-content-wrapper]')) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
       if (e.key === ' ' && el?.tagName !== 'BUTTON') {
         e.preventDefault();
@@ -287,6 +293,7 @@ export default function CamSim({
       } else if (e.key === 'ArrowRight') moveTo(Math.min(total, Math.floor(clock.current) + 1));
       else if (e.key === 'ArrowLeft') moveTo(Math.max(0, Math.ceil(clock.current) - 1));
       else if (e.key === 'f' || e.key === 'F') setFitKey((k) => k + 1);
+      else if (e.key === 'm' || e.key === 'M') measureRef.current(); // as its tooltip says (hunt C1-9)
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

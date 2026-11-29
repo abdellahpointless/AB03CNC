@@ -875,6 +875,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      if (document.querySelector('[role=dialog],[role=menu],[data-radix-popper-content-wrapper]')) return; // hunt C1-8
       if (e.key === '[') (narrow ? setLeftDrawer((x) => !x) : setLeftOpen(!leftOpen));
       if (e.key === ']') (wide ? setRightOpen(!rightOpen) : setRightDrawer((x) => !x));
     };
