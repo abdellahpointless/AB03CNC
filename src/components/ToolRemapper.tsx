@@ -840,7 +840,7 @@ N190 M30`;
 
         {/* Selector 3: Analyze & Remap primary button */}
         <button 
-          onClick={handleProcess}
+          onClick={(e) => e.detail < 2 && handleProcess()} // a double-click runs it once (hunt D1-10)
           className="btn-primary h-11 px-5 sm:px-6 flex items-center gap-2 text-xs sm:text-sm font-bold tracking-wide rounded-[var(--radius-md)] shadow-[0_4px_18px_rgba(59,111,212,0.4)] hover:shadow-[0_6px_24px_rgba(59,111,212,0.6)] active:scale-[0.98] transition cursor-pointer"
           title={`${t('controls.analyzeTitle')} (Ctrl+Enter)`}
         >

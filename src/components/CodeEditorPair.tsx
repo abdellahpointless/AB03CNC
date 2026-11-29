@@ -763,7 +763,7 @@ export default function CodeEditorPair({
               </button>
               {onExport && (
                 <button 
-                  onClick={() => handleExportClick()}
+                  onClick={(e) => e.detail < 2 && handleExportClick()} // a double-click saves one file (hunt D1-10)
                   disabled={!outputCode || isOutputStale || blocked}
                   title={blocked && outputCode ? t('editor.collisionBlockedTitle') : `${t('editor.extractTitle')} (Ctrl+S)`}
                   className="btn-warning text-xs min-h-11 px-3.5 font-semibold"
