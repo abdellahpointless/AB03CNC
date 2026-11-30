@@ -210,6 +210,13 @@ export function exactFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>): Exa
   return [...by].sort((a, b) => a[0] - b[0]).map(([id, tris]) => fit(P, id, tris));
 }
 
+/** One exact face, fitted (a click on it: exactFaces fits them all). */
+export function exactFace(P: ArrayLike<number>, faceOf: ArrayLike<number>, id: number): ExactFace {
+  const tris: number[] = [];
+  for (let t = 0; t < faceOf.length; t++) if (faceOf[t] === id) tris.push(t);
+  return fit(P, id, tris);
+}
+
 /**
  * Which faces meet along an edge, and how: an inside corner (concave: the material on both sides goes up from it, a
  * pocket's floor and wall) or an outside one (convex: an outline's edge). Pairs of face ids, the smaller first.

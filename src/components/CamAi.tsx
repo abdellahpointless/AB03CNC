@@ -2304,7 +2304,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
                 marked={shapeTris}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
-                measure={measuring ? { mode: measureMode, onMeasure: setMeasured } : null}
+                measure={measuring ? { mode: measureMode, onMeasure: setMeasured, faceOf: prep.faceOf } : null}
                 paths={paths.filter((p) => !p.key || !skipDraft.includes(p.key))}
                 ghosts={result ? [...ghosts, ...live.paths].filter((p) => p.key && skipDraft.includes(p.key)) : []}
                 ghostOn={ghostOn}

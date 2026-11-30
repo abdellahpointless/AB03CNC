@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { holeOfMesh, type MeasureMode } from '../lib/measure';
+import { exactFace } from '../lib/cam/faces';
 import { attachMeasure, type Measurement } from '../lib/measure3d';
 import * as THREE from 'three';
 import { Orbit } from '../lib/orbit';
@@ -323,8 +324,11 @@ export default function CamPartView({
   /** A shape's triangles to show (the shapes list), pink. */
   marked?: number[];
   paths?: LivePath[];
-  /** Measuring on the model, as in a CAD program (lib/measure3d.ts): what a click picks, and what it measured. */
-  measure?: { mode: MeasureMode; onMeasure: (m: Measurement) => void } | null;
+  /**
+   * Measuring on the model, as in a CAD program (lib/measure3d.ts): what a click picks, and what it measured. `faceOf`: a STEP
+   * model's exact face of each triangle, so a click on any cylinder (a hole, an open arc) measures its own Ø.
+   */
+  measure?: { mode: MeasureMode; onMeasure: (m: Measurement) => void; faceOf?: Int32Array | null } | null;
   /** Removed operations' paths (faded), the one picked highlighted (`ghostOn`: its key). */
   ghosts?: LivePath[];
   ghostOn?: string | null;
@@ -650,7 +654,16 @@ export default function CamPartView({
         for (const b of a.blockers) b.traverse((o) => (o as THREE.Mesh).isMesh && o.visible && held.push(o));
         return held;
       },
-      holeAt: (_p, hit) => (hit.object === a.part ? holeOfMesh(a.pos, hit.faceIndex ?? 0) : null),
+      holeAt: (_p, hit) => {
+        if (hit.object !== a.part) return null;
+        const t = hit.faceIndex ?? 0;
+        const faceOf = measureRef.current?.faceOf;
+        const e = faceOf && faceOf[t] >= 0 ? exactFace(a.pos, faceOf, faceOf[t]) : null;
+        if (!e || e.kind !== 'cylinder' || !e.r) return holeOfMesh(a.pos, t);
+        // Its axis between the face's two ends; closed only when it goes all the way round.
+        const end = (s: number): [number, number, number] => [e.at[0] + e.n[0] * s, e.at[1] + e.n[1] * s, e.at[2] + e.n[2] * s];
+        return { top: end(e.hi ?? 0), bottom: end(e.lo ?? 0), r: e.r, tool: null, move: -1, flat: true, closed: (e.span ?? 360) >= 359 };
+      },
       mode: () => measureRef.current?.mode ?? 'faces',
       onMeasure: (m) => measureRef.current?.onMeasure(m),
     }));

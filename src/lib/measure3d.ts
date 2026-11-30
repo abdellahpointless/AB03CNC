@@ -179,6 +179,36 @@ export function attachMeasure(h: MeasureHost): { reset: () => void; stop: () => 
     }
     return out;
   };
+  // A hole's or an arc's wall: the parts' triangles on its cylinder between its two ends (an open arc is only part of one).
+  const wallTris = (hole: Hole) => {
+    const { u, depth } = holeAxis(hole);
+    const tol = Math.max(0.05, hole.r * 0.05);
+    const out: number[] = [];
+    for (const c of h.parts()) {
+      if (!c.matrixWorld.equals(root.matrixWorld)) continue;
+      const P = c.geometry.getAttribute('position').array as Float32Array;
+      for (let i = 0; i < P.length; i += 9) {
+        let on = true;
+        for (let k = 0; k < 9 && on; k += 3) {
+          const d = [P[i + k] - hole.top[0], P[i + k + 1] - hole.top[1], P[i + k + 2] - hole.top[2]];
+          const s = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+          on = s > -tol && s < depth + tol && Math.abs(Math.hypot(d[0] - s * u[0], d[1] - s * u[1], d[2] - s * u[2]) - hole.r) <= tol;
+        }
+        if (on) for (let k = 0; k < 9; k++) out.push(P[i + k]);
+      }
+    }
+    return out;
+  };
+  // A picked surface, filled.
+  const surface = (tris: number[]) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
+    const mat = fresh(new THREE.MeshBasicMaterial({ color: ACCENT, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0.55);
+    const face = new THREE.Mesh(geo, mat);
+    // Over any other overlay on the same face (a setup's top in CAM AI's view).
+    face.renderOrder = 5;
+    marked.add(face);
+  };
   const mark = (f: Feature) => {
     if (f.kind === 'point') {
       const dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.3, extent().size * 0.005), 16, 12), fresh(new THREE.MeshBasicMaterial({ color: ACCENT, depthTest: false }), 1));
@@ -189,17 +219,12 @@ export function attachMeasure(h: MeasureHost): { reset: () => void; stop: () => 
     if (f.kind === 'hole') {
       const { u } = holeAxis(f.hole);
       const mat = fresh(new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false }), 1);
+      // Its circle at both ends, and the wall itself filled, as a flat face is.
       marked.add(ring(f.hole.top, u, f.hole.r, mat), ring(f.hole.bottom, u, f.hole.r, mat));
+      surface(wallTris(f.hole));
       return;
     }
-    const tris = faceTris(f.axis, f.at, f.sign, 0.03);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
-    const mat = fresh(new THREE.MeshBasicMaterial({ color: ACCENT, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0.55);
-    const face = new THREE.Mesh(geo, mat);
-    // Over any other overlay on the same face (a setup's top in CAM AI's view).
-    face.renderOrder = 5;
-    marked.add(face);
+    surface(faceTris(f.axis, f.at, f.sign, 0.03));
   };
   // The dimension: extension lines from the features out to a line parallel to what is measured.
   const dimension = (m: { from: Vec; to: Vec; dir: Vec }, text: string, ext: ReturnType<typeof extent>, leader = false) => {
