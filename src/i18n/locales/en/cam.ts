@@ -788,6 +788,7 @@ const cam = {
       textOff: 'Text {{index}} (on {{side}}): not engraved. The face under it is not flat all along it, something of the part stands over it, or there is no 90° graver. Move it or make it smaller',
       sideEmpty: 'Nothing left to cut with {{side}} up: no clamping made for it, CAM AI chose the side instead',
       temporaryTool: 'Clamping {{setup}}: no Ø{{d}} drill long enough in the machine or the tool database: drilled Ø{{used}} for now (temporary, the hole is that much smaller). Load the right drill and make it again',
+      cutInto: 'Clamping {{setup}}: the Ø{{used}} tool goes {{d}} mm into the part where nothing could lift it clear. Check it in the toolpath viewer; download only once you accept it.',
       floorHit: 'Clamping {{setup}}: a cut comes within 0.5 mm of the table the part or its parallels stand on, which the simulation does not have: locked',
       orderLocked: 'Clamping {{setup}}: T{{used}} now runs before T{{d}}, which it was made to follow (its cuts are for what T{{d}} leaves): no check covers that order, so it stays locked. Move it back after T{{d}}',
       jawRefused: 'Clamping {{setup}}: the part has no face {{cale}} mm under its top to rest on the jaw tops by (wider than what the jaws grip below it): CAM AI held it its own way',

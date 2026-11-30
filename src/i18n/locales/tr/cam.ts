@@ -791,6 +791,7 @@ const cam: Translation<typeof en> = {
       textOff: 'Yazı {{index}} ({{side}} üzerinde): kazınmadı. Altındaki yüzey boyunca düz değil, parçanın bir kısmı üstünde duruyor ya da 90° gravür takımı yok. Yerini değiştirin ya da küçültün',
       sideEmpty: '{{side}} yukarıdayken kesilecek bir şey kalmadı: onun için bağlama yapılmadı, tarafı CAM AI seçti',
       temporaryTool: '{{setup}}. bağlama: tezgahta ve takım veritabanında yeterince uzun Ø{{d}} matkap yok: şimdilik Ø{{used}} ile delindi (geçici, delik o kadar küçük). Doğru matkabı takıp yeniden yapın',
+      cutInto: '{{setup}}. bağlama: Ø{{used}} takım, kaldırılarak kurtarılamayan bir yerde parçanın {{d}} mm içine giriyor. Takım yolu görüntüleyicisinde kontrol edin; ancak kabul ettikten sonra indirin.',
       floorHit: '{{setup}}. bağlama: bir kesim, parçanın veya paralellerinin durduğu tablaya 0,5 mm’den fazla yaklaşıyor (simülasyonda tabla yok): kilitli',
       orderLocked: '{{setup}}. bağlama: T{{used}} artık T{{d}} takımından önce çalışıyor, oysa onun ardından gelmek üzere yapıldı (kesimleri T{{d}} takımının bıraktığına göre): bu sırayı hiçbir kontrol doğrulamıyor, kilitli kalır. T{{d}} takımının arkasına geri taşıyın',
       jawRefused: '{{setup}}. bağlama: parçanın üstünden {{cale}} mm aşağıda çene üstlerine oturacak bir yüzü yok (çenelerin altta tuttuğundan geniş): CAM AI kendi yoluyla tuttu',

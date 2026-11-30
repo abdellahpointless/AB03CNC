@@ -1057,7 +1057,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const handMoved = Object.values(opEdits).some((e) => !!(e.dx || e.dy || e.dz || e.deeper));
   const judged = result && (lostShapes || handMoved) ? { ...result, ...(lostShapes ? { lost: lostShapes } : {}), ...(handMoved ? { blind: true } : {}) } : result;
   // Operations removed (made again without them) may leave what the operator finishes by hand: accepted so too (hunt B1-14).
-  const mayAccept = (handEdited || lostShapes > 0 || skip.length > 0) && accepted;
+  // You (A061): a cut into the part CAM AI could not lift clear: downloaded only once the operator accepts it.
+  const cutInto = !!result?.notes.some((n) => n.key === 'cutInto');
+  const mayAccept = (handEdited || lostShapes > 0 || skip.length > 0 || cutInto) && accepted;
   // A tool changed by hand has no machine number: only the remapper gives it one (Send), never Download.
   const handTool = !!result?.setups.some((s) => s.ops.some((o) => o.code.endsWith('_HAND')));
   // The owner's rule: T and H a Haas takes (1-200), else no file (the remapper gives the tool a machine number).
@@ -1811,13 +1813,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               </>
             )}
 
-            {judged && (handEdited || lostShapes > 0 || skip.length > 0) && (
+            {judged && (handEdited || lostShapes > 0 || skip.length > 0 || cutInto) && (
               <section className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/40 p-2.5" aria-live="polite">
                 <p className="text-[var(--text-primary)]">
                   {[
                     Object.keys(opEdits).length ? t('camAi.opEdit.changed', { count: Object.keys(opEdits).length }) : '',
                     Object.values(opOrder).some((c) => c.length > 0) ? t('camAi.opEdit.moved') : '',
-                    alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false }) ? t('camAi.opEdit.blind') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
+                    cutInto ? (({ key: _k, ...v }) => t('camAi.note.cutInto', v))(judged.notes.find((n) => n.key === 'cutInto')!) : alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false }) ? t('camAi.opEdit.blind') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
                     // Its 'Download is blocked until you accept' goes once accepted (it stayed: hunt R2C-4).
                     lostShapes && !accepted ? t('camAi.shapesLost', { count: lostShapes }) : '',
                   ].filter(Boolean).join(' ')}

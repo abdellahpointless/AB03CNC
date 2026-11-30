@@ -17,6 +17,7 @@ import { area, bounds, difference, inside, intersection, offset, rect, simplify,
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
+import { clearOps, cutsInto } from './depthCheck';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
@@ -2102,7 +2103,7 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
   // Out as the make's: shorter, once more on the finer grid (the check's grid misses cuts under 2 mm), its time on M30.
-  return shop(input, c);
+  return shop(input, clearOfPart(input, c));
 }
 
 /** The lowest Z an operation's lines go to (its own frame): its moves and drill cycles, not a machine position. */
@@ -2113,6 +2114,29 @@ const lowest = (lines: string[]) => Math.min(...lines.flatMap((l) => (/^\s*(T\d|
  * ramps as helices each checked again, straight moves along one line as one), rapids past stock the check cannot see fed,
  * once more on the finer grid, the time on its M30 line.
  */
+/**
+ * You (2026-11-30, A061): no cut into what the part keeps. The simulation's grid misses a cut under about 0.5 mm (a
+ * mill's body grazing a tilted hole's rim 0.2 mm in); each operation is checked exactly against the model (depthCheck.ts:
+ * every feed point, the tool's own shape, a 0.1 mm map) and lifted clear where it would go in, then checked again. What
+ * is still in (a tool the exact check does not take, as a T-slot cutter) is named in red (cutInto) and locks the program
+ * until the operator accepts it. Not the cuts asked for: a typed text's, a countersink of another angle with the 90° tool.
+ */
+function clearOfPart<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T): T {
+  if (!r.pose || !r.setups.length) return r;
+  const rooms = textRooms(input.texts ?? [], r.pose);
+  const sinks = (r.corners ?? []).filter((c) => c.cut).map((c) => ({ ...c, region: offset(c.region, 0.1) }));
+  const accepted = (p: number[]) =>
+    rooms.some((b) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k])) ||
+    sinks.some((c) => {
+      const q = apply(c.M, p as Vec).map((v, k) => v + c.b[k]);
+      return q[2] > c.z - 0.1 && q[2] < c.above + 0.1 && inside(c.region, [q[0], q[1]]) !== 0;
+    });
+  const setups = clearOps(input.tris, r.setups, accepted);
+  const out = (setups ? checked(input, { ...r, setups, code: post(input, setups, r.size, r.raw) }) : r) as T;
+  const left = cutsInto(input.tris, out.setups, accepted).map((c): CamNote => ({ key: 'cutInto', setup: c.setup + 1, d: Math.round(c.depth * 100) / 100, used: out.setups[c.setup].ops[c.op].tool.diameter }));
+  return { ...out, notes: [...out.notes.filter((n) => n.key !== 'cutInto'), ...left] };
+}
+
 function shop<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T): T {
   // With improvement O1 (approved): a move to where the tool already is is left out.
   let [code, check] = [shopStyle(r.code, input.brand, (c) => shorten(c, true)).code, r.check];
@@ -2555,7 +2579,7 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
   // Written the shop's way at the end: the same moves in the shop's words (style.ts proves them
   // alike, the check holds), then circles as arcs, checked again in the simulation and taken only
   // when nothing is worse than before.
-  return shop(input, best!);
+  return shop(input, clearOfPart(input, best!));
 }
 
 /** The program with the part's `vertical` model axis as its height in the first two setups. */
