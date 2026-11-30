@@ -217,7 +217,7 @@ describe('circles written as arcs', () => {
       const t = Math.max(0, Math.min(1, v.reduce((acc, x, c) => acc + x * (p[c] - s[c]), 0) / (v.reduce((acc, x) => acc + x * x, 0) || 1)));
       return Math.hypot(...s.map((x, c) => x + t * v[c] - p[c]));
     }));
-    for (const m of b.moves.filter((x) => x.kind === 'feed')) for (const p of m.points) expect(off(p)).toBeLessThan(0.012);
+    for (const m of b.moves.filter((x) => x.kind === 'feed')) for (const p of m.points) expect(off(p)).toBeLessThan(0.035);
   });
 
   // How far the old pieces lie from the arcs written for them, sampled densely, at each arc's start and end

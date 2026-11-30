@@ -10,7 +10,8 @@ import { parseToolpath, speedsFor, type Move } from '../src/lib/toolpath';
 
 /*
  * The shortenings on the repository's test parts, step by step as camProgram takes them: each machine's export reads
- * back as the same moves before and after every step (an arc within 0.012 mm of the pieces it replaces), with the
+ * back as the same moves before and after every step (an arc within 0.035 mm of the pieces it replaces: A058, a STEP
+ * model's faceting), with the
  * same machine words and clampings, and the program gets shorter.
  */
 const MACHINES = ['HAAS-1', 'FANUC-1', 'FANUC-2'];
@@ -57,7 +58,7 @@ function lean(ms: Move[]): Move[] {
 /**
  * Where old and new moves differ (null when alike, in order): kind, tool, clamping, operation, feed, depth, every point
  * to 0.001 mm. With `arcsToo`, a run of old feeds may be one new arc: the same start and end (its end drawn on its
- * start radius, 0.0025 mm), every old point within 0.009 mm of it in order, every point of it within 0.012 mm of them.
+ * start radius, 0.0025 mm), every old point within 0.009 mm of it in order, every point of it within 0.035 mm of them.
  */
 function differs(a0: Move[], b0: Move[], arcsToo: boolean): string | null {
   const [a, b] = [lean(a0), lean(b0)];
@@ -81,7 +82,7 @@ function differs(a0: Move[], b0: Move[], arcsToo: boolean): string | null {
       if (d > 0.009 || t < at - 1e-6) return `new line ${n.line}: an old point ${d.toFixed(4)} mm off or out of order`;
       at = t;
     }
-    if (n.points.some((p) => toPoly(old, p).d > 0.012)) return `new line ${n.line} off the old path`;
+    if (n.points.some((p) => toPoly(old, p).d > 0.035)) return `new line ${n.line} off the old path`;
     [i, j] = [k + 1, j + 1];
   }
   return i < a.length || j < b.length ? `moves ${a.length} / ${b.length}` : null;
@@ -125,7 +126,7 @@ describe('fewer lines, the same moves on every machine', () => {
     const { r, post } = await plan(name, mat);
     const words = shopStyle(post, 'HAAS', (c) => shorten(c, true));
     expect(words.shortened).toBe(true);
-    // The flat arcs, then the feeds nearly straight within the same 0.012 mm as one line (camProgram checks them together).
+    // The flat arcs, then the feeds nearly straight as one line (camProgram checks them together).
     const flat = straighter(arcs(words.code));
     const helix = arcs(flat, true);
     const joined = shopStyle(helix, 'HAAS', collinear);

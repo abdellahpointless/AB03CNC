@@ -318,9 +318,10 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
         pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a), at + ((nz - at) * k) / n]);
       }
     }
-    const need = pts.map(([px, py, pz]) => clearZ(px, py, pz));
-    // Between two points the clearance can rise past both (a rim): each at the higher of its neighbours' too.
-    const lifted = need.map((v, k) => Math.max(v, need[k - 1] ?? v, need[k + 1] ?? v));
+    // How far each point must rise; between two points the clearance can rise past both (a rim): each risen at least
+    // as far as its neighbours (the rise, not their height: a plunge's points are lower one after the other).
+    const rise = pts.map(([px, py, pz]) => clearZ(px, py, pz) - pz);
+    const lifted = rise.map((v, k) => pts[k][2] + Math.max(v, rise[k - 1] ?? 0, rise[k + 1] ?? 0));
     if (lifted.every((v, k) => v <= pts[k][2] + 1e-9) && own === raw) {
       out.push(raw);
       [x, y, z, at] = [nx, ny, nz, nz];
@@ -330,7 +331,9 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
     const feed = /F(?:\d+\.?\d*|\.\d+)/.exec(l)?.[0];
     if (lifted.every((v, k) => v <= pts[k][2] + 1e-9)) out.push(own);
     else {
-      pts.forEach(([px, py], k) => out.push(`G01 X${n3(px)} Y${n3(py)} Z${n3(lifted[k])}${k === 0 && feed ? ` ${feed}` : ''}`));
+      // The lifted points, as few straight moves as stay within 0.005 mm of them (inside the 0.02 mm the lift keeps over).
+      const path: [number, number, number][] = [[x, y, at], ...pts.map(([px, py], k) => [px, py, lifted[k]] as [number, number, number])];
+      simplify(path, 0.005).slice(1).forEach(([px, py, pz], k) => out.push(`G01 X${n3(px)} Y${n3(py)} Z${n3(pz)}${k === 0 && feed ? ` ${feed}` : ''}`));
       restate = mode !== 1;
     }
     [x, y, z, at] = [nx, ny, nz, Math.max(nz, lifted[lifted.length - 1])];
@@ -377,4 +380,30 @@ export function clearOps(tris: ArrayLike<number>, setups: CamSetup[], accepted?:
     return here ? { ...s, ops } : s;
   });
   return any ? out : null;
+}
+
+/** A polyline with the points it can do without (Douglas-Peucker): every dropped point within `tol` of what is kept. */
+function simplify(p: [number, number, number][], tol: number): [number, number, number][] {
+  if (p.length < 3) return p;
+  const keep = new Uint8Array(p.length);
+  keep[0] = keep[p.length - 1] = 1;
+  const stack: [number, number][] = [[0, p.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop()!;
+    const [a, b] = [p[i], p[j]];
+    const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const L2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] || 1;
+    let [far, at] = [0, -1];
+    for (let k = i + 1; k < j; k++) {
+      const w = [p[k][0] - a[0], p[k][1] - a[1], p[k][2] - a[2]];
+      const t = Math.max(0, Math.min(1, (w[0] * v[0] + w[1] * v[1] + w[2] * v[2]) / L2));
+      const d = Math.hypot(w[0] - t * v[0], w[1] - t * v[1], w[2] - t * v[2]);
+      if (d > far) [far, at] = [d, k];
+    }
+    if (far > tol) {
+      keep[at] = 1;
+      stack.push([i, at], [at, j]);
+    }
+  }
+  return p.filter((_, k) => keep[k]);
 }

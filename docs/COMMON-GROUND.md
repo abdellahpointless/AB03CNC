@@ -431,7 +431,7 @@ High confidence assumptions. Treat as premises.
 ### A058: Arcs written as arcs
 
 - **Type:** stated
-- **Assumption:** Every circle or arc a tool path follows is written as one G02/G03 (a whole circle as arcs), never as a chain of straight moves, within the arc writer's tolerance (0.012 mm, A039). Straight zigzag ramps stay straight.
+- **Assumption:** Every circle or arc a tool path follows is written as one G02/G03 (a whole circle as arcs), never as a chain of straight moves. The arc may stray from the straight pieces it replaces as far as a STEP model's own faceting (0.035 mm; the corners lie on the circle, the arc is the shape as drawn), and the program is checked again in the simulation. Straight zigzag ramps stay straight.
 - **Source:** Owner, 2026-11-30
 - **Validated:** 2026-11-30
 - **Context:** CAM AI

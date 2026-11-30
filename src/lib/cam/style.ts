@@ -378,8 +378,12 @@ export function straighter(code: string): string {
 
 /** How far a run's points may lie off the arc written for them (CAM AI's offsets and its 0.001 mm rounding). */
 const ON_ARC = 0.003;
-/** How far the old straight pieces may stray from the arc (CAM AI's own offset tolerance, 0.002 to 0.01 mm). */
-const CHORD = 0.012;
+/**
+ * How far the old straight pieces may stray from the arc. You (2026-11-30, A058): every circle a path follows as one arc;
+ * a STEP model is faceted to 0.03 mm, so a hole's path is a polygon whose corners lie on the circle and whose sides stray
+ * up to that: the arc is the hole as drawn. Was 0.012 (CAM AI's own offset tolerance), which left them as straight moves.
+ */
+const CHORD = 0.035;
 type P = [number, number];
 /** How many longer runs in a row may fail before the longest arc from a point is taken as found. */
 const LOOK = 8;
