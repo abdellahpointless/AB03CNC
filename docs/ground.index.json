@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-30T19:00:00Z",
+  "last_updated": "2026-11-30T20:00:00Z",
   "next_id": 58,
   "assumptions": [
     {
@@ -1313,11 +1313,11 @@
     {
       "id": "A057",
       "title": "Rounded edges with no corner-radius mill of their radius",
-      "type": "inferred",
-      "tier": "WORKING",
+      "type": "stated",
+      "tier": "ESTABLISHED",
       "assumption": "With no corner-radius mill of an edge's radius in the machine or the tool database (one is asked for: Ø 2R + 6): in the plastics, FH and RESOPAL the ball end mill makes the edge from the top, as before the owner's correction; in aluminium and the other metals (A049: no ball) the edge is left sharp and named on its shape (roundLeft). Either way no clamping more is made for it. A machine tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).",
-      "source": "CAM AI, from A054 and A049 (2026-11-30); not confirmed by the owner",
-      "validated": "2026-11-30 (test parts rule-edge-r5, rnd-partial-r2)",
+      "source": "Owner, 2026-11-30 (\"keep the ball end mill in plastics\"); aluminium follows A049",
+      "validated": "2026-11-30",
       "context": "Planner (program.ts)",
       "created": "2026-11-30T19:00:00Z",
       "history": [
@@ -1327,6 +1327,13 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "Split from A054: CAM AI's own choice, to be confirmed"
+        },
+        {
+          "date": "2026-11-30T20:00:00Z",
+          "action": "promoted",
+          "from_tier": "WORKING",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner: keep the ball end mill in plastics"
         }
       ]
     },
