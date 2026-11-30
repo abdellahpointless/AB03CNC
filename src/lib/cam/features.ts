@@ -205,8 +205,8 @@ export function sideFeatures(tris: ArrayLike<number>, side: (typeof SIDES)[numbe
   // none, a groove inside a hole no hole of its own), else from its exact cylinders (faces.ts), else fitted to the
   // triangles.
   // Nothing of the part inside it either, half way down (a ring groove's outer wall is no hole: a drill there would take
-  // the ring's island away).
-  const hollow = (h: { c: [number, number]; r: number; lo: number; hi: number }) => area(intersection(cut((h.lo + h.hi) / 2), disk(h.c, h.r - 0.05))) < 0.01;
+  // the ring's island away). Inside the circle a hole faceted as coarsely as the finder takes one (9 sides) still clears.
+  const hollow = (h: { c: [number, number]; r: number; lo: number; hi: number }) => area(intersection(cut((h.lo + h.hi) / 2), disk(h.c, h.r * Math.cos(Math.PI / 9) - 0.05))) < 0.01;
   const holes: Hole[] = (exact && shapes ? shapeHoles(shapes, exact, R) : exact ? exactCylinders(exact, R) : cylinders(P))
     .filter((h) => h.concave && open(h) && hollow(h))
     .map((h) => ({ c: h.c, r: h.r, top: h.hi, bottom: h.lo, through: h.lo <= min[2] + 0.01, closed: h.closed }));
