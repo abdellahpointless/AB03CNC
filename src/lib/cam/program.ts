@@ -2663,6 +2663,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const quartered = new Set<number>();
   // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
   const onlyRest = new Map<number, number>();
+  // How many end mills each side's clamping used before it was planned again with one rest mill (onlyRest).
+  const restsBefore = new Map<number, number>();
   // CAM AI's own parallels where the designer's are used instead, by clamping.
   const ownCales = new Map<number, number>();
   // cap: the largest end mill this clamping may use (planned again lighter when the vise cannot hold the bigger ones).
@@ -3293,9 +3295,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // so no level's band reaches from beside it to under it.
     const oppName = SIDES.find((x) => x.d.every((v, k) => v === -side.d[k]))!.name;
     const laterBelow = chosen.some((ci) => SIDES[ci].name === oppName) && !setups.some((st) => st.side === oppName);
+    // A tooth is small (you: "this small tooth"): 6 mm across at most. A tab, a body over its foot or a T-slot's lip is
+    // cut as before (their clamping already reaches round them).
+    const teeth = (region: Region): Region => region.filter((ring) => signedArea(ring) > 0 && across(ring) <= 6);
     const undersides: number[] = [];
     if (laterBelow) {
-      const byZ = new Map<number, number>();
+      const byZ = new Map<number, P2[][]>();
       for (let i = 0; i < P.length; i += 9) {
         const [ux, uy, uz] = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]];
         const [vx, vy, vz] = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
@@ -3303,10 +3308,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const len = Math.hypot(n[0], n[1], n[2]);
         if (len < 1e-12 || n[2] / len > -0.999) continue;
         const z = Math.round(((P[i + 2] + P[i + 5] + P[i + 8]) / 3) * 1000) / 1000;
-        byZ.set(z, (byZ.get(z) ?? 0) + len / 2);
+        // Not the part's own bottom (-H): only what stands over open ground.
+        if (z >= -0.05 || z <= -H + 0.05) continue;
+        // Facing down: its corners turned counter-clockwise seen from above.
+        (byZ.get(z) ?? byZ.set(z, []).get(z)!).push([[P[i], P[i + 1]], [P[i + 6], P[i + 7]], [P[i + 3], P[i + 4]]]);
       }
-      // Not the part's own bottom (-H): only what stands over open ground.
-      for (const [z, a] of byZ) if (a >= 0.5 && z < -0.05 && z > -H + 0.05) undersides.push(z);
+      for (const [z, tris] of byZ) if (teeth(offset(offset(union(tris), -0.05), 0.05)).some((r) => area([r]) >= 0.5)) undersides.push(z);
     }
     const stops = [...new Set([...floors, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
@@ -3390,6 +3397,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const ground: { z: number; above: number; todo: Region; took: { dia: number; gone: Region }[] }[] = [];
     // The rest mills the levels picked (after their main one): more than one, the clamping is planned again with the smallest.
     const restDias = new Set<number>();
+    // Every rest mill the levels used (the bulk ones too): what planning again with one must lower.
+    const restUsed = new Set<number>();
     // The part's shadow from below at a level: every sample under it, joined (from the bottom up, once).
     const below: { z: number; r: Region }[] = [];
     const belowOf = (z: number): Region => {
@@ -3466,7 +3475,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           // the facets' slivers (a cone's or a hole's, under 0.1 mm thick): only what really stands over it.
           // A level under the part's bottom (a through cut's) is measured at the part's lowest: the whole part is not over it.
           const zIn = Math.max(z, -H + 0.01);
-          const over = offset(offset(difference(above, slice(P, zIn + 0.001)), -0.05), 0.05);
+          const over = teeth(offset(offset(difference(above, slice(P, zIn + 0.001)), -0.05), 0.05));
           const later = area(over) > 0.01 ? intersection(todo, difference(offset(over, mainR + 0.5), belowOf(zIn))) : [];
           if (area(later) > 0.05) todo = opened(difference(todo, later));
           if (area(todo) <= 0.5) break;
@@ -3507,17 +3516,26 @@ function planFor(input: CamInput, vertical: number): CamResult {
             }
           }
           pick ??= big;
+        } else if (!onlyRest.get(si)) {
+          // As planned first: the largest mill that takes 80 % of what is left, else the one that takes most.
+          for (const tool of cands) {
+            const a = attempt(tool);
+            if (!a) continue;
+            if (!pick || a.share > pick.share + 0.02) pick = a;
+            if (a.share >= 0.8) break;
+          }
+          finisher = true;
         } else {
-          // You (2026-11-30, A053): after the main mill, straight to the smallest mill this level needs, not every size in
-          // between (Ø8, then Ø3 roughing and finishing its own corners, not Ø6, Ø5 and Ø3: each one a tool change). From the
-          // smallest up: the largest that leaves within 0.5 mm² of what the smallest leaves (the slivers a mill of CORNER_R
-          // or less leaves in the model's sharp corners not counted, as below), one this clamping already uses first.
+          // You (2026-11-30, A053), planned again with one rest mill: after the main mill, straight to the smallest mill
+          // this level needs, not every size in between (Ø8, then Ø3 roughing and finishing its own corners, not Ø6, Ø5 and
+          // Ø3: each one a tool change). From the smallest up: the largest that leaves within 0.5 mm² of what the smallest
+          // leaves (the slivers a mill of CORNER_R or less leaves in the model's sharp corners not counted, as below).
           const tries: { a: NonNullable<ReturnType<typeof attempt>>; left: number }[] = [];
           let least = Infinity;
           const only = onlyRest.get(si);
-          const alone = only !== undefined ? cands.filter((m) => m.diameter === only) : [];
+          const alone = cands.filter((m) => m.diameter === only);
           // The one rest mill of this clamping where it can cut this level (long enough, room for it), else as before.
-          for (const list of alone.length ? [alone, [...cands].reverse()] : [[...cands].reverse()]) {
+          for (const list of [alone, [...cands].reverse()]) {
             for (const tool of list) {
               const a = attempt(tool);
               if (!a) continue;
@@ -3554,6 +3572,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (!worth.has(pick.tool) && pick.share * all < 0.5) continue;
         worth.add(pick.tool);
         if (finisher) restDias.add(pick.tool.diameter);
+        if (round > 0) restUsed.add(pick.tool.diameter);
         const r = pick.tool.diameter / 2;
         const pointOf = (g: Ring) => drilledHere.find((x) => x.done > z + 1e-6 && area(difference(swept([g], r), [circle(x.h.c, x.tool.diameter / 2 + 0.15)])) < 0.05);
         const rings = (bored.length ? pick.rings.filter((g) => area(difference(swept([g], r), bored)) > 0.05) : pick.rings)
@@ -3584,8 +3603,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (narrow > 5) needOnce({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(narrowDepth + 2), why: { key: 'narrow', mm3: Math.round(narrow) } });
     // A053 (you, 2026-11-30): one rest mill a clamping, not one a level: planned again once with the smallest any level
     // needed (the operator prepares one tool, not three of sizes in between).
-    if (restDias.size > 1 && !onlyRest.has(si)) {
-      onlyRest.set(si, Math.min(...restDias));
+    // Where the smallest cannot cut every level the others come back for those: when that saves no tool, planned the
+    // usual way again (0: none chosen), as the smallest one doing more of the work would only be slower.
+    // Judged on every end mill the clamping uses (a rest mill saved is no gain if another takes its place on the levels).
+    const millsUsed = new Set([...perTool.keys()].map((m) => m.diameter)).size;
+    const again = restUsed.size > 1 && !onlyRest.has(si) ? Math.min(...restDias) : onlyRest.get(si) && millsUsed >= (restsBefore.get(si) ?? Infinity) ? 0 : undefined;
+    if (again !== undefined) {
+      if (!onlyRest.has(si)) restsBefore.set(si, millsUsed);
+      onlyRest.set(si, again);
       drilled.clear();
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
