@@ -35,7 +35,7 @@ import type { Vec } from '../toolpath';
 import { apply, transpose, type Mat3 } from '../orient';
 import { SIDES, upTurn } from './features';
 import { exactFaces, faceEdges, type ExactFace } from './faces';
-import { area, bounds, components, difference, inside, intersection, offset, rect, turnTris, union, type P2, type Region } from './geom';
+import { area, bounds, components, difference, inside, intersection, offset, rect, SCALE, turnTris, union, type P2, type Region } from './geom';
 
 export type FeatureKind =
   | 'hole'
@@ -182,6 +182,11 @@ const extentOf = (r: Region) => {
   return { lo: [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1]))] as P2, hi: [Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))] as P2 };
 };
 
+/** Two regions' boxes `pad` mm apart at most: what cannot overlap is never intersected (a lettered part has hundreds of pieces). */
+const boxes = new WeakMap<Region, { lo: P2; hi: P2 }>();
+const pieceBox = (r: Region) => boxes.get(r) ?? boxes.set(r, extentOf(r)).get(r)!;
+const boxesMeet = (a: { lo: P2; hi: P2 }, b: { lo: P2; hi: P2 }, pad = 0) => a.lo[0] <= b.hi[0] + pad && b.lo[0] <= a.hi[0] + pad && a.lo[1] <= b.hi[1] + pad && b.lo[1] <= a.hi[1] + pad;
+
 /** Inside the closed mesh (a ray's crossings, odd: inside). */
 function solidAt(P: ArrayLike<number>, p: Vec): boolean {
   const d: Vec = [0.5773, 0.5774, 0.5775];
@@ -204,8 +209,33 @@ function solidAt(P: ArrayLike<number>, p: Vec): boolean {
   return n % 2 === 1;
 }
 
-/** What of the part (P, a frame's triangles) stands above height z, seen from above (but the triangles in `skip`). */
+/**
+ * What of the part (P, a frame's triangles) stands above height z, seen from above (but the triangles in `skip`). Each
+ * triangle's part above z goes round anticlockwise on the 0.001 mm grid the union works on; an edge two of them share
+ * (one each way) cancels, so only the outline goes to the union: the same region, but a lettered part's thousands of
+ * small triangles no longer took the union minutes (an 800 KB part's upload).
+ */
 function shadow(P: ArrayLike<number>, z: number, skip?: Set<number>): Region {
+  const g = (v: number) => Math.round(v * SCALE) / SCALE;
+  const at = new Map<string, P2>();
+  const keyOf = (p: P2) => {
+    const k = `${p[0]},${p[1]}`;
+    if (!at.has(k)) at.set(k, p);
+    return k;
+  };
+  // Directed edges left (from -> to, how many), each one's reverse cancelling it.
+  const left = new Map<string, Map<string, number>>();
+  const add = (a: string, b: string) => {
+    const back = left.get(b);
+    const n = back?.get(a) ?? 0;
+    if (n > 0) {
+      if (n === 1) back!.delete(a);
+      else back!.set(a, n - 1);
+      return;
+    }
+    const out = left.get(a) ?? left.set(a, new Map()).get(a)!;
+    out.set(b, (out.get(b) ?? 0) + 1);
+  };
   const polys: Region = [];
   for (let t = 0; t < P.length / 9; t++) {
     if (skip?.has(t)) continue;
@@ -224,10 +254,31 @@ function shadow(P: ArrayLike<number>, z: number, skip?: Set<number>): Region {
     let a = 0;
     for (let i = 0; i < out.length; i++) a += out[i][0] * out[(i + 1) % out.length][1] - out[(i + 1) % out.length][0] * out[i][1];
     if (Math.abs(a) < 1e-8) continue;
-    const loop = out.map((p) => [p[0], p[1]] as P2);
+    const loop = out.map((p) => [g(p[0]), g(p[1])] as P2);
     polys.push(a > 0 ? loop : loop.reverse());
   }
-  return union(polys);
+  for (const loop of polys)
+    loop.forEach((p, i) => {
+      const [a, b] = [keyOf(p), keyOf(loop[(i + 1) % loop.length])];
+      if (a !== b) add(a, b);
+    });
+  // The edges left, walked into loops (every point has as many going in as out, so each walk closes).
+  const loops: Region = [];
+  for (const [start, outs] of left)
+    while (outs.size) {
+      const loop: P2[] = [];
+      let k = start;
+      do {
+        const out = left.get(k)!;
+        const [next, n] = out.entries().next().value as [string, number];
+        if (n === 1) out.delete(next);
+        else out.set(next, n - 1);
+        loop.push(at.get(k)!);
+        k = next;
+      } while (k !== start);
+      if (loop.length > 2) loops.push(loop);
+    }
+  return union(loops);
 }
 
 /** A point's angle round an axis point (i, j: the two other axes). */
@@ -603,7 +654,7 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
     // Each piece's parent: the one at the next floor up whose room it was cut from.
     for (const q of mine) q.parent = mine.filter((o) => o.h > q.h + 0.001 && area(difference(q.own, o.K)) < 0.05).sort((a, b) => a.h - b.h)[0];
     for (const q of mine) {
-      const p = mine.find((o) => o.h < q.h - 0.001 && area(intersection(q.own, islands(o.own))) > area(q.own) - 0.05);
+      const p = mine.find((o) => o.h < q.h - 0.001 && boxesMeet(pieceBox(q.own), pieceBox(o.own)) && area(intersection(q.own, islands(o.own))) > area(q.own) - 0.05);
       if (p) q.into = p;
     }
     recs.push(...mine);
@@ -623,11 +674,17 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
         return z.some((v) => Math.abs(v - r.h) < 0.02) && Math.max(...z) > r.h + 0.05;
       };
       const ext = extentOf(r.B);
+      // Only walls beside this piece (its slot's walls stand on its floor): not every other piece's at this depth.
+      const own = pieceBox(r.own);
+      const beside = (w: { f: ExactFace }) => {
+        const pts = w.f.tris.flatMap((t) => [0, 1, 2].map((q): P2 => [T[t * 9 + q * 3], T[t * 9 + q * 3 + 1]]));
+        return boxesMeet(extentOf([pts]), own, 0.1);
+      };
       for (const a of walls) {
         const ka = axisOf(a.n);
-        if (a.n[ka] < 0 || !rises(a)) continue;
+        if (a.n[ka] < 0 || !beside(a) || !rises(a)) continue;
         for (const b of walls) {
-          if (axisOf(b.n) !== ka || b.n[ka] > 0 || !rises(b) || b.at[ka] <= a.at[ka] + 0.05) continue;
+          if (axisOf(b.n) !== ka || b.n[ka] > 0 || b.at[ka] <= a.at[ka] + 0.05 || !beside(b) || !rises(b)) continue;
           const [lo, hi] = [a.at[ka], b.at[ka]];
           const S = ka === 0 ? rect(lo, ext.lo[1] - 1, hi, ext.hi[1] + 1) : rect(ext.lo[0] - 1, lo, ext.hi[0] + 1, hi);
           const inS = intersection(S, rest);
@@ -648,7 +705,7 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       const by = (o: Rec) => area(intersection(offset(r.own, 0.1), o.own));
       r.parent = of.sort((a, b) => by(b) - by(a))[0] ?? r.parent;
     }
-  for (const r of split) if (r.into) r.into = split.find((o) => o.side === r.side && o.h === r.into!.h && area(intersection(o.own, r.into!.own)) > 0.05) ?? r.into;
+  for (const r of split) if (r.into) r.into = split.find((o) => o.side === r.side && o.h === r.into!.h && boxesMeet(pieceBox(o.own), pieceBox(r.into!.own)) && area(intersection(o.own, r.into!.own)) > 0.05) ?? r.into;
 
   // 4. What of each face each piece holds: its floor's flat faces under it, its walls along its edge and what lies in
   // its room (a floor's fillet) between its floor and the top. A face is first the piece's that holds most of it, half
