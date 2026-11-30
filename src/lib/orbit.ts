@@ -20,6 +20,8 @@ export class Orbit {
   pickables: () => (THREE.Object3D | null)[] = () => [];
   /** Called when a drag turns the view (a named view such as Top is left). */
   onTurn: () => void = () => {};
+  /** A press the page takes for itself (a typed text dragged on the part): the view does not turn with it. */
+  skip: (e: PointerEvent) => boolean = () => false;
   private drag: { id: number; x: number; y: number; pan: boolean } | null = null;
   private fly: { t0: number; ms: number; from: { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 }; to: { pos: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 } } | null = null;
   private ray = new THREE.Raycaster();
@@ -31,7 +33,7 @@ export class Orbit {
     private onChange: () => void,
   ) {
     const down = (e: PointerEvent) => {
-      if (this.drag) return;
+      if (this.drag || this.skip(e)) return;
       const pan = e.button === 1 || e.button === 2 || e.shiftKey;
       if (e.button !== 0 && !pan) return;
       this.fly = null;

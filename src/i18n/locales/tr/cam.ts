@@ -341,6 +341,9 @@ const cam: Translation<typeof en> = {
       done: 'Vazgeç',
       hint: 'Yazının ortasının geleceği düz yüzeye tıklayın. Görünümü döndürmek için sürükleyin.',
       item: '{{n}}. “{{text}}”, {{font}}, {{height}} mm yüksek, {{depth}} mm derin, {{side}} üzerinde',
+      moveHint: 'Bir yazıyı taşımak için sürükleyin, başka bir yüzeye de; yuvarlak tutamak döndürür, kare olan boyutlandırır.',
+      itemHeight: '{{n}}. yazının yüksekliği (mm)',
+      itemTurn: '{{n}}. yazının dönüşü (°)',
       remove: '{{n}}. yazıyı kaldır',
     },
     finish: {
@@ -611,9 +614,12 @@ const cam: Translation<typeof en> = {
     },
     hold: {
       step: '{{cale}} mm · Z0’ın {{depth}} mm altındaki basamaktan',
-      typeStep: 'Veya paralellerin parçaya değdiği kalınlığı yazın (Z0’ın altında mm)',
-      useStep: 'Oraya oturt',
-      stepBad: '0’dan büyük, en fazla 200 mm bir kalınlık girin (Z0’ın altında).',
+      pickStep: 'Paralellerin parçaya değdiği yeri parça üzerinde seçin',
+      pickCancel: 'Seçimi bırak',
+      pickHint: 'Bu bağlamada paralellere oturan yüzeye tıklayın (aşağı bakan, parçanın burada durduğu hâliyle altında olan).',
+      pickDown: 'Bu yüzey bu bağlamada paralellere oturmuyor: aşağı bakan bir yüzey seçin.',
+      stepHeight: 'Altındaki paraleller',
+      heightAuto: 'CAM AI’ninki (parçayı tutan en alçak)',
       stepHint: 'Mühendislerin yazdığı gibi ("35 MM UNTERLAGE IN EP 8 MM"): parça o derinlikteki yüzüyle paralellere oturur, dar gövdesi aralarında sarkar.',
       flip: 'Önceki bağlamadan çevrilişi',
       quarter: 'Sonra mengenede döndürme',
@@ -638,6 +644,7 @@ const cam: Translation<typeof en> = {
     changes: {
       restored: '{{what}} geri',
       step: '{{n}}. bağlama: Z0’ın {{mm}} mm altındaki basamağından paralellere oturtuldu',
+      stepOn: '{{n}}. bağlama: Z0’ın {{mm}} mm altındaki basamağından {{cale}} mm paralellere oturtuldu',
       turned: 'OP{{op}}: {{turn}} döndürüldü',
       turnOwn: 'OP{{op}}: CAM AI’nin yerleştirdiği gibi',
       flip: '{{n}}. bağlama: {{axis}} ekseninde çevrildi',

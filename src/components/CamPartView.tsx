@@ -252,6 +252,8 @@ type Api = {
   walls: THREE.Group;
   /** The typed texts (orange), and the model's box centre (the view's model is centred on it). */
   texts: THREE.Group;
+  /** The placed texts' frames and handles (textEdit). */
+  handles: THREE.Group;
   mid: THREE.Vector3;
   /** The model's walls as setup 1 stands (wallPatches), for picking them. */
   patches: ReturnType<typeof wallPatches>;
@@ -278,6 +280,28 @@ const PLANE = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: fal
 
 export type ClampView = { cale: number; at: number; open: number; slide: number; next?: number; flash: number; bad?: boolean; stop?: number; y?: number; yp?: number };
 export type ClampAct = 'up' | 'down' | 'back' | 'forward' | 'open' | 'close';
+/** A placed text as the 3D view moves it: its middle (the model's frame), side, face normal, size and turn (degrees). */
+export interface TextBox {
+  at: [number, number, number];
+  side: string;
+  d: readonly number[];
+  width: number;
+  height: number;
+  turn: number;
+}
+/** A text's axes on its face (strokeFont.faceText's): u along the line, v up it; u0, v0 before its turn. */
+export function textAxes(t: Pick<TextBox, 'd' | 'turn'>) {
+  const d = t.d;
+  const u0 = d[0] !== 0 ? [0, 1, 0] : [1, 0, 0];
+  const v0 = [d[1] * u0[2] - d[2] * u0[1], d[2] * u0[0] - d[0] * u0[2], d[0] * u0[1] - d[1] * u0[0]];
+  const a = (t.turn * Math.PI) / 180;
+  return { u0, v0, u: u0.map((c, k) => Math.cos(a) * c + Math.sin(a) * v0[k]), v: u0.map((c, k) => -Math.sin(a) * c + Math.cos(a) * v0[k]) };
+}
+/** A text's handles' size and where they sit (its own axes, from its middle): the round one over it, the square at a corner. */
+export function textHandles(t: Pick<TextBox, 'width' | 'height'>) {
+  const hs = Math.max(0.8, Math.min(4, t.height * 0.35));
+  return { hs, turn: [0, t.height / 2 + 2.5 * hs] as const, size: [t.width / 2 + hs, -(t.height / 2 + hs)] as const };
+}
 const CONTACT = 0x22c55e;
 
 /**
@@ -298,6 +322,7 @@ export default function CamPartView({
   white,
   place,
   texts,
+  textEdit,
   marked,
   paths = [],
   measure = null,
@@ -330,6 +355,11 @@ export default function CamPartView({
   place?: { on: boolean; onPlace: (at: [number, number, number], side: string) => void };
   /** The typed texts' strokes (the model's frame, as read), orange. */
   texts?: [number, number, number][][];
+  /**
+   * You (A062): the placed texts moved as in design software: dragged on the part (onto another face too), turned by
+   * their round handle, sized by their square one. Each as placed (the model's frame), its face's normal and its width.
+   */
+  textEdit?: { on: boolean; items: TextBox[]; onChange: (i: number, next: Partial<Pick<TextBox, 'at' | 'side' | 'turn' | 'height'>>) => void };
   /** A shape's triangles to show (the shapes list), pink. */
   marked?: number[];
   paths?: LivePath[];
@@ -354,8 +384,8 @@ export default function CamPartView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
-  const pickRef = useRef({ picking, onPick, finish, white, place, onPathMenu, measuring: !!measure });
-  pickRef.current = { picking, onPick, finish, white, place, onPathMenu, measuring: !!measure };
+  const pickRef = useRef({ picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure });
+  pickRef.current = { picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure };
   const measureRef = useRef(measure);
   measureRef.current = measure;
   const measureSession = useRef<ReturnType<typeof attachMeasure> | null>(null);
@@ -401,7 +431,8 @@ export default function CamPartView({
     const ghostPaths = new THREE.Group();
     const walls = new THREE.Group();
     const textLines = new THREE.Group();
-    world.add(marks, paths, ghostPaths, walls, textLines);
+    const textHandleGroup = new THREE.Group();
+    world.add(marks, paths, ghostPaths, walls, textLines, textHandleGroup);
     const stock = new THREE.Group();
     const vise = new THREE.Group();
     scene.add(world, stock, vise);
@@ -419,7 +450,7 @@ export default function CamPartView({
     controls.target.set(0, 0, 0);
     controls.update();
 
-    const a: Api = { invalidate, world, part, faces, keyOf, pos, size, ext: box.getSize(new THREE.Vector3()), hover: null, marks, stock, paths, ghosts: ghostPaths, walls, texts: textLines, mid, patches: wallPatches(pos, [R[6], R[7], R[8]]), camera, afterRender: null, vise, planes: [], blockers: [],
+    const a: Api = { invalidate, world, part, faces, keyOf, pos, size, ext: box.getSize(new THREE.Vector3()), hover: null, marks, stock, paths, ghosts: ghostPaths, walls, texts: textLines, handles: textHandleGroup, mid, patches: wallPatches(pos, [R[6], R[7], R[8]]), camera, afterRender: null, vise, planes: [], blockers: [],
       frame: (r) => controls.flyTo(camera.position.clone().normalize().multiplyScalar(r * 2.6), new THREE.Vector3(), camera.up.clone(), 450) };
     api.current = a;
 
@@ -476,7 +507,85 @@ export default function CamPartView({
       renderer.domElement.style.cursor = key ? 'pointer' : '';
       invalidate();
     };
+    // You (A062): a placed text dragged (moved, turned or sized), the view still meanwhile (Orbit.skip).
+    let grab: { i: number; kind: 'move' | 'turn' | 'size'; off: [number, number]; side: string; r0: number; h0: number; id: number } | null = null;
+    let dragQueued: PointerEvent | null = null;
+    const dot3 = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    // Where the pointer meets a text's face plane (the model's frame), and that point on its own axes.
+    const onPlane = (e: { clientX: number; clientY: number }, t: TextBox) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      world.updateMatrixWorld();
+      const n = new THREE.Vector3(t.d[0], t.d[1], t.d[2]).transformDirection(world.matrixWorld);
+      const o = world.localToWorld(new THREE.Vector3(t.at[0], t.at[1], t.at[2]).sub(mid));
+      const hit = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, o), new THREE.Vector3());
+      if (!hit) return null;
+      const q = world.worldToLocal(hit).add(mid);
+      const w = [q.x - t.at[0], q.y - t.at[1], q.z - t.at[2]];
+      const ax = textAxes(t);
+      return { q, x: dot3(w, ax.u), y: dot3(w, ax.v), x0: dot3(w, ax.u0), y0: dot3(w, ax.v0) };
+    };
+    const grabAt = (e: PointerEvent) => {
+      const te = pickRef.current.textEdit;
+      if (!te?.on) return null;
+      for (let i = te.items.length - 1; i >= 0; i--) {
+        const t = te.items[i];
+        const p = onPlane(e, t);
+        if (!p) continue;
+        const h = textHandles(t);
+        if (Math.hypot(p.x - h.turn[0], p.y - h.turn[1]) < h.hs * 1.3) return { i, kind: 'turn' as const, off: [0, 0] as [number, number], side: t.side, r0: 1, h0: t.height };
+        if (Math.hypot(p.x - h.size[0], p.y - h.size[1]) < h.hs * 1.3) return { i, kind: 'size' as const, off: [0, 0] as [number, number], side: t.side, r0: Math.max(0.5, Math.hypot(p.x, p.y)), h0: t.height };
+        if (Math.abs(p.x) <= t.width / 2 + h.hs && Math.abs(p.y) <= t.height / 2 + h.hs) return { i, kind: 'move' as const, off: [p.x, p.y] as [number, number], side: t.side, r0: 1, h0: t.height };
+      }
+      return null;
+    };
+    controls.skip = (e) => {
+      if (e.button !== 0 || pickRef.current.measuring) return false;
+      const g = grabAt(e);
+      if (!g) return false;
+      grab = { ...g, id: e.pointerId };
+      renderer.domElement.setPointerCapture(e.pointerId);
+      renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    };
+    const drag = (e: PointerEvent) => {
+      const te = pickRef.current.textEdit;
+      const g = grab;
+      const t = g && te?.items[g.i];
+      if (!g || !te || !t) return;
+      if (g.kind === 'move') {
+        const hit = hitAt(e);
+        const key = hit?.faceIndex != null ? keyOf[hit.faceIndex] : null;
+        if (!hit || !key) return;
+        const side = faces.get(key)!.side;
+        const q = world.worldToLocal(hit.point.clone()).add(mid);
+        // On its own face it keeps where it was held; on another one its middle comes under the pointer.
+        if (side !== g.side) [g.side, g.off] = [side, [0, 0]];
+        const ax = textAxes({ d: SIDES.find((x) => x.name === side)!.d, turn: t.turn });
+        const at = [0, 1, 2].map((k) => [q.x, q.y, q.z][k] - g.off[0] * ax.u[k] - g.off[1] * ax.v[k]) as [number, number, number];
+        te.onChange(g.i, { at, side });
+      } else {
+        const p = onPlane(e, t);
+        if (!p) return;
+        if (g.kind === 'turn') te.onChange(g.i, { turn: (((Math.round(((Math.atan2(p.y0, p.x0) * 180) / Math.PI - 90) / 5) * 5) % 360) + 360) % 360 });
+        else te.onChange(g.i, { height: Math.min(50, Math.max(0.5, Math.round(((g.h0 * Math.hypot(p.x, p.y)) / g.r0) * 10) / 10)) });
+      }
+    };
     const move = (e: PointerEvent) => {
+      if (grab) {
+        if (!dragQueued) requestAnimationFrame(() => {
+          if (dragQueued) drag(dragQueued);
+          dragQueued = null;
+        });
+        dragQueued = e;
+        return;
+      }
+      if (pickRef.current.textEdit?.on && !e.buttons) {
+        const g = grabAt(e);
+        renderer.domElement.style.cursor = g ? (g.kind === 'move' ? 'grab' : g.kind === 'turn' ? 'alias' : 'nwse-resize') : '';
+        if (g) return;
+      }
       if ((pickRef.current.picking === null && !walling() && !pickRef.current.white?.on && !pickRef.current.place?.on) || e.buttons || pickRef.current.measuring) return showHover(null);
       if (!queued) requestAnimationFrame(() => {
         if (queued) showHover(faceAt(queued));
@@ -507,6 +616,15 @@ export default function CamPartView({
     const release = (e: PointerEvent) => {
       const d = down;
       down = null;
+      if (grab) {
+        if (grab.id === e.pointerId) {
+          if (dragQueued) drag(dragQueued);
+          dragQueued = null;
+          grab = null;
+          renderer.domElement.style.cursor = '';
+        }
+        return;
+      }
       const { picking: p, onPick: cb, finish: fin, white: wh, place: pl, measuring } = pickRef.current;
       if (!d || measuring || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
       const key = faceAt(e);
@@ -637,6 +755,37 @@ export default function CamPartView({
     if (marked?.length) a.walls.add(overlay(a.pos, marked, MARKED, 0.75));
     a.invalidate();
   }, [picked, whiteSide, marked, tris]);
+
+  // You (A062): each placed text's frame and handles while they can be moved: the round one turns it, the square one sizes it.
+  useEffect(() => {
+    const a = api.current;
+    if (!a) return;
+    dispose(a.handles);
+    a.handles.clear();
+    const ORANGE = 0xf97316;
+    for (const t of textEdit?.on ? textEdit.items : []) {
+      const ax = textAxes(t);
+      const h = textHandles(t);
+      const at = (x: number, y: number) => new THREE.Vector3(...([0, 1, 2].map((k) => t.at[k] + x * ax.u[k] + y * ax.v[k] + 0.15 * t.d[k] - a.mid.getComponent(k)) as [number, number, number]));
+      const [w2, h2] = [t.width / 2 + h.hs * 0.5, t.height / 2 + h.hs * 0.5];
+      const frame = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([at(-w2, -h2), at(w2, -h2), at(w2, -h2), at(w2, h2), at(w2, h2), at(-w2, h2), at(-w2, h2), at(-w2, -h2), at(0, h2), at(0, h.turn[1] - h.hs)]),
+        new THREE.LineBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.8, depthTest: false }),
+      );
+      // In the face's plane: x along the text, y up it, z out of the face.
+      const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...(ax.u as [number, number, number])), new THREE.Vector3(...(ax.v as [number, number, number])), new THREE.Vector3(t.d[0], t.d[1], t.d[2])));
+      const knob = (geo: THREE.BufferGeometry, x: number, y: number) => {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ORANGE, side: THREE.DoubleSide, depthTest: false }));
+        m.position.copy(at(x, y));
+        m.quaternion.copy(turn);
+        m.renderOrder = 12;
+        return m;
+      };
+      frame.renderOrder = 11;
+      a.handles.add(frame, knob(new THREE.RingGeometry(h.hs * 0.55, h.hs, 24), h.turn[0], h.turn[1]), knob(new THREE.PlaneGeometry(h.hs * 1.4, h.hs * 1.4), h.size[0], h.size[1]));
+    }
+    a.invalidate();
+  }, [textEdit?.on, textEdit?.items, tris]);
 
   // The typed texts, orange, on their faces.
   useEffect(() => {

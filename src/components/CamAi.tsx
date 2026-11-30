@@ -19,13 +19,14 @@ import { renderViews } from '../lib/cam/thumbs';
 import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, TryRequest } from '../lib/cam/cam.worker';
 import type { CamText, Purpose } from '../lib/cam/program';
 import { faceText, FONTS, textOk, textStrokes, type FontName } from '../lib/cam/strokeFont';
+import { CALE_HEIGHTS } from '../lib/cales';
 import { SIDES } from '../lib/cam/features';
 import { liveStep, NO_LIVE, type Live } from '../lib/cam/live';
 import type { MeasureMode } from '../lib/measure';
 import type { Measurement } from '../lib/measure3d';
 import { IDENTITY, type Mat3 } from '../lib/orient';
 import { alike, badToolNumber, fmtTime, passed, ProgramPanel, safe, safeButHold, SetupPanel, ToolCard, useToolName, useVerdict, writtenTurns } from './CamAiResult';
-import type { ClampAct, FacePick } from './CamPartView';
+import type { ClampAct, FacePick, TextBox } from './CamPartView';
 import CamStockBox, { STOCK_SIDES } from './CamStockBox';
 import CamSim, { COLORS as SIM_COLORS, type SimFocus } from './CamSim';
 import CamOpened from './CamOpened';
@@ -160,6 +161,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // You (2026-11-30): made with the tool database's fast cutting conditions where a tool has them (the Fast button).
   const [fast, setFast] = useState(false);
   const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
+  // You (A063): picking on the part where a later clamping's parallels touch (its index), and a pick that does not rest on them.
+  const [parallelPick, setParallelPick] = useState<number | null>(null);
+  const [pickBad, setPickBad] = useState(false);
+  // You (A062): the placed texts as the 3D view moves them (dragged, turned by the round handle, sized by the square one).
+  const textBoxes = useMemo<TextBox[]>(() => texts.map((x) => ({ at: [x.at[0], x.at[1], x.at[2]], side: x.side, d: SIDES.find((y) => y.name === x.side)!.d, width: textStrokes(x.text, x.font, x.height).width, height: x.height, turn: x.turn })), [texts]);
+  const editText = (i: number, next: Partial<Pick<TextBox, 'at' | 'side' | 'turn' | 'height'>>) => setTexts((l) => l.map((x, j) => (j === i ? { ...x, ...next } : x)));
   const finishTris = useMemo(() => finishWalls.flat(), [finishWalls]);
   // A STEP model's shapes, alike ones (kind, sizes, sides) in one row; the row picked (or under the mouse) shown pink.
   const [shapeOn, setShapeOn] = useState<string | null>(null);
@@ -301,10 +308,17 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     });
   };
   // What a clamping's change was, in words.
+  // A later clamping's hold and spacers asked (its index, 0-based): the clampings after it hold what it leaves, their choices go.
+  const askLater = (i: number, v: Hold | null, x: LaterX) => {
+    holdChanged(holdLabel(i + 1, later[i], laterX[i] ?? {}, v, x));
+    const keep = <T,>(l: Record<number, T>) => Object.fromEntries(Object.entries(l).filter(([k]) => Number(k) < i)) as Record<number, T>;
+    setLater((l) => ({ ...keep(l), ...(v !== null ? { [i]: v } : {}) }));
+    setLaterX((l) => ({ ...keep(l), ...(Object.keys(x).length ? { [i]: x } : {}) }));
+  };
   const holdLabel = (n: number, wasHold: Hold | undefined, wasX: LaterX, hold: Hold | null, x: LaterX): string => {
     if (hold === null && !Object.keys(x).length) return t('camAi.changes.own', { n });
     if (hold && JSON.stringify(hold) !== JSON.stringify(wasHold ?? null))
-      return 'jaw' in hold ? t('camAi.changes.jaw', { n, mm: fmt(hold.jaw, 1) }) : 'step' in hold ? t('camAi.changes.step', { n, mm: fmt(hold.step, 1) }) : hold.cale === 0 ? t('camAi.changes.table', { n }) : t('camAi.changes.parallels', { n, mm: fmt(hold.cale, 0) });
+      return 'jaw' in hold ? t('camAi.changes.jaw', { n, mm: fmt(hold.jaw, 1) }) : 'step' in hold ? (hold.height ? t('camAi.changes.stepOn', { n, mm: fmt(hold.step, 1), cale: hold.height }) : t('camAi.changes.step', { n, mm: fmt(hold.step, 1) })) : hold.cale === 0 ? t('camAi.changes.table', { n }) : t('camAi.changes.parallels', { n, mm: fmt(hold.cale, 0) });
     if (x.side !== wasX.side) return x.side ? t('camAi.changes.side', { n, side: x.side }) : t('camAi.changes.own', { n });
     if (x.stop !== wasX.stop) return x.stop ? t('camAi.changes.stop', { n, mm: x.stop }) : t('camAi.changes.stopNone', { n });
     if (x.y !== wasX.y) return x.y === undefined ? t('camAi.changes.yAuto', { n }) : x.y ? t('camAi.changes.y', { n, mm: x.y }) : t('camAi.changes.yNone', { n });
@@ -707,6 +721,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       jawRests: Object.values(later).some((h) => 'jaw' in h) ? Array.from({ length: Math.max(0, ...Object.keys(later).map(Number)) + 1 }, (_, k) => (later[k] && 'jaw' in later[k] ? later[k].jaw : null)) : undefined,
       // The thickness where the parallels touch the part, typed or picked (you; "UNTERLAGE IN EP").
       steps: Object.values(later).some((h) => 'step' in h) ? Array.from({ length: Math.max(0, ...Object.keys(later).map(Number)) + 1 }, (_, k) => (later[k] && 'step' in later[k] ? later[k].step : null)) : undefined,
+      // You (A063): the parallels' height chosen under a step picked on the part.
+      stepCales: Object.values(later).some((h) => 'step' in h && h.height) ? Array.from({ length: Math.max(0, ...Object.keys(later).map(Number)) + 1 }, (_, k) => (later[k] && 'step' in later[k] ? (later[k].height ?? null) : null)) : undefined,
       partType,
       // Clamping 1 turned by hand: the side its turn puts up (the turn itself in frames).
       orient: turned[0] ? { side: upOf(turned[0].R), spin: false } : { side: chosen.side, spin: chosen.spin },
@@ -1971,14 +1987,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     madeTurn={madeTurns[sel.i] ?? {}}
                     emptySide={!!laterX[sel.i]?.side && result.notes.some((x) => x.key === 'sideEmpty' && x.side === laterX[sel.i]?.side)}
                     refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused'))}
-                    onAsk={(v, x) => {
-                      const i = sel.i;
-                      holdChanged(holdLabel(i + 1, later[i], laterX[i] ?? {}, v, x));
-                      // The clampings after this one hold what it leaves: their choices go.
-                      const keep = <T,>(l: Record<number, T>) => Object.fromEntries(Object.entries(l).filter(([k]) => Number(k) < i)) as Record<number, T>;
-                      setLater((l) => ({ ...keep(l), ...(v !== null ? { [i]: v } : {}) }));
-                      setLaterX((l) => ({ ...keep(l), ...(Object.keys(x).length ? { [i]: x } : {}) }));
-                    }}
+                    onAsk={(v, x) => askLater(sel.i, v, x)}
+                    picking={parallelPick === sel.i}
+                    pickBad={pickBad && parallelPick === sel.i}
+                    onPickParallels={(on) => { setPickBad(false); setParallelPick(on ? sel.i : null); }}
                   />
                 )}
                 {result?.setups[sel.i] && <SetupPanel setup={result.setups[sel.i]} />}
@@ -2325,8 +2337,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
                 marked={shapeTris}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
-                place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
+                place={{ on: (placing && !pickWalls && !pickWhite && !result && !busy) || (parallelPick !== null && !busy), onPlace: parallelPick !== null ? pickParallels : placeText }}
                 texts={textLines}
+                textEdit={{ on: texts.length > 0 && !placing && !pickWalls && !pickWhite && !result && !busy && !measuring, items: textBoxes, onChange: editText }}
                 measure={measuring ? { mode: measureMode, onMeasure: setMeasured, faceOf: prep.faceOf } : null}
                 paths={paths.filter((p) => !p.key || !skipDraft.includes(p.key))}
                 ghosts={result ? [...ghosts, ...live.paths].filter((p) => p.key && skipDraft.includes(p.key)) : []}
@@ -2644,6 +2657,29 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     );
   }
 
+  // You (A063): where a later clamping's parallels touch, picked on the part: the face must rest on them there (facing down
+  // in that clamping); its depth under Z0 (the top facing the tool) is the step the program writes ("UNTERLAGE IN EP").
+  function pickParallels(at: [number, number, number], side: string) {
+    const i = parallelPick;
+    const s = i !== null ? result?.setups[i] : undefined;
+    if (i === null || !s || !prep) return;
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < prep.tris.length; k++) {
+      lo[k % 3] = Math.min(lo[k % 3], prep.tris[k]);
+      hi[k % 3] = Math.max(hi[k % 3], prep.tris[k]);
+    }
+    const c = [0, 1, 2].map((k) => at[k] - (lo[k] + hi[k]) / 2);
+    const d = SIDES.find((x) => x.name === side)!.d;
+    const down = s.R[6] * d[0] + s.R[7] * d[1] + s.R[8] * d[2];
+    const depth = Math.round(-(s.R[6] * c[0] + s.R[7] * c[1] + s.R[8] * c[2] + s.t[2]) * 100) / 100;
+    if (down > -0.99 || !(depth > 0)) return setPickBad(true);
+    setPickBad(false);
+    setParallelPick(null);
+    const was = later[i];
+    askLater(i, { step: depth, ...(was && 'step' in was && was.height ? { height: was.height } : {}) }, laterX[i] ?? {});
+  }
+
   // A typed text put where a click on a flat face landed (its middle there), with the values typed now.
   function placeText(at: [number, number, number], side: string) {
     const height = Number(textDraft.height);
@@ -2696,11 +2732,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         <button type="button" className={`${placing ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} aria-pressed={placing} onClick={() => (placing ? setPlacing(false) : choose(() => { setPickWalls(false); setPickWhite(false); setPlacing(true); }))} disabled={busy || !textOk(textDraft.text) || !sizeOk}>
           {placing ? t('camAi.text.done') : t('camAi.text.place')}
         </button>
+        {texts.length > 0 && !result && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.text.moveHint')}</p>}
         {texts.length > 0 && (
           <ul className="space-y-1">
             {texts.map((x, i) => (
               <li key={`${i}-${x.text}-${x.at.join(',')}`} className="flex items-center gap-2 text-xs">
                 <span className="min-w-0 flex-1 break-words text-[var(--text-primary)]">{t('camAi.text.item', { n: i + 1, text: x.text, font: t(`camAi.text.fonts.${x.font}`), height: fmt(x.height, 1), depth: fmt(x.depth, 2), side: x.side })}</span>
+                <input className="aurora-input w-14 min-w-0 text-xs px-1.5 tabular-nums" type="number" min={0.5} max={50} step={0.5} aria-label={t('camAi.text.itemHeight', { n: i + 1 })} value={x.height} onChange={(e) => { const v = Number(e.target.value); if (v >= 0.5 && v <= 50) choose(() => editText(i, { height: v })); }} disabled={busy} />
+                <input className="aurora-input w-14 min-w-0 text-xs px-1.5 tabular-nums" type="number" step={5} aria-label={t('camAi.text.itemTurn', { n: i + 1 })} value={x.turn} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) choose(() => editText(i, { turn: ((v % 360) + 360) % 360 })); }} disabled={busy} />
                 <button type="button" className="btn-secondary min-h-9 min-w-9 px-2 inline-flex items-center justify-center" aria-label={t('camAi.text.remove', { n: i + 1 })} onClick={() => choose(() => setTexts((l) => l.filter((_, j) => j !== i)))} disabled={busy}>
                   <Trash size={14} aria-hidden />
                 </button>
@@ -3023,10 +3062,11 @@ function ClampPanel({ cale, own, mine, grip, intoPart, seam, gap, jaw, pending, 
 type LaterX = { stop?: 15 | 50; y?: 0 | 15 | 20 | 50; yp?: 15 | 20 | 50; side?: string; flip?: 'X' | 'Y'; quarter?: 1 | 2 | 3 };
 /** A later clamping's hold: parallels of that height (0: the table), or resting on the jaw tops by a face that deep. */
 /** On parallels by its bottom, on the jaw tops by a face, or on parallels by a step (you: the thickness where they touch). */
-type Hold = { cale: number } | { jaw: number } | { step: number };
-const holdKey = (h: Hold) => ('cale' in h ? `c${h.cale}` : 'jaw' in h ? `j${h.jaw}` : `s${h.step}`);
+/** A step hold may carry the parallels' height under it (you, A063: picked on the part, then the height chosen). */
+type Hold = { cale: number } | { jaw: number } | { step: number; height?: number };
+const holdKey = (h: Hold) => ('cale' in h ? `c${h.cale}` : 'jaw' in h ? `j${h.jaw}` : `s${h.step}${h.height ? `h${h.height}` : ''}`);
 /** The same hold: a step within 0.05 mm is the same step (the planner takes the model's step that near the one typed). */
-const sameHold = (a: Hold, b: Hold) => ('step' in a && 'step' in b ? Math.abs(a.step - b.step) < 0.05 : holdKey(a) === holdKey(b));
+const sameHold = (a: Hold, b: Hold) => ('step' in a && 'step' in b ? Math.abs(a.step - b.step) < 0.05 && (a.height ?? 0) === (b.height ?? 0) : holdKey(a) === holdKey(b));
 
 /**
  * A later clamping's hold, on the program made (what it holds is what the clampings before left): its parallels, the
@@ -3069,14 +3109,11 @@ function TurnPanel({ n, made, turned, tris, used, onPress, onOwn }: { n: number;
   );
 }
 
-function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, refusals, onAsk, openAt }: { n: number; /** Opened from its OP's settings button. */ openAt?: boolean; /** The turn the program shown was made with. */ madeTurn: Pick<LaterX, 'flip' | 'quarter'>; made: CamSummary['setups'][number]; /** The sides of the clampings before it. */ used: string[]; asked: Hold | undefined; /** The side asked had nothing left to cut (the program made says so). */ emptySide: boolean; /** What the program made refused of this clamping's choices. */ refusals: CamSummary['notes']; spacers: LaterX; onAsk: (v: Hold | null, x: LaterX) => void }) {
+function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, refusals, onAsk, openAt, picking, pickBad, onPickParallels }: { n: number; /** You (A063): picking on the part where the parallels touch, and a pick on a face that does not rest on them. */ picking: boolean; pickBad: boolean; onPickParallels: (on: boolean) => void; /** Opened from its OP's settings button. */ openAt?: boolean; /** The turn the program shown was made with. */ madeTurn: Pick<LaterX, 'flip' | 'quarter'>; made: CamSummary['setups'][number]; /** The sides of the clampings before it. */ used: string[]; asked: Hold | undefined; /** The side asked had nothing left to cut (the program made says so). */ emptySide: boolean; /** What the program made refused of this clamping's choices. */ refusals: CamSummary['notes']; spacers: LaterX; onAsk: (v: Hold | null, x: LaterX) => void }) {
   const { t } = useTranslation('cam');
   const [open, setOpen] = useState(!!openAt || asked !== undefined || Object.keys(spacers).length > 0);
   const steps: Hold[] = [...made.cales.map((c) => ({ hold: { cale: c } as Hold, level: c })), ...made.jaws.map((j) => ({ hold: { jaw: j.depth } as Hold, level: j.cale })), ...made.steps.map((s) => ({ hold: { step: s.depth } as Hold, level: s.cale }))].sort((p, q) => Number('jaw' in p.hold) - Number('jaw' in q.hold) || q.level - p.level).map((x) => x.hold);
   const mine: Hold = made.onJaw !== undefined ? { jaw: made.onJaw } : made.step !== undefined ? { step: made.step } : { cale: made.cale };
-  // The thickness where the parallels touch, typed (you: as the engineers write it).
-  const [thick, setThick] = useState(asked && 'step' in asked ? String(asked.step) : '');
-  const [thickBad, setThickBad] = useState(false);
   const now = asked ?? mine;
   // A choice the program made does not have yet (made again, it shows as made; a side with nothing to cut is said apart).
   const spacerOf = (at: string) => Number(made.notes.join(' ').match(new RegExp(`(\\d+) MM ZWISCHENLAGE IN ${at.replace('+', '\\+')}`))?.[1] ?? 0);
@@ -3114,24 +3151,23 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
             <p key={i} className="text-xs text-[var(--orange-text)]" role="status">{t(`camAi.note.${key}`, v)}</p>
           ))}
           <ParallelsPick label={t('camAi.hold.parallels')} value={nowKey} heights={all.map((h) => ({ key: holdKey(h), label: said(h) }))} onChange={pickHold} />
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = Number(thick.replace(',', '.'));
-              const near = made.steps.find((x) => Math.abs(x.depth - v) < 0.05);
-              const okV = Number.isFinite(v) && v > 0 && v <= 200;
-              setThickBad(!okV);
-              if (okV) onAsk({ step: near ? near.depth : Math.round(v * 100) / 100 }, spacers);
-            }}
-          >
-            <label className="flex-1 min-w-0 text-xs text-[var(--text-secondary)]">
-              {t('camAi.hold.typeStep')}
-              <input type="text" inputMode="decimal" value={thick} onChange={(e) => { setThick(e.target.value); setThickBad(false); }} className="aurora-input mt-1 w-full h-9 px-2 text-[13px] tabular-nums" aria-invalid={thickBad || undefined} aria-describedby={`step${n}-hint`} />
+          {/* You (A063): where the parallels touch, picked on the part (the steps CAM AI found are in the list above too). */}
+          <button type="button" aria-pressed={picking} className={`${picking ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} onClick={() => onPickParallels(!picking)}>
+            {picking ? t('camAi.hold.pickCancel') : t('camAi.hold.pickStep')}
+          </button>
+          {picking && <p className="text-xs text-[var(--text-secondary)]" role="status">{t('camAi.hold.pickHint')}</p>}
+          {pickBad && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.hold.pickDown')}</p>}
+          {'step' in now && (
+            <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
+              <span className="block">{t('camAi.hold.stepHeight')}</span>
+              <select className="aurora-input w-full h-9 px-2 text-[13px] cursor-pointer" value={now.height ?? ''} onChange={(e) => onAsk({ step: now.step, ...(e.target.value ? { height: Number(e.target.value) } : {}) }, spacers)}>
+                <option value="" className="bg-[var(--bg-panel)]">{t('camAi.hold.heightAuto')}</option>
+                {[...CALE_HEIGHTS].sort((a, b) => a - b).map((h) => (
+                  <option key={h} value={h} className="bg-[var(--bg-panel)]">{t('camAi.hold.mm', { mm: h })}</option>
+                ))}
+              </select>
             </label>
-            <button type="submit" className="btn-secondary text-xs min-h-9 px-3" disabled={!thick.trim()}>{t('camAi.hold.useStep')}</button>
-          </form>
-          {thickBad && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.hold.stepBad')}</p>}
+          )}
           <p id={`step${n}-hint`} className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.stepHint')}</p>
           <Seg legend={t('camAi.hold.stopX')} value={spacers.stop ?? 0} options={([0, 15, 50] as const).map((v) => ({ v, label: v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.clamp1.stopNone') }))} onChange={(v) => setX({ ...spacers, stop: v || undefined })} />
           <Seg legend={t('camAi.hold.spacerY')} value={spacers.y ?? 'auto'} options={Y_SPACERS.map((v) => ({ v, label: v === 'auto' ? t('camAi.hold.auto') : v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => setX({ ...spacers, y: v === 'auto' ? undefined : v })} />

@@ -338,6 +338,9 @@ const cam = {
       done: 'Cancel',
       hint: 'Click the flat face where the text’s middle goes. Drag to turn the view.',
       item: '{{n}}. “{{text}}”, {{font}}, {{height}} mm high, {{depth}} mm deep, on {{side}}',
+      moveHint: 'Drag a text to move it, onto another face too; its round handle turns it, its square one sizes it.',
+      itemHeight: 'Height of text {{n}} (mm)',
+      itemTurn: 'Turn of text {{n}} (°)',
       remove: 'Remove text {{n}}',
     },
     finish: {
@@ -608,9 +611,12 @@ const cam = {
     },
     hold: {
       step: '{{cale}} mm · by the step {{depth}} mm under Z0',
-      typeStep: 'Or type the thickness where the parallels touch the part (mm under Z0)',
-      useStep: 'Rest it there',
-      stepBad: 'Type a thickness over 0 and at most 200 mm (under Z0).',
+      pickStep: 'Pick on the part where the parallels touch',
+      pickCancel: 'Stop picking',
+      pickHint: 'Click the face that rests on the parallels in this clamping (one facing down, under the part as it lies here).',
+      pickDown: 'That face does not rest on the parallels in this clamping: pick one facing down.',
+      stepHeight: 'Parallels under it',
+      heightAuto: 'CAM AI’s (the lowest that holds it)',
       stepHint: 'As the engineers write it ("35 MM UNTERLAGE IN EP 8 MM"): the part sits on the parallels by its face that deep, its narrower body hanging between them.',
       flip: 'Turned over from the clamping before',
       quarter: 'Then turned in the vise',
@@ -635,6 +641,7 @@ const cam = {
     changes: {
       restored: '{{what}} back',
       step: 'Clamping {{n}}: on the parallels by its step {{mm}} mm under Z0',
+      stepOn: 'Clamping {{n}}: on {{cale}} mm parallels by its step {{mm}} mm under Z0',
       turned: 'OP{{op}}: turned {{turn}}',
       turnOwn: 'OP{{op}}: as CAM AI lays it',
       flip: 'Clamping {{n}}: turned over about {{axis}}',

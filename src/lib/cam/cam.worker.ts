@@ -109,6 +109,8 @@ export interface CamSummary {
     side: string;
     /** Its frame (machine = R · part + t): a hand move is carried to a new program only where it is the same. */
     R: number[];
+    /** With R: the part (centred on its box) in this clamping's frame, its top at Z0. */
+    t: number[];
     notes: string[];
     /** The part as held (setup frame: x0, y0, x1, y1; X along the jaws) and where the vise touches it. */
     box: [number, number, number, number];
@@ -407,6 +409,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
     setups: r.setups.map((s, i) => ({
       side: s.side,
       R: [...s.R],
+      t: [...s.t],
       notes: s.notes,
       grip: s.grip,
       physics: s.physics,

@@ -148,6 +148,11 @@ export interface CamInput {
    * the parallels; one of that clamping's `ledges` that fits so, else refused (stepRefused). Not asked: the deepest that fits.
    */
   steps?: (number | null)[];
+  /**
+   * You (2026-11-30, A063): the parallels' height under a step picked on the part (steps), by clamping: taken when it
+   * holds the part so (stepFit), else refused (stepRefused). Not asked: the lowest that does.
+   */
+  stepCales?: (number | null)[];
   /** How holes are written (HoleOpts; the defaults when left out, `legacy` for the output before 2026-11-27). */
   holes?: HoleOpts;
   /**
@@ -1464,7 +1469,7 @@ function ledgesOf(P: Float32Array, left: Left, sb: { lo: Vec; hi: Vec }): number
  * each wholly under the step; the body clear of them by 0.5 mm and 5 mm or more over the vise floor (a drill's point
  * past it); the jaws 3 mm or more up the band and 1.3 mm or more under Z0 (the face mill's and the graver's room).
  */
-function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, z: number, k: 0 | 1 = 1): { cale: number; grip: number } | null {
+function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, z: number, k: 0 | 1 = 1, want?: number): { cale: number; grip: number } | null {
   const gap = Math.max(0.6, 2 * left.skin);
   const over = extent(left.at(z + gap, Math.min(z + gap + 3, -1.3)));
   const body = extent(left.at(sb.lo[2], z - gap));
@@ -1476,7 +1481,8 @@ function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, z: number, k: 0 | 1 = 1):
   const strips = [over.lo[k] + 0.3, over.hi[k] - 0.3 - w].map((a) => (k === 1 ? rect(over.lo[0], a, over.hi[0], a + w) : rect(a, over.lo[1], a + w, over.hi[1])));
   // shortcut: 85 % of each parallel under the step bears it (holes and rounded ends of a flange over them); the shop's own figure unknown.
   if (!strips.every((st) => area(intersection(left.at(z, z + 0.3), st)) >= 0.85 * area(st))) return null;
-  const cale = [...CALE_HEIGHTS].sort((p, q) => p - q).find((c) => z - c <= sb.lo[2] - 5 && JAW - c <= -1.3 - z && JAW - c >= GRIP_MIN);
+  // The parallels asked for (you, A063), else the lowest: the body clear of the vise's floor, the jaws under the step.
+  const cale = (want !== undefined ? [want] : [...CALE_HEIGHTS].sort((p, q) => p - q)).find((c) => z - c <= sb.lo[2] - 5 && JAW - c <= -1.3 - z && JAW - c >= GRIP_MIN);
   return cale === undefined ? null : { cale, grip: JAW - cale };
 }
 
@@ -2943,6 +2949,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // You (a picture): on the parallels by a wider step, its narrower body hanging between them ("41 MM UNTERLAGE IN EP
     // 6 MM", the engineers' way), never by that narrow body: at the thickness typed (steps), else the deepest that fits.
     const stepAsked = setups.length ? (input.steps?.[choiceAt] ?? undefined) : undefined;
+    const stepCale = stepAsked !== undefined ? (input.stepCales?.[choiceAt] ?? undefined) : undefined;
     let step: { d: number; cale: number; grip: number } | undefined;
     // The part may be turned a quarter for a step (once, never one the operator turned).
     const mayQuarter = !framed && !turnAsked && !quartered.has(si);
@@ -2950,9 +2957,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
       if (stepAsked !== undefined) {
         const d = ledges.find((x) => Math.abs(x - stepAsked) < 0.05);
-        const fit = d !== undefined ? stepFit(left, sb, -d) : null;
+        const fit = d !== undefined ? stepFit(left, sb, -d, 1, stepCale) : null;
         if (fit) step = { d: d!, ...fit };
-        else if (d !== undefined && mayQuarter && stepFit(left, sb, -d, 0)) quarterForStep = true;
+        else if (d !== undefined && mayQuarter && stepFit(left, sb, -d, 0, stepCale)) quarterForStep = true;
         else notes.push({ key: 'stepRefused', setup: setups.length + 1, cale: stepAsked });
       } else if (!theirs)
         for (const d of [...ledges].sort((p, q) => q - p)) {
