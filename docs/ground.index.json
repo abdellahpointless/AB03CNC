@@ -1328,7 +1328,7 @@
       "title": "Open arcs drilled first",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "An arc a mill would otherwise go into is drilled first where a drill of its Ø fits (A036) and the whole drilled circle lies in material that is removed anyway; the contour then cuts only what the drill left. Arcs are recognised like holes and highlighted as a surface when measured.",
+      "assumption": "An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured.",
       "source": "Owner, 2026-11-30",
       "validated": "2026-11-30",
       "context": "Planner, shape engine, measure tool",
@@ -1340,6 +1340,11 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner's answers, 2026-11-30"
+        },
+        {
+          "date": "2026-11-30T18:00:00Z",
+          "action": "refined",
+          "note": "As built: the largest drill under the arc's Ø; closed holes keep A036."
         }
       ]
     }

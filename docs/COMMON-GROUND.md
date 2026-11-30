@@ -37,7 +37,7 @@ High confidence assumptions. Treat as premises.
 ### A056: Open arcs drilled first
 
 - **Type:** stated
-- **Assumption:** An arc a mill would otherwise go into is drilled first where a drill of its Ø fits (A036) and the whole drilled circle lies in material that is removed anyway; the contour then cuts only what the drill left. Arcs are recognised like holes and highlighted as a surface when measured.
+- **Assumption:** An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured.
 - **Source:** Owner, 2026-11-30
 - **Validated:** 2026-11-30
 - **Context:** Planner, shape engine, measure tool
