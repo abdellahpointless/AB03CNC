@@ -1811,15 +1811,16 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     if (newClamp && oldClamp) newClamp.visible = false;
     setJaw(0);
     let start = 0;
-    let target = new THREE.Vector3();
-    let off = new THREE.Vector3();
+    // The camera steps back while the part turns, so the turn and its arrow are seen whole: by a factor on where the view
+    // is now, never back to where it was when the turn began (a drag during the turn fought it every frame: jitter).
+    let stepped = 1;
+    const stepBack = (f: number) => {
+      const t = a.controls.target;
+      a.camera.position.sub(t).multiplyScalar(f / stepped).add(t);
+      stepped = f;
+    };
     const run = (now: number) => {
-      // The camera steps back while the part turns, so the turn and its arrow are seen whole.
-      if (!start) {
-        start = now;
-        target = a.controls.target.clone();
-        off = a.camera.position.clone().sub(target);
-      }
+      if (!start) start = now;
       const ms = now - start;
       const open = ms < tTurn ? ease(ms / UNCLAMP) : ms >= tClamp ? 1 - ease(part(ms, tClamp, CLAMP)) : 1;
       setJaw(open);
@@ -1829,7 +1830,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
         if (newClamp) newClamp.visible = ms >= swapAt;
       }
       const back = ease(Math.min(1, ms / (tTurn + TURN * 0.25))) * (1 - ease(part(ms, tDown, DOWN + CLAMP)));
-      a.camera.position.copy(target).addScaledVector(off, 1 + 0.45 * back);
+      stepBack(1 + 0.45 * back);
       // Up in the first part of the turn, turning (one written turn after the other), waiting up
       // there while the cales change, down.
       const lift = ease(part(ms, tTurn, TURN * 0.4)) * (1 - ease(part(ms, tDown, DOWN)));
@@ -1845,7 +1846,6 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
         if (ar) ar.visible = i === k && (i < steps - 1 || (changing ? ms < tSwap : ms < tClamp));
       });
       if (ms >= total) {
-        a.camera.position.copy(target).add(off);
         finish();
         return false;
       }
@@ -1853,8 +1853,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     };
     function finish() {
       turnUnderWay.current = null;
-      // The camera back where it was (it steps back while the part turns).
-      if (start) a!.camera.position.copy(target).add(off);
+      // The camera as near as before the turn (it steps back while the part turns), wherever it was turned to meanwhile.
+      stepBack(1);
       a!.solid.matrix.copy(end);
       a!.solid.matrixWorldNeedsUpdate = true;
       setJaw(0);
