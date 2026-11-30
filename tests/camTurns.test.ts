@@ -8,7 +8,7 @@ describe('a later clamping turned as the designer asks', () => {
   const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
   const t = Array.from(plate);
   for (let k = 0; k < t.length; k += 3) [t[k], t[k + 2]] = [t[k + 2], -t[k]];
-  const input = { tris: new Float32Array(t), material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Y+', spin: false } };
+  const input = { tris: new Float32Array(t), material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Y+', spin: false } };
   const turnOf = (r: ReturnType<typeof camProgram>, i: number) => r.setups[i].notes[0].split('/').filter((x) => /DREHEN/.test(x)).join(' / ');
   const passes = (r: ReturnType<typeof camProgram>) => {
     expect(r.check.collisions).toBe(0);

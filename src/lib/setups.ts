@@ -94,12 +94,6 @@ export interface SetupInfo {
   learned: boolean;
   /** "15 MM ZWISCHENLAGE IN Y-": plates between the part and a jaw (or the stop), one per side written. */
   spacers: { mm: number; side: Face }[];
-  /**
-   * "TEIL IN POM-NEST LEGEN": the part sits in CAM AI's POM nest (its last way to hold a part), the
-   * nest in the vise on the written cale: the part is the nest's wall off the stop and the fixed
-   * jaw (as spacers there) and its floor higher.
-   */
-  nest: boolean;
   /** vise; module: the shop's modular clamp (a vise too, same 45 mm jaws); fixture: held in a fixture. */
   clamp: 'vise' | 'module' | 'fixture' | null;
   side: 'back' | 'front' | null;
@@ -296,13 +290,6 @@ export function readInstructions(notes: string[]) {
   const spacers = new Map<Face, number>();
   for (const re of [`${NUM}\\s*(?:MM)?\\s*${SPACER}\\s*\\/{0,2}\\s*(?:IN|EN|SUR|AUF)?\\s*([XY]\\s*[+-])`, `${SPACER}\\s*(?:DE)?\\s*${NUM}\\s*(?:MM)?\\s*(?:IN|EN|SUR|AUF)?\\s*([XY]\\s*[+-])`, `${NUM}\\s*MM\\s*UNTERLAGE${SIDE}`])
     for (const u of up) for (const m of u.matchAll(new RegExp(re, 'g'))) spacers.set(m[2].replace(/\s/g, '') as Face, num(m[1]));
-  const nest = /\bNEST\b/.test(t);
-  if (nest) {
-    if (!spacers.has('X-')) spacers.set('X-', NEST_WALL + 2 * NEST_GAP);
-    if (!spacers.has('Y+')) spacers.set('Y+', NEST_WALL);
-    // Its wall all round: the moving jaw presses on the front one.
-    if (!spacers.has('Y-')) spacers.set('Y-', NEST_WALL);
-  }
   // "ID WINDOW IN Z+": the ID window (on the white face, like the RAFI) points that way.
   // "RAF X+Y-" (O0547) is the RAFI too: missing it lets the cuts pick the flip, and they can be wrong.
   const marker = t.match(/(RAFI?|TASTER|ID\s*WINDOW)\s*(?:IN\s*)?((?:[XYZ]\s*[+-]\s*)+)/);
@@ -326,13 +313,11 @@ export function readInstructions(notes: string[]) {
     restDepth: thick ? num(thick[1]) : under ? num(under[1]) : base ? num(base[1]) : null,
     onJaw: onJaw ? num(onJaw[1]) : null,
     twoVises: /\b2\s*SCHRAUBST/.test(t),
-    nest,
     spacers: [...spacers].map(([side, mm]) => ({ mm, side })),
     // Only clamping words say vise; "36 MM UNTERLAGE" alone keeps the fixture of the setup before.
     // "MOD. IN ALUVORRICHTUNG SPANNEN": the module holds a fixture, the part sits in that.
     // "FIXATION AVEC LES BRIDES": strap clamps on the table, no vise.
-    // The nest is held in the vise like any part; only a written fixture is not.
-    clamp: nest ? ('vise' as const) : /VORRICHT|VORRI\b|BRIDES/.test(t) ? ('fixture' as const) : /\bMOD\b|MOD\./.test(t) ? ('module' as const) : /EINSPANNEN|SPANNEN/.test(t) ? ('vise' as const) : null,
+    clamp: /VORRICHT|VORRI\b|BRIDES/.test(t) ? ('fixture' as const) : /\bMOD\b|MOD\./.test(t) ? ('module' as const) : /EINSPANNEN|SPANNEN/.test(t) ? ('vise' as const) : null,
     side: /RUECKS|RÜCKS/.test(t) ? ('back' as const) : /FRONT/.test(t) ? ('front' as const) : null,
     onEdge: /HOCHKANT/.test(t),
     topToward: toward ? (toward[1].replace(/\s/g, '') as Face) : null,
@@ -379,10 +364,6 @@ export const TABLE_Z = -57;
 const FLOOR_TRUST = 15;
 /** Thickness of the stop plate at the left end of the vise jaws (mm). */
 export const STOP_PLATE = 8;
-/** CAM AI's POM nest: the wall round its pocket, the floor under it, the pocket's play each side (mm). */
-export const NEST_WALL = 12;
-export const NEST_FLOOR = 8;
-export const NEST_GAP = 0.1;
 /**
  * The shop's vise (Haas HMV-6F): jaws 125 mm long (X), 45 mm high, open up to 300 mm (Y, the owner). The original one has
  * the stop and the machine zero; the second one stands 50 mm to its right, open on both sides.
@@ -742,13 +723,7 @@ function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): Setu
   if (!s.stock || !s.clampBox || !s.moves || s.restZ === null || s.floorZ === null || s.restZ - s.floorZ < 0.5) return null;
   const rest = s.restZ;
   const floor = s.floorZ;
-  // In the nest: the parallels under the nest's block, near its Y faces, as tall as written (the part on its floor above).
-  const block = nestBlock(s);
-  if (block) {
-    const wb = parallelWidth(block.max[1] - block.min[1]);
-    return [block.min[1] + 0.3, block.max[1] - 0.3 - wb].map((y0) => ({ y: [y0, y0 + wb] as [number, number], top: block.min[2] }));
-  }
-  const written = exact && s.support && !s.nest ? floor + s.support : null;
+  const written = exact && s.support ? floor + s.support : null;
   const cb = s.clampBox;
   const R = s.orient;
   const t = s.offset;
@@ -812,19 +787,6 @@ function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): Setu
     // CAM AI's own program: parallels exactly as tall as its note, on its G52 floor (never up to the part).
     return { y: [y0, y0 + w] as [number, number], top: written ?? (near ? Math.max(floor, z) : rest) };
   });
-}
-
-/**
- * CAM AI's POM nest round the part of a "TEIL IN POM-NEST LEGEN" setup (the views draw it; the parallels stand under it):
- * its floor under the part, its wall all round the pocket, the pocket as deep as CAM AI makes it (half the part, 6 to 30 mm).
- */
-export function nestBlock(s: Pick<SetupInfo, 'nest' | 'clampBox' | 'stock' | 'restZ'>): { min: Vec; max: Vec; pocket: { min: Vec; max: Vec } } | null {
-  if (!s.nest || !s.clampBox || !s.stock || s.restZ === null) return null;
-  const cb = s.clampBox;
-  const h = s.stock.max[2] - s.stock.min[2];
-  const depth = Math.min(h - 1, 30, Math.max(6, Math.floor(h / 2) - 1));
-  const pocket = { min: [cb.min[0] - NEST_GAP, cb.min[1] - NEST_GAP, s.restZ] as Vec, max: [cb.max[0] + NEST_GAP, cb.max[1] + NEST_GAP, s.restZ + depth] as Vec };
-  return { min: [pocket.min[0] - NEST_WALL, pocket.min[1] - NEST_WALL, s.restZ - NEST_FLOOR], max: [pocket.max[0] + NEST_WALL, pocket.max[1] + NEST_WALL, pocket.max[2]], pocket };
 }
 
 // Each analysis's own stock grid, kept for what the views ask of it later (reachAt).
@@ -1198,7 +1160,7 @@ function analyseWith(tp: Toolpath, opts: SetupOptions, override: Map<number, Mat
     // guess and the finished size read in any order are only guesses.
     const floorRule = s.shift && notes.length ? TABLE_Z - s.shift[2] : null;
     if (floorRule !== null && ins.restDepth === null && ins.onJaw === null && ins.support !== null && ins.topAt === null) {
-      const top = floorRule + ins.support + (ins.nest ? NEST_FLOOR : 0) + size[2];
+      const top = floorRule + ins.support + size[2];
       // Only when the guess is clearly off (more than 1.5 mm): small differences are the floor's
       // own tolerance. On a later side Z0 is the finished top; a top below it means the part's
       // height was underestimated by the first pass, which a later pass measures. The planner's own
@@ -1213,8 +1175,7 @@ function analyseWith(tp: Toolpath, opts: SetupOptions, override: Map<number, Mat
     // The parallels hold the part under its bottom, or under a ledge ("IN EP 5 MM": 5 mm below
     // Z0, e.g. a flange, with a boss hanging between the parallels).
     // Order of trust: "IN EP" from the program, then the floor (G52 shift), then the shape.
-    // In the nest the part stands on its floor, on top of the cale.
-    const support = (ins.support ?? 0) + (ins.nest ? NEST_FLOOR : 0);
+    const support = ins.support ?? 0;
     const trusted = floorRule !== null && Math.abs(floorRule - (min[2] - support)) <= FLOOR_TRUST && floorRule <= min[2] + 1;
     let rest = min[2];
     let floor = rest - support;
@@ -1229,7 +1190,7 @@ function analyseWith(tp: Toolpath, opts: SetupOptions, override: Map<number, Mat
       // The part sits on supports that reach the floor. When the written supports end higher than
       // the part's bottom, it rests there on a ledge (a boss hanging between the parallels).
       const top = floorRule! + support;
-      if (k > 0 && ins.support !== null && !ins.nest && top > min[2] + 1.5 && top < max[2] - 0.5) rest = top;
+      if (k > 0 && ins.support !== null && top > min[2] + 1.5 && top < max[2] - 0.5) rest = top;
       floor = floorRule!;
     } else if (ledges?.has(k)) {
       rest = ledges.get(k)!;

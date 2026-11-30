@@ -390,7 +390,7 @@ export interface Need {
 
 /** What CAM AI did not program (camAi.note.* on the page). */
 export interface CamNote {
-  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'clampNest' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt';
+  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt';
   /** shapeLeft, shapeNoReach, roundLeft, holeShortAt: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
   shape?: string;
   size?: string;

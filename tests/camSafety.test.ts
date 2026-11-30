@@ -189,7 +189,7 @@ describe('spot drilling as the shop does it', () => {
 
 describe('rapids the check is too coarse to see', () => {
   it('feeds a rapid down through stock the last part of the way, from 1 mm above the highest it touches on a finer grid', () => {
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } });
     expect(finerRapids(r.code, 'HAAS')).toBe(r.code);
     // After the facing, a rapid down 1 mm into the outside stock (cut only later), beside the part's X- face.
     const lines = r.code.split('\n');
@@ -214,7 +214,7 @@ describe('rapids the check is too coarse to see', () => {
   }, 300_000);
 
   it('on the check’s own grid feeds only a rapid that grazes stock with its rim; one deeper in stays a collision', () => {
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } });
     const lines = r.code.split('\n');
     const at = lines.findIndex((l, i) => i > lines.findIndex((x) => /TOOLPATH FRAESEN/.test(x)) && /^N\d+ G00 Z/.test(l));
     const r0 = r.setups[0].ops.find((o) => o.name.startsWith('FRAESEN'))!.tool.diameter / 2;

@@ -4,7 +4,7 @@ import type { LiveEvent } from './program';
 
 /**
  * The pass shown: its steps, setups and paths. `pct` only grows. When the planner starts over (another
- * axis, the blank centred, a POM nest), that pass runs hidden in `next` while the one before stays on
+ * axis, the blank centred), that pass runs hidden in `next` while the one before stays on
  * screen; it is shown once it has finished (checked), with the paths of the last pass; one dropped
  * after it began never is. tries: the passes begun.
  */

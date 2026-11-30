@@ -59,10 +59,7 @@ describe('setups', () => {
     expect(readInstructions(['MOD.SPANNEN F. FRONTSEITE /50 IN X /TASTER IN X+ Y-', '50 MM ZWISCHENLAGE IN X-'])).toMatchObject({ side: 'front', marker: { name: 'TASTER', faces: ['X+', 'Y-'] }, spacers: [{ mm: 50, side: 'X-' }] });
   });
 
-  it("CAM AI's POM nest is held in the vise, its wall on every jaw side", () => {
-    const n = readInstructions(['TEIL IN POM-NEST LEGEN', '38 MM UNTERLAGE']);
-    expect(n.clamp).toBe('vise');
-    expect(n.spacers.map((x) => x.side).sort()).toEqual(['X-', 'Y+', 'Y-']);
+  it('a part written into a fixture is held in that fixture, not the vise', () => {
     expect(readInstructions(['TEIL IN VORRICHT SPANNEN']).clamp).toBe('fixture');
   });
 

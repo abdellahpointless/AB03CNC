@@ -80,7 +80,7 @@ describe('tool numbers', () => {
 
 describe('a program with holes', () => {
   // 40 x 30 x 12 ALU: a Ø3.3 hole through (drilled), a Ø6.6 hole through (no drill of it in HAAS-5: milled by the Ø6).
-  const input: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [10, 15], d: 3.3 }, { c: [28, 15], d: 6.6 }]), material: 'ALU', tools: haasTools, brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false }, noNest: true };
+  const input: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [10, 15], d: 3.3 }, { c: [28, 15], d: 6.6 }]), material: 'ALU', tools: haasTools, brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } };
   let now: ReturnType<typeof camProgram>;
   let before: ReturnType<typeof camProgram>;
   beforeAll(() => {
@@ -161,7 +161,7 @@ describe('the peck and the drill for a hole (you, 2026-11-27)', () => {
   });
 
   it('drills a Ø3.03 hole with the Ø3 and mills nothing in it after; Ø6.45 with the Ø6.4; Ø6.5 (0.1 over the Ø6.4) is milled', () => {
-    const r = camProgram({ tris: plateWithHoles(40, 30, 12, [{ c: [10, 9], d: 3.03 }, { c: [28, 9], d: 6.45 }, { c: [20, 22], d: 6.5 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false }, noNest: true });
+    const r = camProgram({ tris: plateWithHoles(40, 30, 12, [{ c: [10, 9], d: 3.03 }, { c: [28, 9], d: 6.45 }, { c: [20, 22], d: 6.5 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false } });
     const ops = r.setups[0].ops;
     const d3 = ops.find((o) => o.kind === 'drill' && Math.abs(o.tool.diameter - 3) < 1e-6)!;
     expect(d3.sizes).toEqual([{ d: 3.03, used: 3 }]);
@@ -183,7 +183,7 @@ describe('the peck and the drill for a hole (you, 2026-11-27)', () => {
 // You (2026-11-27): a tool's work moved to another clamping, CAM AI ordering it there. For drills: the holes the clamping
 // asked reaches from its side.
 describe('a drill moved to another clamping (you, 2026-11-27)', () => {
-  const base: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [10, 15], d: 3.3 }, { c: [30, 15], d: 3.3 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false }, noNest: true };
+  const base: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [10, 15], d: 3.3 }, { c: [30, 15], d: 3.3 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false } };
 
   it('drills its through holes in the clamping asked, in that clamping\'s order (spot drill, drill), and no longer in its own', () => {
     const made = camProgram(base);

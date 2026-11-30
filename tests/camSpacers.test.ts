@@ -5,7 +5,7 @@ import { heightPart } from './heightPart';
 // The designer's spacer in the moving jaw (item 3): 15 mm, the shop's; it moves nothing, the check reads it.
 describe('a spacer asked in the moving jaw (Y-)', () => {
   const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
-  const input = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z+', spin: false }, margins: { lo: [5, 2, 5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] } };
+  const input = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z+', spin: false }, margins: { lo: [5, 2, 5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] } };
   const g52 = (code: string) => code.split('\n').filter((l) => /G52/.test(l)).map((l) => l.replace(/^N\d+\s*/, ''));
   const made = camProgram(input);
 

@@ -9,7 +9,7 @@ import { heightPart } from './heightPart';
 
 // A 40 x 30 x 12 plate with a 20 x 12 pocket 6 deep: a face mill and end mills, several tool changes.
 const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
-const base = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false }, noNest: true };
+const base = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false } };
 /** The coolant word on each tool's first line (G43 to the safe height). */
 const words = (code: string) => code.split('\n').filter((l) => /G43 H\d+ Z/.test(l)).map((l) => (/M83/.test(l) ? 'air' : /M0?8(?!\d)/.test(l) ? 'flood' : 'none'));
 

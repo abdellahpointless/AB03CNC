@@ -15,7 +15,7 @@ const pow = (m: Mat3, n: number): Mat3 => (n <= 0 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] 
 const upSide = (R: Mat3) => SIDES.find((s) => apply(R, s.d)[2] === 1)!.name;
 
 // 40 x 30 x 12, a pocket off the middle and a Ø4 hole through its floor: every way it lies is a different program.
-const base: CamInput = { tris: pocketWithHole(40, 30, 12, [6, 6, 22, 20], 5, { c: [14, 13], d: 4 }), material: 'ALU', tools: [], brand: 'HAAS', raw: [46, 36, 46], noNest: true };
+const base: CamInput = { tris: pocketWithHole(40, 30, 12, [6, 6, 22, 20], 5, { c: [14, 13], d: 4 }), material: 'ALU', tools: [], brand: 'HAAS', raw: [46, 36, 46] };
 // As the page asks: each turned clamping's side the one its turn puts up (clamping 2's as `second`).
 const plan = (frames: (Mat3 | null)[]) => camProgram({ ...base, orient: { side: upSide(frames[0] ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]), spin: false }, ...(frames[1] ? { second: upSide(frames[1]) } : {}), frames });
 

@@ -8,7 +8,7 @@ import { columnPart, heightPart } from './heightPart';
 
 // A 40x30x12 plate with a 20x12 pocket 6 deep in its top.
 const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
-const base = { material: 'ALU' as const, tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false } };
+const base = { material: 'ALU' as const, tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false } };
 
 describe('the first clamping', () => {
   it.each([
@@ -206,13 +206,13 @@ describe('the 0.5 mm method (you): always the outline whole in clamping 1', () =
   }, 600_000);
 
   it('turns the simpler face up first only when asked (its fallback when the busiest face first fails the checks)', () => {
-    const r = camProgram({ material: 'ALU', tools: [], brand: 'HAAS', noNest: true, tris: plate, raw: [44, 34, 19], simplerFirst: true });
+    const r = camProgram({ material: 'ALU', tools: [], brand: 'HAAS', tris: plate, raw: [44, 34, 19], simplerFirst: true });
     expect(r.setups[0].side).toBe('Z-');
     expect(lowest(r)).toBeCloseTo(-12.5, 3);
   }, 300_000);
 
   it('turns the busiest face up in clamping 1 when nobody chose (the pocket first, the plain face after the turn)', () => {
-    const r = camProgram({ material: 'ALU', tools: [], brand: 'HAAS', noNest: true, tris: plate, raw: [44, 34, 19] });
+    const r = camProgram({ material: 'ALU', tools: [], brand: 'HAAS', tris: plate, raw: [44, 34, 19] });
     expect(r.setups[0].side).toBe('Z+');
     expect(r.setups[1].ops.filter((o) => o.kind === 'pocket' || o.kind === 'finish')).toEqual([]);
   }, 300_000);

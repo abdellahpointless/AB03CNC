@@ -52,7 +52,7 @@ describe('a tool changed by hand on one operation (you, Beta 2: item 11)', () =>
 
 describe('a made program edited by hand, checked again whole (you, Beta 2: items 10 and 11)', () => {
   const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
-  const input = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z+', spin: false }, margins: { lo: [5, 2, 6.5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] } };
+  const input = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z+', spin: false }, margins: { lo: [5, 2, 6.5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] } };
   const made = camProgram(input);
   const OUTLINE = 'Z+|FRAESEN_16MM|SFH_16.00_055_000_ALHS|0';
   const POCKET = 'Z+|FRAESEN_8MM|SF_08.00_040_000_ALHS|0';

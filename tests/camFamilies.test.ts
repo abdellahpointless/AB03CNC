@@ -32,7 +32,7 @@ describe('part families', () => {
   it('a top plate: only the walls the operator picked are finished; none picked, none finished', () => {
     // 60 x 40 x 10, two 15 x 20 pockets 6 deep: A on the left (x 10-25), B on the right (x 35-50). A's walls picked.
     const two = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 60 }, (_, i) => (j >= 10 && j < 30 && ((i >= 10 && i < 25) || (i >= 35 && i < 50)) ? 4 : 10))));
-    const input = { tris: two, material: 'POM', tools: [], brand: 'HAAS', raw: [64, 44, 17] as [number, number, number], orient: { side: 'Z+', spin: false }, partType: 'topPlate' as const, noNest: true };
+    const input = { tris: two, material: 'POM', tools: [], brand: 'HAAS', raw: [64, 44, 17] as [number, number, number], orient: { side: 'Z+', spin: false }, partType: 'topPlate' as const };
     const a = camProgram({ ...input, finish: wallsOf(two, (x, y) => x > 9 && x < 26 && y > 9 && y < 31) });
     const fin = a.setups[0].ops.filter((o) => o.kind === 'finish');
     expect(fin.length).toBeGreaterThan(0);
@@ -52,7 +52,7 @@ describe('part families', () => {
     // 40 x 30 x 10 with a 20 x 12 pocket 6 deep, a blank 7 mm thicker.
     const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 4 : 10))));
     for (const white of ['Z+', 'Z-']) {
-      const r = camProgram({ tris: plate, material: 'FH', tools: [], brand: 'HAAS', raw: [44, 34, 17], partType: 'topPlate', noNest: true, white });
+      const r = camProgram({ tris: plate, material: 'FH', tools: [], brand: 'HAAS', raw: [44, 34, 17], partType: 'topPlate', white });
       // The blank flush with the white face, all 7 mm on the other side.
       if (white === 'Z+') expect(r.blank.hi[2]).toBeCloseTo(5, 5);
       else expect(r.blank.lo[2]).toBeCloseTo(-5, 5);

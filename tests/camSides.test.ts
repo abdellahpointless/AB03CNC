@@ -8,7 +8,7 @@ describe('the sides of later clampings, as the designer picks them', () => {
   // Turned so the pocket faces X+, held first by its Y faces: a third clamping is needed for the pocket.
   const t = Array.from(plate);
   for (let k = 0; k < t.length; k += 3) [t[k], t[k + 2]] = [t[k + 2], -t[k]];
-  const input = { tris: new Float32Array(t), material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Y+', spin: false } };
+  const input = { tris: new Float32Array(t), material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Y+', spin: false } };
   const sides = (r: ReturnType<typeof camProgram>) => r.setups.map((s) => s.side);
 
   it('takes the side asked for clamping 3, checked as any other', () => {

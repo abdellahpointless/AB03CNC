@@ -18,7 +18,7 @@ const flanged = (bw: number, bl = 12) => {
   );
 };
 // Clamping 1 with the boss up (its outline cut whole, the stock under it gripped), clamping 2 the flange up.
-const base: CamInput = { tris: flanged(16), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 22], orient: { side: 'Z-', spin: false }, noNest: true };
+const base: CamInput = { tris: flanged(16), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 22], orient: { side: 'Z-', spin: false } };
 const restOf = (r: ReturnType<typeof camProgram>, k: number) => analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: 45 }).setups[k];
 
 describe('resting on the parallels by a wider step', () => {

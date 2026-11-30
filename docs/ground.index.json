@@ -1047,7 +1047,7 @@
       "title": "No good holding: error and another first side",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "When a clamping has no good way of holding the part with the side the operator put up first (only the POM nest, or the vise does not hold it), the program is blocked with an error and CAM AI suggests the first side that holds every clamping in the vise (the opposite one tried first); one click lays the part so.",
+      "assumption": "When a clamping has no good way of holding the part with the side the operator put up first (the vise does not hold it), the program is blocked with an error and CAM AI suggests the first side that holds every clamping in the vise (the opposite one tried first); one click lays the part so.",
       "source": "Owner, 2026-11-27",
       "validated": "2026-11-27",
       "context": "Result verdict (holdOther)",

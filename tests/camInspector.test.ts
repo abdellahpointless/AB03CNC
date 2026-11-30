@@ -53,7 +53,6 @@ describe('the operator picks the sides and sees it being made', () => {
       orient: { side: 'Z+', spin: false },
       second: 'Y+',
       coolant: 'air',
-      noNest: true,
       live: (e) => events.push(e),
     });
     expect(r.setups.map((s) => s.side).slice(0, 2)).toEqual(['Z+', 'Y+']);
@@ -70,7 +69,7 @@ describe('the operator picks the sides and sees it being made', () => {
 
 describe('removing an operation', () => {
   it('it is gone from the program, the others of its clamping keep their keys, and the program is checked without it', () => {
-    const input = { tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false }, noNest: true };
+    const input = { tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false } };
     const all = camProgram(input);
     const keys = all.setups.flatMap((s) => s.ops.map((o) => o.key!));
     expect(keys.every(Boolean)).toBe(true);
@@ -87,7 +86,7 @@ describe('removing an operation', () => {
   it('takes the finishing pass out with the roughing it finishes (alone it would plunge into what that roughing leaves; a review found it)', () => {
     // A top plate: its pocket is roughed with the Ø16 leaving 0.15 mm, then finished.
     const top = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 60 }, (_, i) => (i >= 10 && i < 50 && j >= 8 && j < 32 ? 6 : 12))));
-    const input = { tris: top, material: 'ALU', tools: [], brand: 'HAAS', raw: [64, 44, 17] as [number, number, number], orient: { side: 'Z+', spin: false }, noNest: true, partType: 'topPlate' as const, finish: wallsOf(top, (x, y) => x > 9 && x < 51 && y > 7 && y < 33) };
+    const input = { tris: top, material: 'ALU', tools: [], brand: 'HAAS', raw: [64, 44, 17] as [number, number, number], orient: { side: 'Z+', spin: false }, partType: 'topPlate' as const, finish: wallsOf(top, (x, y) => x > 9 && x < 51 && y > 7 && y < 33) };
     const all = camProgram(input);
     const ops = all.setups[0].ops;
     const rough = ops.find((o) => o.name === 'FRAESEN_16MM')!;

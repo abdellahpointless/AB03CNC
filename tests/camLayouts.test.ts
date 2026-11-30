@@ -64,7 +64,7 @@ describe('how the part lies in the vise', () => {
 describe('where a clamping puts the part', () => {
   it('puts the faces the vise holds at the stop and the fixed jaw, and writes their size, in every clamping (gap P1)', () => {
     // After the first clamping has cut the outside, the jaws hold the finished faces, not the raw stock above them.
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } });
     const an = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
     expect(an.setups.length).toBeGreaterThanOrEqual(2);
     an.setups.forEach((s, k) => {
@@ -96,7 +96,7 @@ describe('where a clamping puts the part', () => {
   it('places a part held by a band off its middle where the program puts it (P1: the boss the jaws grip after the turn)', () => {
     // A 30 x 30 x 8 plate with a 12 x 24 boss 6 high off the middle in X: turned over, the jaws hold the boss only.
     const boss = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 30 }, (_, i) => (i >= 4 && i < 16 && j >= 3 && j < 27 ? 14 : 8))));
-    const r = camProgram({ tris: boss, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 34, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: boss, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 34, 19], orient: { side: 'Z+', spin: false } });
     const an = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
     expect(an.setups.length).toBeGreaterThanOrEqual(2);
     // The held band really is off the stock's middle (else this tests nothing).
@@ -138,7 +138,7 @@ describe('the jaws of a later clamping', () => {
     });
 
   it('counts a tool into the X stop below the jaw top as a collision (a review found the check blind there)', () => {
-    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], orient: { side: 'Z+', spin: false } });
     const an = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
     const s = an.setups[1];
     const [x0, y, z] = [s.clampBox!.min[0] - STOP_PLATE, ((s.clampBox!.min[1] + s.clampBox!.max[1]) / 2).toFixed(3), (s.jawTopZ! - 1).toFixed(3)];
@@ -160,7 +160,7 @@ describe('the jaws of a later clamping', () => {
   it('looks for the stop where the G52 puts it, not where the simulation has the part (a review found a tool 0.075 mm into it unseen)', () => {
     // A seal cage whose first clamping's finishing the operator left out: 0.15 mm stays on the faces held next,
     // so the part sits that far from where the program puts it. The stop stands at the G52's face.
-    const input = { tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19] as [number, number, number], noNest: true, partType: 'sealCage' as const, orient: { side: 'Z+', spin: false } };
+    const input = { tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19] as [number, number, number], partType: 'sealCage' as const, orient: { side: 'Z+', spin: false } };
     const all = camProgram(input);
     const r = camProgram({ ...input, skip: all.setups[0].ops.filter((o) => o.kind === 'finish').map((o) => o.key!) });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
@@ -178,7 +178,7 @@ describe('the jaws of a later clamping', () => {
 
   // Each as a plain part and as a top plate, whose walls are roughed 0.15 mm out and finished by other calls.
   it.each([undefined, 'topPlate' as const])('keeps every tool off the X stop below the jaw top where the part above stands out past the face it touches (a review found 3 mm into it; part type %s)', (partType) => {
-    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], noNest: true, partType, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], partType, orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const an = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT });
     // The case itself: held by the boss (12 along the jaws), a mill cutting the hole in it below the jaw top.
@@ -195,7 +195,7 @@ describe('the jaws of a later clamping', () => {
   it.each([undefined, 'topPlate' as const])('keeps every tool off the jaws below their top where the part above overhangs what they hold (the validation found 270 hits; part type %s)', (partType) => {
     // The hole across the boss's Y- face (4 x 4): half beside the boss, half in it.
     const tris = bossPlate((i, j) => i >= 8 && i < 12 && j >= 3 && j < 7);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], noNest: true, partType, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], partType, orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const an = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT });
     expect(an.setups.length).toBeGreaterThanOrEqual(2);
@@ -216,7 +216,7 @@ describe('the jaws of a later clamping', () => {
     // The boss plate above, the hole across the boss's other long face: after the turn it opens onto the face the
     // moving jaw (Y-) holds, under the jaw tops.
     const tris = bossPlate((i, j) => i >= 5 && i < 15 && j >= 27 && j < 31);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38.1, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38.1, 19], orient: { side: 'Z+', spin: false } });
     expect(r.code).toMatch(/M0 \(15 MM ZWISCHENLAGE IN Y-\)/);
     expect(r.notes.map((n) => n.key)).not.toContain('jawWall');
     // The part stays where the program puts it (a spacer at Y- moves nothing), nothing hits the jaws.
@@ -229,7 +229,7 @@ describe('the jaws of a later clamping', () => {
 
   it('the designer\'s "None" in that clamping forbids the spacer CAM AI would add: the wall is left and noted, nothing hits', () => {
     const tris = bossPlate((i, j) => i >= 5 && i < 15 && j >= 27 && j < 31);
-    const input = { tris, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, raw: [34, 38.1, 19] as [number, number, number], noNest: true, orient: { side: 'Z+', spin: false } };
+    const input = { tris, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, raw: [34, 38.1, 19] as [number, number, number], orient: { side: 'Z+', spin: false } };
     const at = camProgram(input).setups.findIndex((s) => s.notes.some((n) => /ZWISCHENLAGE IN Y-/.test(n)));
     expect(at).toBeGreaterThan(-1);
     const r = camProgram({ ...input, spacersY: Array.from({ length: at + 1 }, (_, i) => (i === at ? 0 : null)) });
@@ -245,7 +245,7 @@ describe('the jaws of a later clamping', () => {
     { past: 'the stop', hole: (i: number, j: number) => i >= 1 && i < 7 && j >= 14 && j < 20, plate: (_i: number, j: number) => j >= 5 && j < 29, raw: [34, 28, 19] as [number, number, number] },
     { past: 'the jaws', hole: (i: number, j: number) => i >= 8 && i < 12 && j >= 3 && j < 7, plate: (i: number) => i >= 4 && i < 16, raw: [16, 38, 19] as [number, number, number] },
   ])('keeps every tool off what the part stands out past, $past only (a review found either half of that test untested)', ({ past, hole, plate, raw }) => {
-    const r = camProgram({ tris: bossPlate(hole, plate), material: 'ALU', tools: [], brand: 'HAAS', raw, noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: bossPlate(hole, plate), material: 'ALU', tools: [], brand: 'HAAS', raw, orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const s = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT }).setups[1];
     // The case: held by the boss (12 x 24), a mill cutting the hole below the jaw top next to that held face. Past the
@@ -271,7 +271,7 @@ describe('the jaws of a later clamping', () => {
     ['a jaw', bossPlate((i, j) => i >= 8 && i < 12 && j >= 3 && j < 7)],
     ['the stop', atStop],
   ])('notes no wall that lies in the side stock the operator leaves on the held face, at %s (a review found it noted)', (_at, tris) => {
-    const plan = (sideStock: number) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], noNest: true, sideStock, orient: { side: 'Z+', spin: false } });
+    const plan = (sideStock: number) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], sideStock, orient: { side: 'Z+', spin: false } });
     // Without side stock the wall is there, and noted.
     expect(plan(0).notes.some((n) => n.key === 'jawWall')).toBe(true);
     const r = plan(0.3);
@@ -282,7 +282,7 @@ describe('the jaws of a later clamping', () => {
   it('asks for no smaller end mill for what lies where no tool may go (a review found a Ø1 asked for)', () => {
     // The hole across the boss's Y- face, 10 wide; a blank whose grid shows the cut face a quarter cell out.
     const tris = bossPlate((i, j) => i >= 5 && i < 15 && j >= 3 && j < 7);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 39.3, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 39.3, 19], orient: { side: 'Z+', spin: false } });
     expect(r.setups[1].held[3] - r.setups[1].held[1]).toBeCloseTo(24, 0);
     expect(r.missing.filter((m) => m.why.key === 'narrow')).toEqual([]);
     expect(r.check.collisions).toBe(0);
@@ -302,7 +302,7 @@ describe('the jaws of a later clamping', () => {
     // 125 mm from its X- face (where the tools keep off the jaws, 1 mm past their end, it begins).
     const len = 168;
     const tris = longBossPlate(len, (i, j) => i >= 129 && i < 133 && j >= 3 && j < 7);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [len + 4, 38, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [len + 4, 38, 19], orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const s = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT }).setups[1];
     // Held along the jaws' whole length (the 125 mm from the stop).
@@ -323,7 +323,7 @@ describe('the jaws of a later clamping', () => {
     const hole = (i: number, j: number) => i >= 105 && i < 141 && j >= 2 && j < 32;
     const lo = Array.from({ length: 70 }, (_, j) => Array.from({ length: 180 }, (_, i) => (hole(i, j) && boss(i, j) ? 19 : 0)));
     const hi = Array.from({ length: 70 }, (_, j) => Array.from({ length: 180 }, (_, i) => (hole(i, j) && !boss(i, j) ? 0 : boss(i, j) ? 20 : 12)));
-    const r = camProgram({ tris: columnPart(lo, hi), material: 'ALU', tools: [], brand: 'HAAS', raw: [184, 74, 25], noNest: true, partType, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: columnPart(lo, hi), material: 'ALU', tools: [], brand: 'HAAS', raw: [184, 74, 25], partType, orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const s = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT }).setups[1];
     // The case: a mill of Ø8 or more cutting below the jaw top past the jaws' end, next to a held face.
@@ -340,7 +340,7 @@ describe('the jaws of a later clamping', () => {
     // the 0.5 mm method clamping 2 cut it, a mill running below its jaw tops along the jaws' end (a review found that
     // margin untested). Now clamping 1 cuts it through, 0.5 mm under the part (14 high); clamping 2 keeps the margin.
     const tris = longBossPlate(176, (i, j) => i >= 123 && i < 135 && j >= 1 && j < 7);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [180, 38, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [180, 38, 19], orient: { side: 'Z+', spin: false } });
     const low = Math.min(...r.setups[0].ops.flatMap((o) => o.lines.filter((l) => /^G0?1\b/.test(l)).flatMap((l) => [...l.matchAll(/Z(-?[\d.]+)/g)].map((m) => Number(m[1])))));
     expect(low).toBeCloseTo(-14.5, 3);
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
@@ -363,7 +363,7 @@ describe('the jaws of a later clamping', () => {
     // 200 mm from its X- face: in the second vise (from 175 mm).
     // (the plate 1 mm narrower than the boss each side: the jaws hold the boss, the hole opens onto the face they hold)
     const tris = longBossPlate(230, (i, j) => i >= 204 && i < 208 && j >= 3 && j < 7, (j) => j >= 6 && j < 28);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [234, 38, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [234, 38, 19], orient: { side: 'Z+', spin: false } });
     const s = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT }).setups[1];
     expect(s.twoVises).toBe(true);
     expect(r.setups[1].notes).toContain('MIT 2 SCHRAUBSTOECKEN 50 MM ABSTAND');
@@ -378,7 +378,7 @@ describe('the jaws of a later clamping', () => {
     // A 40 x 25 x 4 POM plate with four small pockets, from a 44 x 30 x 14 blank: turned over, the vise check
     // asks for more than a 3 mm grip, which must not lift the jaws to the face.
     const tris = heightPart(Array.from({ length: 25 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i % 10 >= 3 && i % 10 < 7 && j % 10 >= 3 && j % 10 < 7 ? 1 : 4))));
-    const r = camProgram({ tris, material: 'POM', tools: [], brand: 'HAAS', raw: [44, 30, 14], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'POM', tools: [], brand: 'HAAS', raw: [44, 30, 14], orient: { side: 'Z+', spin: false } });
     const an = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
     for (const s of an.setups) expect(s.jawTopZ!, `clamping ${s.index + 1}`).toBeLessThanOrEqual(-0.5 + 1e-6);
     expect(r.check.stops).toBe(0);
@@ -387,7 +387,7 @@ describe('the jaws of a later clamping', () => {
 
   it('holds no part so thin that its top face comes within 0.5 mm of the jaws (a 3.4 mm plate passed, its graver 0.1 mm over them)', () => {
     const tris = heightPart(Array.from({ length: 25 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i % 10 >= 3 && i % 10 < 7 && j % 10 >= 3 && j % 10 < 7 ? 1 : 3.4))));
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 30, 13.4], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 30, 13.4], orient: { side: 'Z+', spin: false } });
     const turned = r.setups[1];
     expect(turned.physics.issues).toContainEqual({ key: 'faceAtJaws' });
     expect(turned.physics.ok).toBe(false);
@@ -396,7 +396,7 @@ describe('the jaws of a later clamping', () => {
   it('notes the thin wall the jaws leave across a pocket that opens onto a held face, and plans no clamping more for it (a review found a third one, misplaced)', () => {
     // As above, on a blank whose grid shows that wall (under 0.1 mm thick) a whole cell thick.
     const tris = bossPlate((i, j) => i >= 5 && i < 15 && j >= 3 && j < 7);
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38.1, 19], noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38.1, 19], orient: { side: 'Z+', spin: false } });
     expect(r.setups).toHaveLength(2);
     expect(r.notes).toContainEqual(expect.objectContaining({ key: 'jawWall', side: r.setups[1].side }));
     expect(r.check.collisions).toBe(0);
@@ -405,32 +405,20 @@ describe('the jaws of a later clamping', () => {
   }, 300_000);
 });
 
-describe('where a clamping puts the part, with side stock or in the nest', () => {
+describe('where a clamping puts the part, with side stock', () => {
   it('writes the size the jaws hold with the side stock the operator asked for (walls left 0.3 mm out)', () => {
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], noNest: true, sideStock: 0.3, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], sideStock: 0.3, orient: { side: 'Z+', spin: false } });
     const turned = r.code.match(/DREHEN\/(\d+(?:\.\d+)?) IN X UND (\d+(?:\.\d+)?) IN Y/)!;
     // The walls stand 0.3 mm out of the model: the jaws hold 40.6 x 30.6, not the model's 40 x 30.
     expect(Number(turned[1])).toBeCloseTo(40.6, 1);
     expect(Number(turned[2])).toBeCloseTo(30.6, 1);
   }, 300_000);
-
-  it('makes the nest’s pocket round what sits in it, and puts the part by it (a review found it placed by the whole stock)', () => {
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], nestSides: ['Z-'], orient: { side: 'Z+', spin: false } });
-    const s = r.setups.find((x) => x.nest)!;
-    expect(s).toBeTruthy();
-    // After the first clamping the part's lower faces are its finished 40 x 30 walls: the pocket is 0.1 mm over them.
-    const p = s.nest!.pocket;
-    expect(p.hi[0] - p.lo[0]).toBeCloseTo(40.2, 1);
-    expect(p.hi[1] - p.lo[1]).toBeCloseTo(30.2, 1);
-    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
-    expect(r.check.collisions).toBe(0);
-  }, 600_000);
 });
 
 describe('turning the part over', () => {
   it('lays clamping 1 turned a quarter about Z when the operator turns it so (you: +90 or -90 about Z), its side up the same', () => {
     const Rz: number[] = [0, -1, 0, 1, 0, 0, 0, 0, 1];
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, raw: [44, 34, 19], orient: { side: 'Z+', spin: false }, frames: [Rz] });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false }, frames: [Rz] });
     expect(r.setups[0].side).toBe('Z+');
     expect(Array.from(r.setups[0].R)).toEqual(Rz);
     // The 40 mm side now lies along the machine's Y; the part is still made whole.
@@ -442,7 +430,7 @@ describe('turning the part over', () => {
     // A 40 x 30 x 12 block with an off-centre pocket and a step on its top, laid X+ up first.
     const tris = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 4 && i < 16 && j >= 5 && j < 14 ? 6 : i >= 30 && i < 38 && j >= 20 && j < 28 ? 9 : 12))));
     // The shop's allowance (X 4.5, Y 5, Z 7.5), X 5 for clamping 1 (4.5 under the part at the least, you).
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, raw: [45, 35, 19.5], orient: { side: 'X+', spin: false } });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [45, 35, 19.5], orient: { side: 'X+', spin: false } });
     expect(r.setups.length).toBeGreaterThanOrEqual(3);
     expect(r.setups[1].notes[0]).toMatch(/^TEIL 180 GRAD UM X DREHEN\//);
     for (const s of r.setups.slice(2)) expect((s.notes[0].match(/DREHEN/g) ?? []).length, s.notes[0]).toBe(1);
@@ -452,7 +440,7 @@ describe('turning the part over', () => {
 
   it('turns it about X, as the shop mostly does (docs/knowledge: second clamping X180 in 63 of 100, Y180 in 31), laid along X or across', () => {
     for (const spin of [false, true]) {
-      const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], noNest: true, orient: { side: 'Z+', spin } });
+      const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin } });
       expect(r.setups[1].notes[0], `spin ${spin}`).toMatch(/^TEIL 180 GRAD UM X DREHEN\//);
       expect(r.check.match).toBeGreaterThanOrEqual(0.99);
     }
@@ -502,7 +490,7 @@ describe('the blank, side by side (you, Beta 2)', () => {
   it('places the blank as the designer gives it, off centre, through both clampings', () => {
     // 40 x 30 x 12: X- 1, X+ 9, Y 2 each side, 2 over the top, 5 under.
     const margins = { lo: [1, 2, 5] as [number, number, number], hi: [9, 2, 2] as [number, number, number] };
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false }, margins });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false }, margins });
     expect(r.raw).toEqual([50, 34, 19]);
     expect(r.blank).toEqual({ lo: [-21, -17, -11], hi: [29, 17, 8] });
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
@@ -512,14 +500,14 @@ describe('the blank, side by side (you, Beta 2)', () => {
 
   it('refuses a blank with a side inside the part (stock under 0 on any side)', () => {
     const margins = { lo: [-3, 2, 5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] };
-    expect(() => camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false }, margins })).toThrow(/stock/);
+    expect(() => camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false }, margins })).toThrow(/stock/);
   });
 
   it('puts the Auto blank where the page draws it (clamp.ts: blankSides), and flush with a white face', () => {
     expect(blankSides([4, 4, 7])).toEqual([2, 2, 2, 2, 6.5, 0.5]);
     // The white face on top (Z+ of clamping 1): nothing over it, all 7 mm under.
     expect(blankSides([4, 4, 7], 5)).toEqual([2, 2, 2, 2, 7, 0]);
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false }, raw: [44, 34, 19] });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false }, raw: [44, 34, 19] });
     expect(r.blank).toEqual({ lo: [-22, -17, -12.5], hi: [22, 17, 6.5] });
   }, 300_000);
 
@@ -535,7 +523,7 @@ describe('the blank, side by side (you, Beta 2)', () => {
 describe('the designer\'s parallels (you, Beta 2)', () => {
   // The plate in a 50 x 34 x 20.5 blank, 2 mm over its top and 6.5 under: clamping 1 holds 20.5 mm of stock.
   const margins = { lo: [5, 2, 6.5] as [number, number, number], hi: [5, 2, 2] as [number, number, number] };
-  const base = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z+', spin: false }, margins };
+  const base = { tris: plate, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z+', spin: false }, margins };
 
   it('holds clamping 1 on the parallels asked for, exactly, and says which ones CAM AI would have used', () => {
     const r = camProgram({ ...base, clamps: [42] });
@@ -610,7 +598,7 @@ describe('the designer\'s parallels (you, Beta 2)', () => {
   it('holds a long part 50 mm off the stop on what the parallels and the jaws really reach there', () => {
     // 120 x 40 x 12, a pocket in the middle; the 125 mm parallels start at the stop: 75 mm of it rests on them.
     const long = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 120 }, (_, i) => (i >= 40 && i < 80 && j >= 12 && j < 28 ? 6 : 12))));
-    const at = { tris: long, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z+', spin: false }, margins: { lo: [0, 2, 5] as [number, number, number], hi: [0, 2, 2] as [number, number, number] } };
+    const at = { tris: long, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z+', spin: false }, margins: { lo: [0, 2, 5] as [number, number, number], hi: [0, 2, 2] as [number, number, number] } };
     const own = camProgram(at);
     const r = camProgram({ ...at, stops: [50] });
     expect(r.code).toContain('50 MM ZWISCHENLAGE IN X-');
@@ -641,7 +629,7 @@ describe('the designer\'s parallels (you, Beta 2)', () => {
       Array.from({ length: 30 }, () => Array.from({ length: 40 }, () => 28)),
     );
     // 5 mm under the part in clamping 1 (its Z+ side, the Z- face up): the 0.5 mm method's outline and a 4 mm grip.
-    const at = { tris: tee, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z-', spin: false }, margins: { lo: [2, 2, 2] as [number, number, number], hi: [2, 2, 5] as [number, number, number] } };
+    const at = { tris: tee, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z-', spin: false }, margins: { lo: [2, 2, 2] as [number, number, number], hi: [2, 2, 5] as [number, number, number] } };
     const own = camProgram(at);
     // The flange's underside, 8 mm under clamping 2's top, is offered there.
     expect(own.setups[1].ledges).toContain(8);
@@ -672,7 +660,7 @@ describe('the designer\'s parallels (you, Beta 2)', () => {
     // 40 x 24 x 50 with a 6 x 6 hole through it. Clamping 1 cuts the outline and the hole 0.5 mm under the part (the
     // 0.5 mm method, 5 mm under it), so the table holds it after the turn: the jaws grip 45 mm of the part itself.
     const tall = heightPart(Array.from({ length: 24 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 17 && i < 23 && j >= 9 && j < 15 ? 0 : 50))));
-    const at = { tris: tall, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, noNest: true, orient: { side: 'Z+', spin: false }, margins: { lo: [2, 2, 5] as [number, number, number], hi: [2, 2, 2] as [number, number, number] } };
+    const at = { tris: tall, material: 'ALU' as const, tools: [], brand: 'HAAS' as const, orient: { side: 'Z+', spin: false }, margins: { lo: [2, 2, 5] as [number, number, number], hi: [2, 2, 2] as [number, number, number] } };
     const r = camProgram({ ...at, clamps: [null, 0] });
     const s = r.setups[1];
     expect(s.cales).toContain(0);

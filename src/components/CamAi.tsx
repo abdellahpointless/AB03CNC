@@ -1337,13 +1337,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     if (!s) return { n: i + 1, turn: setupNodes.find((x) => x.i === i)?.side ?? '', rest: '' };
     // Every turn the note writes (a flip, then a quarter turn for a step: "180° X + 90° Z").
     const turn = writtenTurns(s.notes.join(' ')).join(' + ');
-    const rest = s.notes.some((x) => /POM-NEST/.test(x)) ? t('camAi.sim.nest') : s.notes.some((x) => /SUR L'ETAU/.test(x)) ? t('camAi.sim.onJaw') : s.cale === 0 ? t('camAi.sim.onTable') : fmt(s.cale, 0);
+    const rest = s.notes.some((x) => /SUR L'ETAU/.test(x)) ? t('camAi.sim.onJaw') : s.cale === 0 ? t('camAi.sim.onTable') : fmt(s.cale, 0);
     return { n: i + 1, turn: i === 0 ? t('camAi.ws.vise') : turn || s.side, rest };
   };
   const parallelsText = (i: number) => {
     const s = result?.setups[i];
     if (!s) return '';
-    if (s.notes.some((x) => /POM-NEST/.test(x))) return t('camAi.sim.nest');
     if (s.notes.some((x) => /SUR L'ETAU/.test(x))) return t('camAi.sim.onJaw');
     // Asked for the next make: drawn so in the 3D view (a preview), and said so here.
     const asked = askedCale(i);
@@ -1954,7 +1953,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     spacers={laterX[sel.i] ?? {}}
                     madeTurn={madeTurns[sel.i] ?? {}}
                     emptySide={!!laterX[sel.i]?.side && result.notes.some((x) => x.key === 'sideEmpty' && x.side === laterX[sel.i]?.side)}
-                    refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused' || x.key === 'clampNest'))}
+                    refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused'))}
                     onAsk={(v, x) => {
                       const i = sel.i;
                       holdChanged(holdLabel(i + 1, later[i], laterX[i] ?? {}, v, x));
@@ -1975,7 +1974,6 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 accepted={mayAccept}
                 sideStock={changes.find((c) => c.sideStock !== undefined)?.sideStock ?? sideStock}
                 machineName={machine.name}
-                machineId={engineId}
                 changed={changed.length + pendingSkips}
                 removed={skipDraft.map((k) => ({ key: k, label: skipLabels[k] ?? k }))}
                 onRestore={(k) => {
@@ -3001,10 +2999,6 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
   return (
     <section aria-labelledby={`clamp${n}-title`} className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
       <h3 id={`clamp${n}-title`} className="section-label">{t('camAi.clamp1.title')}</h3>
-      {/* Held in the POM nest: no parallels nor thickness to choose there (they were offered: hunt B1-11). */}
-      {made.notes.some((x) => /POM-NEST/.test(x)) ? (
-        <p className="text-[var(--text-primary)]">{t('camAi.sim.nest')}</p>
-      ) : (<>
       <p className="text-[var(--text-primary)]">
         {made.onJaw !== undefined ? t('camAi.clamp1.onJaw', { depth: fmt(made.onJaw, 1), grip: fmt(made.grip, 0) }) : made.step !== undefined ? t('camAi.clamp1.onStep', { cale: fmt(made.cale, 0), depth: fmt(made.step, 1), grip: fmt(made.grip, 0) }) : made.cale === 0 ? t('camAi.clamp1.onTable') : t('camAi.clamp1.on', { cale: fmt(made.cale, 0), grip: fmt(made.grip, 0) })}
       </p>
@@ -3051,7 +3045,6 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
         </div>
       )}
       {'cale' in now && now.cale === 0 && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.clamp1.noneWarn')}</p>}
-      </>)}
       <p className="text-xs text-[var(--text-secondary)]">{t('camAi.clamp1.laterHint')}</p>
     </section>
   );
@@ -3062,7 +3055,7 @@ type Sel = { kind: 'part' } | { kind: 'stock' } | { kind: 'program' } | { kind: 
 
 /** The verdict, once there is a program. */
 function useVerdictOrNull(result: CamSummary | null, changed: number, accepted = false) {
-  const empty: CamSummary = { code: '', match: 0, minutes: 0, toolChanges: 0, collisions: 0, stops: 0, cales: 0, misplaced: 0, sized: false, gouge: 0, pieces: [], made: null, size: [], raw: [], blank: { lo: [], hi: [] }, missing: [], notes: [], nests: [], setups: [] };
+  const empty: CamSummary = { code: '', match: 0, minutes: 0, toolChanges: 0, collisions: 0, stops: 0, cales: 0, misplaced: 0, sized: false, gouge: 0, pieces: [], made: null, size: [], raw: [], blank: { lo: [], hi: [] }, missing: [], notes: [], setups: [] };
   const v = useVerdict(result ?? empty, changed, accepted);
   return result ? v : null;
 }
@@ -3105,7 +3098,7 @@ function LiveConsole({ live, done, excess }: { live: Live; done: boolean; excess
       <div className="h-1 rounded-full bg-[rgba(var(--ov),0.08)] overflow-hidden" aria-hidden>
         <div className="h-full bg-[var(--accent-primary)] transition-[width] duration-500" style={{ width: `${Math.max(4, share)}%` }} />
       </div>
-      {/* Planned again another way (the blank centred, a POM nest, ...): said, so it does not look stuck. */}
+      {/* Planned again another way (the blank centred, ...): said, so it does not look stuck. */}
       {!done && live.tries > 1 && <p className="text-xs text-[var(--blue-text)]">{t('camAi.live.again', { n: live.tries })}</p>}
       <ol className="space-y-2">
         {rows.map((r) => (

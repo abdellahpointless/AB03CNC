@@ -347,7 +347,7 @@ High confidence assumptions. Treat as premises.
 ### A043: No good holding: error and another first side
 
 - **Type:** stated
-- **Assumption:** When a clamping has no good way of holding the part with the side the operator put up first (only the POM nest, or the vise does not hold it), the program is blocked with an error and CAM AI suggests the first side that holds every clamping in the vise (the opposite one tried first); one click lays the part so.
+- **Assumption:** When a clamping has no good way of holding the part with the side the operator put up first (the vise does not hold it), the program is blocked with an error and CAM AI suggests the first side that holds every clamping in the vise (the opposite one tried first); one click lays the part so.
 - **Source:** Owner, 2026-11-27
 - **Validated:** 2026-11-27
 - **Context:** Result verdict (holdOther)
@@ -553,3 +553,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: from the owner: a hole under an ignored pocket is still drilled (A050); the no-ball rule covers brass and PC GF too (A049).
 - 2026-11-28: H5 built: A051 (rounded edges by a corner-rounding mill).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).
+- 2026-11-30: from the owner: the POM nest is removed entirely. A clamping the vise does not hold is planned in the vise as it is, locked by its vise check, with the side to put up first suggested.

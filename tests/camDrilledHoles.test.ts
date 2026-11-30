@@ -29,7 +29,7 @@ describe('a hole a drill made', () => {
   it('is never milled again (small through holes drilled at their own Ø)', () => {
     // 40 x 30 x 8, a Ø1.6 and a Ø3.2 through (the shop has both drills), 5 mm under it to grip.
     const holes = [{ c: [10, 15] as [number, number], d: 1.6 }, { c: [30, 15] as [number, number], d: 3.2 }];
-    const r = camProgram({ tris: plateWithHoles(40, 30, 8, holes), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false }, noNest: true });
+    const r = camProgram({ tris: plateWithHoles(40, 30, 8, holes), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false } });
     // Each drilled with a drill of its Ø (the shop's within 0.12 mm: the Ø3.2 with the Ø3.3).
     const drilled = r.setups[0].ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill').map((o) => o.tool.diameter);
     for (const h of holes) expect(drilled.some((d) => Math.abs(d - h.d) <= 0.12), `Ø${h.d}`).toBe(true);
@@ -42,7 +42,7 @@ describe('a hole a drill made', () => {
   it('leaves the drill\'s point at a flat-bottomed blind hole: no end mill makes its bottom flush', () => {
     // A Ø1.5 hole 6 deep, drawn flat: the Ø1.5 drill's tip at its bottom, the point left (the engineers' way).
     const tris = plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 1.5, depth: 6, point: false });
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z+', spin: false }, noNest: true });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z+', spin: false } });
     expect(r.setups[0].ops.some((o) => o.kind === 'drill' && o.purpose === 'drill' && o.tool.diameter === 1.5)).toBe(true);
     expect(millsIn(r.setups[0], [{ c: [0, 0], d: 1.5 }])).toEqual([[]]);
   }, 600_000);
@@ -50,7 +50,7 @@ describe('a hole a drill made', () => {
   it('makes a counterbore with an end mill after its hole is drilled, never with a drill of its Ø', () => {
     // 40 x 30 x 12: a Ø5.5 hole through, a Ø10 counterbore 5.5 deep from the bottom face: both from there.
     const tris = plateWithCounterbore(40, 30, 12, { c: [20, 15], d: 5.5, D: 10, depth: 5.5 });
-    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z-', spin: false }, noNest: true });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z-', spin: false } });
     const s = r.setups[0];
     const drills = s.ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill').map((o) => o.tool.diameter);
     expect(drills).toEqual([5.5]);
@@ -88,7 +88,7 @@ describe('a hole a drill made', () => {
     // 40 x 30 x 12, a Ø4.1 hole through with a Ø6.5 counterbore 3.5 deep from the bottom face; the top up first. The hole
     // is drilled from the counterbore's side (after the turn); the machine has a Ø4 end mill, which fits the hole.
     const tris = plateWithCounterbore(40, 30, 12, { c: [20, 15], d: 4.1, D: 6.5, depth: 3.5 });
-    const r = camProgram({ tris, material: 'POM', tools: haasTools, brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false }, noNest: true });
+    const r = camProgram({ tris, material: 'POM', tools: haasTools, brand: 'HAAS', raw: [44, 34, 19], orient: { side: 'Z+', spin: false } });
     const s = r.setups[0];
     expect(s.side).toBe('Z+');
     // No mill feeds inside the hole under the top in clamping 1 (centred frame: the hole at X0 Y0), the position modal.

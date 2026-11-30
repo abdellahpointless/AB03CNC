@@ -17,7 +17,7 @@ const twoSided = columnPart(
   Array.from({ length: 24 }, (_, j) => Array.from({ length: 30 }, (_, i) => (i >= 16 && i < 24 && j >= 12 && j < 18 ? 3 : 0))),
   Array.from({ length: 24 }, (_, j) => Array.from({ length: 30 }, (_, i) => (i >= 4 && i < 14 && j >= 4 && j < 12 ? 6 : 10))),
 );
-const base = { material: 'ALU' as const, tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false } };
+const base = { material: 'ALU' as const, tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false } };
 
 /** Each straight feed move of an op: from and to (x, y, z; the op's lines are absolute, every one with its G code). */
 function feeds(lines: string[]): [number, number, number][][] {

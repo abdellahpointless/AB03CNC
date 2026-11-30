@@ -105,8 +105,6 @@ export interface CamSummary {
   blank: { lo: number[]; hi: number[] };
   missing: Need[];
   notes: CamNote[];
-  /** The POM nests the part needs (rare): block size, pocket depth, screws, and the block's own program and check. */
-  nests: { side: string; size: number[]; depth: number; screws: number; code: string; match: number; collisions: number; minutes: number }[];
   setups: {
     side: string;
     /** Its frame (machine = R · part + t): a hand move is carried to a new program only where it is the same. */
@@ -404,7 +402,6 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
     blank: r.blank,
     missing: r.missing,
     notes: r.notes,
-    nests: (r.nests ?? []).map((n) => ({ side: n.side, size: n.nest.size, depth: n.nest.pocket.depth, screws: n.nest.screws.length, code: n.code, match: n.check.match, collisions: n.check.collisions, minutes: n.check.minutes })),
     setups: r.setups.map((s, i) => ({
       side: s.side,
       R: [...s.R],
@@ -416,7 +413,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
       ...(s.own !== undefined ? { own: s.own } : {}),
       ...(s.onJaw !== undefined ? { onJaw: s.onJaw } : {}),
       // The stock's bottom over the table is floor + cale; on a face d deep the jaws grip -d - bottom of it.
-      jaws: s.vise && !s.nest ? s.ledges.map((d) => ({ depth: d, cale: JAW - (-d - (s.bottom ?? s.vise!.floor + s.cale)) })) : [],
+      jaws: s.vise ? s.ledges.map((d) => ({ depth: d, cale: JAW - (-d - (s.bottom ?? s.vise!.floor + s.cale)) })) : [],
       ...(s.step !== undefined ? { step: s.step } : {}),
       steps: s.steps ?? [],
       zones: s.zones,

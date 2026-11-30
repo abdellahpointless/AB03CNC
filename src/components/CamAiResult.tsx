@@ -2,11 +2,9 @@ import { useState, type ReactNode } from 'react';
 import type { FeatureKind } from '../lib/cam/recognize';
 import type { CutEdit } from '../lib/cam/tools';
 import { editInRange, type OpEdit } from '../lib/cam/opEdit';
-import { IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconClock as Clock, IconDownload as Download, IconRepeat as Repeat, IconRotate as RotateCcw, IconTrash as Trash2 } from '@tabler/icons-react';
+import { IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconClock as Clock, IconRepeat as Repeat, IconRotate as RotateCcw, IconTrash as Trash2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { fmtNumber as fmt } from '../i18n/format';
-import { downloadBlob } from '../lib/download';
-import { forMachine } from '../lib/cam/export';
 import type { CamTool } from '../lib/cam/tools';
 import type { CamSummary } from '../lib/cam/cam.worker';
 import type { Purpose } from '../lib/cam/program';
@@ -124,14 +122,13 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
 
 /**
  * The program as a whole (the browser's Program item): whether it can go out, its numbers, the
- * tools to load, what the machine lacks, the POM nests (each with its own program), notes.
+ * tools to load, what the machine lacks, notes.
  */
 export function ProgramPanel({
   result,
   accepted = false,
   sideStock = 0,
   machineName,
-  machineId,
   changed,
   removed,
   onRestore,
@@ -144,7 +141,6 @@ export function ProgramPanel({
   /** The side stock it was made with (remembered in this browser): said, as the walls come out that much over (hunt R2C). */
   sideStock?: number;
   machineName: string;
-  machineId: string;
   changed: number;
   removed: { key: string; label: string }[];
   onRestore: (key: string) => void;
@@ -236,24 +232,6 @@ export function ProgramPanel({
           </ul>
         </div>
       )}
-      {result.nests.map((n, i) => (
-        <div key={i} className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-2.5 space-y-2">
-          <h4 className="text-xs font-semibold text-[var(--text-primary)]">{t('camAi.nestTitle', { side: n.side })}</h4>
-          <p className="text-xs text-[var(--text-secondary)]">{t('camAi.nestSize', { size: n.size.map((v) => fmt(v, 1)).join(' × '), depth: fmt(n.depth, 1), count: n.screws })}</p>
-          <button
-            type="button"
-            disabled={n.match < 0.99 || n.collisions > 0}
-            onClick={() => {
-              // As the machine gets it, like the program's own Download (forMachine); a nest is POM.
-              const name = `NEST_${n.side.replace(/[+-]/, (c) => (c === '+' ? 'P' : 'M'))}.nc`;
-              downloadBlob(name, new Blob([forMachine(n.code, machineId, name, 'POM')], { type: 'text/plain' }));
-            }}
-            className="btn-secondary text-xs min-h-9 px-3 flex items-center gap-1.5"
-          >
-            <Download size={14} /> {t('camAi.nestDownload')}
-          </button>
-        </div>
-      ))}
       {(() => {
         // The notes, but the one the verdict at the top already says.
         const notes = result.notes.map(({ key, ...v }) => t(`camAi.note.${key}`, { ...v, ...(v.shape ? { shape: t(`camAi.kind.${v.shape as FeatureKind}`) } : {}) })).filter((n) => n !== text);
@@ -281,15 +259,12 @@ export function SetupPanel({ setup }: { setup: Setup }) {
       </div>
       <ViseView setup={s} />
       <p className={s.physics.ok ? 'text-[var(--text-secondary)]' : 'text-[var(--orange-text)]'}>
-        {s.physics.issues.some((x) => x.key === 'nest')
-          ? t('camAi.inNest', { count: (s.physics.issues.find((x) => x.key === 'nest') as { screws: number }).screws })
-          : t('camAi.clamp', { kn: fmt(s.physics.clamp.use / 1000, 1), level: t(`camAi.clampLevel.${s.physics.clamp.use < 5000 ? 'light' : s.physics.clamp.use < 15000 ? 'normal' : 'firm'}`) })}
+        {t('camAi.clamp', { kn: fmt(s.physics.clamp.use / 1000, 1), level: t(`camAi.clampLevel.${s.physics.clamp.use < 5000 ? 'light' : s.physics.clamp.use < 15000 ? 'normal' : 'firm'}`) })}
         {s.physics.pressureShare > 0 && ` · ${t('camAi.pressure', { v: fmt(s.physics.pressureShare * 100, 0) })}`}
       </p>
-      {s.physics.issues.filter((x) => x.key !== 'nest').length > 0 && (
+      {s.physics.issues.length > 0 && (
         <ul className="list-disc pl-4 text-[var(--orange-text)] space-y-0.5">
           {s.physics.issues
-            .filter((x) => x.key !== 'nest')
             .map((x, k) => {
               const { key, ...v } = x as PhysicsIssue & Record<string, number>;
               return <li key={k}>{t(`camAi.issue.${key}`, { ...v, v: 'share' in v ? fmt(v.share * 100, 0) : '' })}</li>;
@@ -610,20 +585,15 @@ export function ViseView({ setup }: { setup: Setup }) {
   const jaw = Math.max(3, Math.min(w, h) * 0.12);
   const contact = setup.contact?.jaws ?? 0;
   const colour = pressureColor(setup.physics.pressureShare);
-  const nested = setup.physics.issues.some((x) => x.key === 'nest');
   return (
     <svg viewBox={`${x0 - pad} ${-(y1 + pad)} ${w + 2 * pad} ${h + 2 * pad}`} className="w-full h-auto max-h-44 rounded-[var(--radius-md)] bg-[rgba(var(--ov),0.04)]" role="img" aria-label={t('camAi.visePic')}>
       {/* The part's Y grows away from the operator: drawn with the back up. */}
       <g transform="scale(1,-1)">
-        {!nested && (
-          <>
-            <rect x={x0 - jaw} y={y1} width={w + 2 * jaw} height={jaw} fill="#64748b" opacity={0.55} />
-            <rect x={x0 - jaw} y={y0 - jaw} width={w + 2 * jaw} height={jaw} fill="#64748b" opacity={0.55} />
-            <rect x={x0 - jaw} y={y0 - jaw} width={jaw * 0.6} height={h + 2 * jaw} fill="#475569" opacity={0.7} />
-          </>
-        )}
+        <rect x={x0 - jaw} y={y1} width={w + 2 * jaw} height={jaw} fill="#64748b" opacity={0.55} />
+        <rect x={x0 - jaw} y={y0 - jaw} width={w + 2 * jaw} height={jaw} fill="#64748b" opacity={0.55} />
+        <rect x={x0 - jaw} y={y0 - jaw} width={jaw * 0.6} height={h + 2 * jaw} fill="#475569" opacity={0.7} />
         <rect x={x0} y={y0} width={w} height={h} fill="#94a3b8" fillOpacity={0.35} stroke="#94a3b8" strokeWidth={Math.max(w, h) / 250} />
-        {!nested && contact > 0 && (
+        {contact > 0 && (
           <>
             <rect x={x0} y={y1 - jaw * 0.35} width={Math.min(w, contact)} height={jaw * 0.35} fill={colour} />
             <rect x={x0} y={y0} width={Math.min(w, contact)} height={jaw * 0.35} fill={colour} />

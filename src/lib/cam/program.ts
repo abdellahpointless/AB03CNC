@@ -20,8 +20,7 @@ import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf,
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
 import type { PartType } from './partType';
-import { NEST, nestFor, type Nest } from './nest';
-import { checkNest, checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, millForce, PARALLEL_LENGTH, PEAK, SQUEEZE, type Contact, type OpLoad, type SetupCheck } from './physics';
+import { checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, millForce, PARALLEL_LENGTH, PEAK, SQUEEZE, type Contact, type OpLoad, type SetupCheck } from './physics';
 import { PROGRAM_MARK } from '../programMark';
 import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, TOP_MIN, underNeed, underStock } from './clamp';
 import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from './opEdit';
@@ -72,9 +71,6 @@ export interface CamInput {
   /** Template tool codes the operator does not have, and the ones picked in their place. */
   exclude?: string[];
   prefer?: string[];
-  /** Sides held in the POM nest (set by camProgram when nothing else holds them), or none ever (the nest's own program). */
-  nestSides?: string[];
-  noNest?: boolean;
   /** No other first side planned to suggest when a clamping holds badly (camProgram's own tries). */
   noSuggest?: boolean;
   /** The side up in setup 2, when the operator picked it on the model (else CAM AI's choice). */
@@ -108,7 +104,7 @@ export interface CamInput {
   /**
    * The designer's spacer in the moving jaw (Y-), by clamping: 15 mm, the shop's ("15 MM ZWISCHENLAGE IN Y-", 7 of the
    * library's 8; 20 and 50 too, the owner: "sure if needed"), from the first level on; 0: none (not even CAM AI's own);
-   * anything else, or in the nest, is refused (spacerRefused). It moves nothing: the part rests on the fixed jaw and the stop.
+   * anything else is refused (spacerRefused). It moves nothing: the part rests on the fixed jaw and the stop.
    */
   spacersY?: (number | null)[];
   /**
@@ -225,8 +221,6 @@ export interface CamSetup {
   /** How deep the jaws grip (mm), and what the vise does to the part with it (physics.ts). */
   grip: number;
   physics: SetupCheck;
-  /** Held in the POM nest instead of the vise jaws (the nest in the vise). */
-  nest?: Nest;
   /** Where precision matters, to show on the part (setup frame: outlines, from lo to hi in Z). */
   zones: Zone[];
   /** The part as held (setup frame: x0, y0, x1, y1; X along the jaws), and where the vise touches it. */
@@ -260,7 +254,7 @@ export interface CamSetup {
   /** The lowest of what is left of the part here (setup frame Z). */
   bottom?: number;
   /** What the vise check was made with (its cuts aside): to check it again when an operation is edited (editProgram). */
-  vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact | null; squeeze: number; left: number; limits: Limits; screws?: number; depth?: number; floor: number; span?: number };
+  vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact; squeeze: number; left: number; limits: Limits; floor: number; span?: number };
 }
 
 export interface Zone {
@@ -285,8 +279,6 @@ export interface CamResult {
   pose: { R: Mat3; t: Vec } | null;
   /** Where the blank was planned, along the model's axes (the model centred on its box): for the 3D view. */
   blank: { lo: Vec; hi: Vec };
-  /** The POM nests the part needs (the last way to hold it), each with its own program. */
-  nests?: { side: string; nest: Nest; code: string; check: CamCheck }[];
   /** Through holes left closed at the far end: drilled short over the parallels, not finished from the other side. */
   short: number;
   /** Planned with the blank centred on the part (the fallback when none passes with it 2 mm over the part). */
@@ -382,13 +374,6 @@ function grown(occ: Uint8Array, [nx, ny, nz]: number[]): Uint8Array {
 export function lighterMill(diameters: number[], used: number, share: number): number | undefined {
   if (share >= 0.5) return undefined;
   return diameters.filter((d) => d < used - 1e-6 && d <= used * Math.sqrt(share / 0.5) + 1e-6).sort((p, q) => q - p)[0];
-}
-
-/** The cale under the nest in the vise: the jaws grip its floor and the foot of its walls (about 8 mm). */
-function nestCale(depth: number): number {
-  const most = depth + NEST.floor - 2;
-  const fits = CALE_HEIGHTS.filter((c) => JAW - c >= 5 && JAW - c <= most);
-  return fits.length ? fits.reduce((b, c) => (Math.abs(JAW - c - 8) < Math.abs(JAW - b - 8) ? c : b)) : CALE_HEIGHTS[CALE_HEIGHTS.length - 1];
 }
 
 /** One end mill per Ø (the longest), largest first. */
@@ -2018,7 +2003,7 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     if (!touched || !s.vise) return touched ? { ...s, ops } : s;
     const v = s.vise;
     const loads = ops.map((op) => loadOf(op, v.material, v.left, v.width, v.limits));
-    const physics = v.screws !== undefined ? checkNest({ material: v.material, loads, screws: v.screws, height: v.height, depth: v.depth }) : checkSetup({ material: v.material, length: v.length, width: v.width, height: v.height, grip: v.grip, thin: v.thin, contact: v.contact!, loads, squeeze: v.squeeze, span: v.span });
+    const physics = checkSetup({ material: v.material, length: v.length, width: v.width, height: v.height, grip: v.grip, thin: v.thin, contact: v.contact, loads, squeeze: v.squeeze, span: v.span });
     return { ...s, ops, physics };
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
@@ -2394,18 +2379,18 @@ export function camProgram(input: CamInput, progress: (done: number, of: number)
 }
 
 /**
- * You (2026-11-27): a clamping with no good way of holding the part (only the POM nest, or the vise does not hold it) with
+ * You (2026-11-27): a clamping with no good way of holding the part (the vise does not hold it) with
  * the operator's side up first is an error, and the first side that holds every clamping in the vise is suggested (the
- * opposite one tried first): each planned fresh with that side up (none of this layout's own choices), no nest. They do
+ * opposite one tried first): each planned fresh with that side up (none of this layout's own choices). They do
  * not depend on each other: the page plans them side by side (cam.worker: tries).
  */
 export function holdTries(input: CamInput, r: CamResult): { weak: number; sides: string[]; inputs: CamInput[] } | null {
-  const weak = r.setups.findIndex((s) => !!s.nest || !s.physics.ok);
+  const weak = r.setups.findIndex((s) => !s.physics.ok);
   if (!input.orient || input.noSuggest || weak < 0) return null;
   const up = SIDES.find((x) => x.name === input.orient!.side)!;
   const flip = SIDES.find((x) => x.d.every((v, k) => v === -up.d[k]))!.name;
   const sides = [flip, ...SIDES.map((x) => x.name).filter((x) => x !== flip && x !== up.name)];
-  const inputs = sides.map((side): CamInput => ({ ...input, orient: { side, spin: false }, noNest: true, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }));
+  const inputs = sides.map((side): CamInput => ({ ...input, orient: { side, spin: false }, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }));
   return { weak, sides, inputs };
 }
 
@@ -2469,34 +2454,10 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
       if (good(now) && after && after.splitMm2 < was.splitMm2 && after.uncutMm2 <= was.uncutMm2 + 1 && now.check.minutes <= best!.check.minutes * 1.1) [best, bestInput] = [now, inp];
     }
   }
-  // The last way (shop rule, rare): the setups no way of holding in the vise passes, in a POM nest.
-  // Planned again with them nested; each nest gets its own program (POM, held in the vise).
-  const kept = best!;
-  const fails = (x: CamResult) => x.setups.filter((st) => !st.physics.ok).map((st) => st.side);
   // Written the shop's way at the end: the same moves in the shop's words (style.ts proves them
   // alike, the check holds), then circles as arcs, checked again in the simulation and taken only
   // when nothing is worse than before.
-  if (input.noNest || !fails(kept).length) return shop(input, kept);
-  // Planned again with the failing sides nested, and again with any side that then fails.
-  let sides = fails(kept);
-  let nested: CamResult & { check: CamCheck } = kept;
-  for (let round = 0; round < 3; round++) {
-    const r = planFor({ ...bestInput, nestSides: sides }, bestAxis);
-    input.live?.({ kind: 'stage', stage: 'check' });
-    nested = checked(input, r);
-    input.live?.({ kind: 'stage', stage: 'post' });
-    const more = fails(nested).filter((x) => !sides.includes(x));
-    if (!more.length) break;
-    sides = [...sides, ...more];
-  }
-  if (!good(nested) && !(nested.check.match >= kept.check.match - 0.002 && fails(nested).length < fails(kept).length)) return shop(input, kept);
-  nested.nests = nested.setups
-    .filter((x) => x.nest)
-    .map((x) => {
-      const own = camProgram({ tris: x.nest!.tris, material: 'POM', tools: input.tools, brand: input.brand, limits: input.limits, speeds: input.speeds, name: `${input.name ?? 'TEIL'} NEST`, noNest: true, author: input.author, coolant: input.coolant });
-      return { side: x.side, nest: x.nest!, code: own.code, check: own.check };
-    });
-  return shop(input, nested);
+  return shop(input, best!);
 }
 
 /** The program with the part's `vertical` model axis as its height in the first two setups. */
@@ -2724,23 +2685,18 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const stockH = sb.hi[2] - sb.lo[2];
     // The jaw tops stay 0.5 mm under the top face (Z0): the face mill, wider than the vise, faces down to it (and the
     // 90° graver runs round a chamfered top edge). A part too thin for that with a 3 mm grip is not held
-    // safely (faceAtJaws, below). The POM nest's top, with its walls and set screws, stays under it too.
+    // safely (faceAtJaws, below).
     const most = -0.5 - sb.lo[2];
     // Grip only what is below the part (and as little of it as holds): the outside is cut down to its bottom.
-    // In the POM nest the pocket's walls stand where the jaws would: cut down to the nest's top only.
-    const nested = !!input.nestSides?.includes(side.name) && stockH >= NEST.minDepth + 1 && most >= NEST.minDepth;
-    // Under half the part (turned over, the two halves cut from either side overlap), at most 30 mm:
-    // the pocket's walls hold a tall part's foot all round, stiffer than any jaw grip.
-    const nestDepth = Math.min(stockH - 1, 30, most, Math.max(NEST.minDepth, Math.floor(stockH / 2) - 1));
     // The first clamping with stock under the part: on 40 mm parallels (5 mm), as the shop holds it (79 of 95
     // first clampings, also where that grips the foot of the part's wall), as long as the outside cuts of both
     // clampings still meet (each 1 mm over its jaws, the next one gripping 3 mm). Else: what is under the part.
     const waste = -H - sb.lo[2];
     // You (the 0.5 mm method, always): clamping 1 cuts the outline 0.5 mm under the part, its jaw tops stand the gap
     // under that and grip 3 mm at the least: a blank with less under the part is refused (a thicker one is needed).
-    if (!setups.length && !nested && underStock(waste, gap) === 'tooThin') throw new Error(`thinBlank: ${Math.round(waste * 100) / 100} mm under the part, ${underNeed(gap)} needed`);
+    if (!setups.length && underStock(waste, gap) === 'tooThin') throw new Error(`thinBlank: ${Math.round(waste * 100) / 100} mm under the part, ${underNeed(gap)} needed`);
     // And 0.5 mm over it at the least, to face (you), but on a top plate's white face (never faced).
-    if (!setups.length && !nested && side.name !== input.white && sb.hi[2] < TOP_MIN - 1e-6) throw new Error(`thinBlank: ${Math.round(Math.max(0, sb.hi[2]) * 100) / 100} mm over the part, ${TOP_MIN} needed`);
+    if (!setups.length && side.name !== input.white && sb.hi[2] < TOP_MIN - 1e-6) throw new Error(`thinBlank: ${Math.round(Math.max(0, sb.hi[2]) * 100) / 100} mm over the part, ${TOP_MIN} needed`);
     // A later clamping: as deep as its own cuts beside the held faces allow, as the shop holds it (jaw tops under
     // every such cut in 159 of 160 later clampings, the deepest such grip in 101): 1 mm under the lowest stock
     // still outside the part (what its outside cuts take, slivers under 0.3 mm left out) and under its chamfers
@@ -2829,26 +2785,24 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Clamping 1: the outline cut whole, 0.5 mm under the part (clamp.ts: firstWant).
     const want = !setups.length
       ? firstWant(sb.lo[2], H, gap)
-      : nested || fixed !== undefined
+      : fixed !== undefined
         ? 3
         : deepest();
     // Clamping 1 clear of the seam where its outline meets the next clamping's cut (clamp.ts: firstPick, clearOf).
-    let pick = nested ? { cale: nestCale(nestDepth), grip: nestDepth } : !setups.length && fixed === undefined ? firstPick(stockH, sb.lo[2], H, gap) : caleFor(stockH, fixed ?? want, fixed ?? 3);
+    let pick = !setups.length && fixed === undefined ? firstPick(stockH, sb.lo[2], H, gap) : caleFor(stockH, fixed ?? want, fixed ?? 3);
     // The designer's parallels (input.clamps): only those the jaws hold the part on (3 mm or more, never all of it, under its top).
-    const cales = allowedCales(stockH, sb.lo[2], !setups.length && !nested ? H : undefined, gap);
-    // The faces it could rest on the jaw tops by: never in the first clamping (the raw block has none) or the nest.
-    const ledges = setups.length && !nested ? ledgesOf(P, left, sb) : [];
+    const cales = allowedCales(stockH, sb.lo[2], !setups.length ? H : undefined, gap);
+    // The faces it could rest on the jaw tops by: never in the first clamping (the raw block has none).
+    const ledges = setups.length ? ledgesOf(P, left, sb) : [];
     // The designer's choices for this clamping (choiceIndex).
     const choiceAt = choiceIndex(si);
     const jawAsked = input.jawRests?.[choiceAt] ?? undefined;
     const onJaw = rest ?? (jawAsked !== undefined ? ledges.find((d) => Math.abs(d - jawAsked) < 0.05) : undefined);
     if (rest === undefined && jawAsked !== undefined && onJaw === undefined) notes.push({ key: 'jawRefused', setup: setups.length + 1, cale: jawAsked });
     const asked = onJaw === undefined ? (input.clamps?.[choiceAt] ?? undefined) : undefined;
-    // In the POM nest the nest holds it: the parallels asked for do not apply (said, not refused).
-    if (nested && asked !== undefined && fixed === undefined) notes.push({ key: 'clampNest', setup: setups.length + 1, cale: asked });
     // Planned again for lighter mills (below), at the designer's grip: still theirs.
-    const theirs = !nested && asked !== undefined && cales.includes(asked) && (fixed === undefined || fixed === JAW - asked);
-    if (!nested && asked !== undefined && !theirs) notes.push({ key: 'clampRefused', setup: setups.length + 1, cale: asked });
+    const theirs = asked !== undefined && cales.includes(asked) && (fixed === undefined || fixed === JAW - asked);
+    if (asked !== undefined && !theirs) notes.push({ key: 'clampRefused', setup: setups.length + 1, cale: asked });
     if (theirs && fixed === undefined && pick.cale !== asked) ownCales.set(setups.length, pick.cale);
     if (theirs) {
       pick = { cale: asked, grip: JAW - asked };
@@ -2862,12 +2816,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     // You (a picture): on the parallels by a wider step, its narrower body hanging between them ("41 MM UNTERLAGE IN EP
     // 6 MM", the engineers' way), never by that narrow body: at the thickness typed (steps), else the deepest that fits.
-    const stepAsked = setups.length && !nested ? (input.steps?.[choiceAt] ?? undefined) : undefined;
+    const stepAsked = setups.length ? (input.steps?.[choiceAt] ?? undefined) : undefined;
     let step: { d: number; cale: number; grip: number } | undefined;
     // The part may be turned a quarter for a step (once, never one the operator turned).
     const mayQuarter = !framed && !turnAsked && !quartered.has(si);
     let quarterForStep = false;
-    if (setups.length && !nested && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
+    if (setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
       if (stepAsked !== undefined) {
         const d = ledges.find((x) => Math.abs(x - stepAsked) < 0.05);
         const fit = d !== undefined ? stepFit(left, sb, -d) : null;
@@ -2886,7 +2840,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // A step the parallels only fit under with the part turned a quarter (its overhang along the jaws): turned so, once,
     // the jaws then on its other pair of faces. Also a side of the operator's pair (you: never on the narrow body; the
     // operator picked which face is up, the turn note says the quarter turn), never one the operator turned by hand.
-    if (quarterForStep || (!step && stepAsked === undefined && !theirs && setups.length && !nested && onJaw === undefined && fixed === undefined && !stepless.has(si) && mayQuarter && ledges.some((d) => stepFit(left, sb, -d, 0)))) {
+    if (quarterForStep || (!step && stepAsked === undefined && !theirs && setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si) && mayQuarter && ledges.some((d) => stepFit(left, sb, -d, 0)))) {
       quartered.add(si);
       turnedForStep.add(si);
       feats[si] = featuresOf(side, false, mul(SPIN, feats[si].R));
@@ -2902,14 +2856,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const stepGap = step ? Math.max(0.6, 2 * left.skin) : 0;
     const { cale, grip } = pick;
     // The 0.5 mm method, whatever chose the grip: clamping 1's jaw tops the gap or more under its outline cut (0.5 under the part).
-    if (!setups.length && !nested && sb.lo[2] + grip > -H - 0.5 - gap + 1e-6) throw new Error(`method: clamping 1's jaws ${Math.round((sb.lo[2] + grip + H) * 100) / 100} mm from the part's bottom`);
+    if (!setups.length && sb.lo[2] + grip > -H - 0.5 - gap + 1e-6) throw new Error(`method: clamping 1's jaws ${Math.round((sb.lo[2] + grip + H) * 100) / 100} mm from the part's bottom`);
     const jawTop = base + grip;
     const floor = base - cale;
     // The vise holds the part by its faces between the parallels and the jaw tops (as contactOf and the
     // app's reader take them): the stop and the fixed jaw touch those, so the shift and the size written
     // come from them, as the shop writes the size after a turn (docs/knowledge/cam-gaps.md, P1). Not from
     // the whole stock: after the first clamping, what stands above the jaws is wider than what they hold.
-    // In the POM nest: what sits in its pocket (the pocket is made round it, and the part is put by it).
     const band = extent(left.at(base + stepGap, jawTop - (onJaw !== undefined ? Math.max(0.6, 2 * left.skin) : 0)));
     // Below the jaw tops: the stock out of the jaws' and the stop's reach (the jaws themselves are kept off where they stand, below).
     const nearVise = nearOf(sb);
@@ -2929,33 +2882,28 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // The designer's spacer at the fixed jaw: the part that much toward the operator (only in the vise).
     const ypAsked = input.spacersYp?.[choiceAt] ?? undefined;
     // Part and spacers within the vise's opening (a review: nothing checked it).
-    const spacerYp = !nested && ypAsked !== undefined && (SPACERS_Y as readonly number[]).includes(ypAsked) && hold[1] + ypAsked <= VISE.opening ? ypAsked : 0;
+    const spacerYp = ypAsked !== undefined && (SPACERS_Y as readonly number[]).includes(ypAsked) && hold[1] + ypAsked <= VISE.opening ? ypAsked : 0;
     if (ypAsked !== undefined && ypAsked !== 0 && !spacerYp) notes.push({ key: 'spacerRefused', setup: setups.length + 1, cale: ypAsked, side: 'Y+' });
-    const spacerX = !nested && (stopAsked === 15 || stopAsked === 50) ? stopAsked : 0;
+    const spacerX = (stopAsked === 15 || stopAsked === 50) ? stopAsked : 0;
     // Pushed on every try: a try planned again resets the notes to before it.
     if (stopAsked !== undefined && !spacerX) notes.push({ key: 'stopRefused', setup: setups.length + 1, cale: stopAsked });
     const cx = (held.lo[0] + held.hi[0]) / 2;
     const cy = (held.lo[1] + held.hi[1]) / 2;
-    // In the nest the part is the nest's wall off the stop and the fixed jaw, and on its floor.
-    const shift: Vec = nested
-      ? [STOP_X + NEST.wall + 2 * NEST.clearance + hold[0] / 2 - cx, STOP_Y - NEST.wall - hold[1] / 2 - cy, TABLE_Z - (floor - NEST.floor)]
-      : [STOP_X + spacerX + hold[0] / 2 - cx, STOP_Y - spacerYp - hold[1] / 2 - cy, TABLE_Z - floor];
+    const shift: Vec = [STOP_X + spacerX + hold[0] / 2 - cx, STOP_Y - spacerYp - hold[1] / 2 - cy, TABLE_Z - floor];
     const turn = prevR ? turnPhrase(mul(R, transpose(prevR))) : '';
     const sizes = `${mm(hold[0])} IN X UND ${mm(hold[1])} IN Y`;
     // "Z+ IN 2MM": the raw top that far above Z0 (what the facing takes off), as the shop writes it.
     const raised = sb.hi[2] > 0.01 ? `/Z+ IN ${mm(sb.hi[2])}MM` : '';
-    const setupNotes = nested
-      ? [`${prevR ? (turn ? `${turn}/${sizes}` : sizes) : `TEIL MIT ${sizes}`}${raised}`, 'TEIL IN POM-NEST LEGEN / M4 GEWINDESTIFTE X- UND Y- ANZIEHEN', `NEST AUF ${cale} MM UNTERLAGE IM SCHRAUBSTOCK SPANNEN`]
-      : [`${prevR ? (turn ? `${turn}/${sizes}` : sizes) : `TEIL MIT ${sizes} EINSPANNEN`}${raised}`, onJaw !== undefined ? `SANS CALE / EPAISSEUR DE ${mm(onJaw)} MM SUR L'ETAU` : step ? `${cale} MM UNTERLAGE IN EP ${mm(step.d)} MM` : cale ? `${cale} MM UNTERLAGE` : 'OHNE UNTERLAGE / TEIL AUF DEM TISCH', ...(spacerX ? [`${spacerX} MM ZWISCHENLAGE IN X-`] : []), ...(spacerYp ? [`${spacerYp} MM ZWISCHENLAGE IN Y+`] : [])];
+    const setupNotes = [`${prevR ? (turn ? `${turn}/${sizes}` : sizes) : `TEIL MIT ${sizes} EINSPANNEN`}${raised}`, onJaw !== undefined ? `SANS CALE / EPAISSEUR DE ${mm(onJaw)} MM SUR L'ETAU` : step ? `${cale} MM UNTERLAGE IN EP ${mm(step.d)} MM` : cale ? `${cale} MM UNTERLAGE` : 'OHNE UNTERLAGE / TEIL AUF DEM TISCH', ...(spacerX ? [`${spacerX} MM ZWISCHENLAGE IN X-`] : []), ...(spacerYp ? [`${spacerYp} MM ZWISCHENLAGE IN Y+`] : [])];
     // Too long for one vise (with the spacer at the stop): both, as the checker reads it back (setups.ts).
     const twoVises = hold[0] + spacerX > VISE.width + OVERHANG;
-    if (!nested && twoVises) setupNotes.push(`MIT 2 SCHRAUBSTOECKEN ${VISE.gap} MM ABSTAND`);
+    if (twoVises) setupNotes.push(`MIT 2 SCHRAUBSTOECKEN ${VISE.gap} MM ABSTAND`);
     const ops: CamOp[] = [];
     const clear = Math.max(sb.hi[2], 0) + 2;
     // Below their tops the jaws stand at the held Y faces and the stop at the X- one (kept off from 0.1 mm
     // inside them: the first ring runs 0.02 mm into what it keeps off). Held by a band narrower than what
     // stands above it, the part overhangs them, and a pocket in that overhang reaches over a jaw or the
-    // stop. In the nest its walls are cut into. The jaws stand along the vise from the stop, and the
+    // stop. The jaws stand along the vise from the stop, and the
     // second vise's beyond its gap, as the check takes them (viseSpans); kept off 1 mm past their ends, to spare.
     // shortcut: only the end mills keep off them; a drill or graver there is left to the check, which
     // locks the program (none in the reference library); keep those off too if one ever is.
@@ -2966,8 +2914,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // The designer's from the start, or none at all; else CAM AI's own where a wall would stay at that jaw (below).
     const yAsked = input.spacersY?.[choiceAt] ?? undefined;
     const yOk = yAsked !== undefined && (SPACERS_Y as readonly number[]).includes(yAsked) && hold[1] + spacerYp + yAsked <= VISE.opening;
-    if (yAsked !== undefined && yAsked !== 0 && (nested || !yOk)) notes.push({ key: 'spacerRefused', setup: setups.length + 1, cale: yAsked, side: 'Y-' });
-    let spacerY = !nested && yOk ? yAsked! : 0;
+    if (yAsked !== undefined && yAsked !== 0 && !yOk) notes.push({ key: 'spacerRefused', setup: setups.length + 1, cale: yAsked, side: 'Y-' });
+    let spacerY = yOk ? yAsked! : 0;
     if (spacerY) setupNotes.push(`${spacerY} MM ZWISCHENLAGE IN Y-`);
     // Each jaw 50 mm deep from its face (past any spacer: a review found a 50 mm spacer leaving the moving jaw's band empty).
     const beside = (d: number, end: number): Region =>
@@ -2975,19 +2923,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
         ...spans.flatMap(([a, b]) => [...rect(a - end, held.lo[1] - spacerY - 50, b + end, held.lo[1] - spacerY + d), ...rect(a - end, held.hi[1] + spacerYp - d, b + end, held.hi[1] + spacerYp + 50)]),
         ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] + d, held.hi[1] + 50),
       ]);
-    let jaws = nested ? [] : beside(0.1, 1);
-    let pastJaws = nested ? [] : beside(-0.05, 0);
+    let jaws = beside(0.1, 1);
+    let pastJaws = beside(-0.05, 0);
     // The 0.1 mm inside the held faces: what opens onto one keeps a wall that thin across it.
-    let wallBand = nested ? [] : difference(jaws, beside(0, 1));
+    let wallBand = difference(jaws, beside(0, 1));
     // The moving jaw's held face, for a wall there (the spacer frees it).
     const atMovingJaw = rect(sb.lo[0] - 50, held.lo[1] - 1, sb.hi[0] + 50, held.lo[1] + 0.2);
     // Where the operator leaves 0.1 mm or more on a held face, that wall lies in what is left there: not noted.
-    const leftOn = nested
-      ? []
-      : union([
-          ...(ss(1) >= 0.1 ? [...rect(sb.lo[0] - 50, held.lo[1] - 1, sb.hi[0] + 50, held.lo[1] + 0.1), ...rect(sb.lo[0] - 50, held.hi[1] - 0.1, sb.hi[0] + 50, held.hi[1] + 1)] : []),
-          ...(ss(0) >= 0.1 ? rect(held.lo[0] - 1, held.lo[1] - 1, held.lo[0] + 0.1, held.hi[1] + 1) : []),
-        ]);
+    const leftOn = union([
+      ...(ss(1) >= 0.1 ? [...rect(sb.lo[0] - 50, held.lo[1] - 1, sb.hi[0] + 50, held.lo[1] + 0.1), ...rect(sb.lo[0] - 50, held.hi[1] - 0.1, sb.hi[0] + 50, held.hi[1] + 1)] : []),
+      ...(ss(0) >= 0.1 ? rect(held.lo[0] - 1, held.lo[1] - 1, held.lo[0] + 0.1, held.hi[1] + 1) : []),
+    ]);
     const mine: { z: number; above: number; region: Region }[] = [];
     const myCorners: { z: number; above: number; region: Region }[] = [];
 
@@ -3090,7 +3036,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // Through. Over a jaw: where it leaves the part (beside a step it can be over the stock's bottom), not that bottom.
         // Elsewhere through the stock's bottom, as before: the drill makes the whole column, so no end mill of its Ø goes
         // down it into a cavity under it that another clamping cuts (Pf2990f37, P6b923b7f).
-        if (z <= -H + 0.05) h = { ...h, bottom: (!nested && overJaw(h, band) ? exitOf(h) : undefined) ?? -H, through: true };
+        if (z <= -H + 0.05) h = { ...h, bottom: (overJaw(h, band) ? exitOf(h) : undefined) ?? -H, through: true };
         else if (z < h.bottom - 0.5) {
           let [lo, hi] = [z, z + 0.5];
           while (hi - lo > 0.02) {
@@ -3137,22 +3083,22 @@ function planFor(input: CamInput, vertical: number): CamResult {
       if (move && !notes.some((n) => n.key === 'moveRefused' && n.side === move.to && n.d === d!.diameter)) notes.push({ key: 'moveRefused', setup: setups.length + 1, side: move.to, d: d!.diameter });
       if (d) {
         // Through the part and past the stock's bottom: between the parallels it comes out at full size; over
-        // one its point goes 0.95 mm in (the shop allows 1: CALE_TOUCH); in the nest it stops over the floor.
+        // one its point goes 0.95 mm in (the shop allows 1: CALE_TOUCH).
         // What that leaves narrow at the far end is noted (never drilled from the other side).
         let z = h.through ? h.bottom - (0.3 * d.diameter + 0.5) : pointed ? h.bottom - 0.6 * h.r : h.bottom;
         let rest = 0;
         if (h.through && z < base + 0.1) {
           // You: the shop's full 1 mm into a parallel (0.95: the check's margin); a narrow end under 0.05 mm is nothing.
           // Resting on the jaw tops nothing is under its body: like between the parallels.
-          if (nested || (onJaw === undefined && !betweenCales(h)) || z < floor + 1) z = Math.max(z, base + (nested ? 0.1 : -0.95));
+          if ((onJaw === undefined && !betweenCales(h)) || z < floor + 1) z = Math.max(z, base - 0.95);
           // On the table (no parallels): never into it, 0.5 mm over it.
-          if (!cale && !nested) z = Math.max(z, floor + 0.5);
+          if (!cale) z = Math.max(z, floor + 0.5);
           rest = z + 0.3 * d.diameter - h.bottom;
           rest = rest < 0.05 ? 0 : rest;
         }
         // Coming out over a jaw (the grip could not stay under it, 3 mm the least): never into it, 1 mm over its top; the
         // grip is refused for it (drillAtJaws, below).
-        if (h.through && !nested && overJaw(h, band) && z < jawTop + 1) {
+        if (h.through && overJaw(h, band) && z < jawTop + 1) {
           z = jawTop + 1;
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
@@ -3310,7 +3256,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // A wall the moving jaw would leave across a pocket opening onto the face it holds: a spacer there instead
       // (the shop's, 15 mm), from this level on; it moves nothing, so it needs no other reason (a fixed jaw's or
       // the stop's would shift the part: not used).
-      if (!spacerY && yAsked !== 0 && !nested && hold[1] + spacerYp + SPACER_Y <= VISE.opening && over() && area(intersection(intersection(todo, wallBand), atMovingJaw)) > 0.01) {
+      if (!spacerY && yAsked !== 0 && hold[1] + spacerYp + SPACER_Y <= VISE.opening && over() && area(intersection(intersection(todo, wallBand), atMovingJaw)) > 0.01) {
         spacerY = SPACER_Y;
         jaws = beside(0.1, 1);
         pastJaws = beside(-0.05, 0);
@@ -3780,10 +3726,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const loads = ops.map((op) => loadOf(op, mat, sb.lo[0] - spacerX, c.width || hold[1], limits));
       return checkSetup({ material: mat, length: hold[0], width: c.width || hold[1], height: sb.hi[2] - base, grip: g, thin, contact: c.contact, loads, squeeze, span: sb.hi[0] - sb.lo[0] });
     };
-    const nest = nested ? nestFor(held.lo, held.hi, sb.lo[2], nestDepth) : undefined;
-    const physics = nest
-      ? checkNest({ material: mat, loads: ops.map((op) => loadOf(op, mat, sb.lo[0], hold[1], limits)), screws: nest.screws.length, height: stockH, depth: nest.pocket.depth })
-      : physicsAt(grip);
+    const physics = physicsAt(grip);
     // On a step that does not hold at full feed: planned again on its bottom (CAM AI's way before).
     if (step && (physics.feed < 1 || !physics.ok)) {
       stepless.add(si);
@@ -3795,7 +3738,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       corners.length = was.corners; // its corners too: planned again, they would be pushed twice
       return addSetup(si, undefined, cap);
     }
-    if (!nested && fixed === undefined && (physics.feed < 1 || !physics.ok || drillAtJaws)) {
+    if (fixed === undefined && (physics.feed < 1 || !physics.ok || drillAtJaws)) {
       // The designer's parallels stay: only lighter mills at their grip.
       // Clamping 1 (the 0.5 mm method): the jaw tops never less than the gap under its outline cut (0.5 under the part).
       const grips = theirs || onJaw !== undefined ? [] : CALE_HEIGHTS.map((c) => JAW - c).filter((g) => g >= 3 && g !== grip && g <= stockH - 1 && g <= most && (setups.length > 0 || g <= waste - 0.5 - gap + 1e-6));
@@ -3832,13 +3775,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // No grip holds it as it lies: turned a quarter, the jaws on its other pair of faces (the long faces are
       // preferred, but not over a clamping that holds), once; never against the operator's layout: their first
       // clamping, a turn they set. The side after it too (you, 2026-11-27: a face a counterbore broke into teeth is
-      // no face to grip, turn it about Z first), before the POM nest.
-      // The operator's second side only where the jaws then touch more of it (else the nest, after: your part held by a
-      // tab's 3.5 mm ends when turned).
+      // no face to grip, turn it about Z first).
+      // The operator's second side only where the jaws then touch more of it (your part held by a tab's 3.5 mm ends
+      // when turned).
       const pairSecond = first >= 0 && SIDES[si].d[thin] !== 0;
       const jawsOf = (l: Left) => contactOf(l, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).contact.jaws;
       // Turned, the jaws close across what is now along them: never across a thin wall under a wider body (a 2 mm fin
-      // under a 40 mm base; the nest holds it on its top instead), a third of the stock's width there at the least.
+      // under a 40 mm base), a third of the stock's width there at the least.
       const turnedBetter = () => !!band && band.hi[0] - band.lo[0] >= (sb.hi[0] - sb.lo[0]) / 3 && jawsOf({ ...left, at: (a, b) => left.at(a, b).map((poly) => poly.map(([x, y]) => [-y, x] as P2)) }) > jawsOf(left) + 0.5;
       if (!theirs && !turnAsked && !framed && !quartered.has(si) && !(first >= 0 && si === first) && (!pairSecond || turnedBetter())) {
         quartered.add(si);
@@ -3873,28 +3816,25 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
     }
     // The contact of the grip used (the retry tried others; a review finding: it kept the last one's).
-    if (!nest) physicsAt(grip);
-    if (!nest && grip > most + 1e-6) {
+    physicsAt(grip);
+    if (grip > most + 1e-6) {
       physics.issues.push({ key: 'faceAtJaws' });
       physics.ok = false;
     }
-    if (!nest && drillAtJaws) {
+    if (drillAtJaws) {
       physics.issues.push({ key: 'drillAtJaws' });
       physics.ok = false;
     }
     // No cut within 0.5 mm of the vise floor (the table the parallels, or the part, stand on): the simulation has none.
-    const viseFloor = nested ? floor - NEST.floor : floor;
-    const done = ops.map((op, i) => slowed(op, physics.opFeed[i])).map((op) => ({ ...op, lines: keepAbove(op.lines, viseFloor + 0.5) }));
+    const done = ops.map((op, i) => slowed(op, physics.opFeed[i])).map((op) => ({ ...op, lines: keepAbove(op.lines, floor + 0.5) }));
     const wallMm3 = mine.reduce((v, w) => v + area(leftOn.length ? difference(w.region, leftOn) : w.region) * (w.above - w.z), 0);
     // shortcut: decided as this clamping is planned; a later one that cuts the wall (holding the part by another
     // face) leaves the note standing. Decide it after the last clamping if one ever does.
     if (wallMm3 > 0.5) notes.push({ key: 'jawWall', side: side.name, mm3: Math.max(1, Math.round(wallMm3)) });
     walls.push(...mine.map((w) => ({ R, t, ...w })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
-    const viseIn = nest
-      ? { material: mat, length: hold[0], width: hold[1], height: stockH, grip, thin, contact: null, squeeze, left: sb.lo[0], limits, screws: nest.screws.length, depth: nest.pocket.depth, floor: viseFloor }
-      : { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact, squeeze, left: sb.lo[0] - spacerX, limits, floor: viseFloor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, ...(nest ? { nest } : {}), zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length && !nested ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    const viseIn = { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact: contact!, squeeze, left: sb.lo[0] - spacerX, limits, floor, span: sb.hi[0] - sb.lo[0] };
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);

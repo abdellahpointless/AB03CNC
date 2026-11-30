@@ -8,7 +8,7 @@ import { plateWithCounterbore, plateWithHoles, pocketPart, pocketWithHole, round
 // whose material it was made for) stays locked and says why.
 
 // A: 40 x 30 x 12 from a 44 x 34 blank, a Ø3.3 and a Ø5 hole through: facing, outside, spot drill, the two drills.
-const input: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [8, 8], d: 3.3 }, { c: [32, 22], d: 5 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17.5], orient: { side: 'Z+', spin: false }, noNest: true };
+const input: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [8, 8], d: 3.3 }, { c: [32, 22], d: 5 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17.5], orient: { side: 'Z+', spin: false } };
 // B: 40 x 30 x 12, a 28 x 18 pocket 5 deep with R1.5 corners: facing, the Ø16 roughing, then smaller mills for the rest.
 const pocket: CamInput = { ...input, tris: pocketPart(40, 30, 12, roundedRect([6, 6, 34, 24], 1.5), 5), raw: [40, 30, 17.5] };
 let made: ReturnType<typeof camProgram>;

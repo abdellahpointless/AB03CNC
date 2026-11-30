@@ -11,7 +11,7 @@ fin                 40 x 30 x 28. Base 40 x 30 x 10; a fin 2 thick (X), 22 long 
 foot-under-body     30 x 24 x 18. Body 30 x 24 x 10 on a foot 16 x 12 x 8 (centred, 7 / 6 mm overhang all round); Ø4.5
                     through the axis, 90° countersink Ø9 on the body's top (Z+); a half-cylinder notch R4 with a vertical
                     axis through the body's Y+ face (centred in X). Foot down, its walls are under the body (the
-                    owner's 5-clamping / nest case); foot up, the next clamping can only grip the foot.
+                    owner's 5-clamping case); foot up, the next clamping can only grip the foot.
 side-tab            52 x 30 x 8. Plate 40 x 30 x 8; a tab 2.5 thick (Z 2.75..5.25, mid-height), 12 out of the X+ face,
                     10 wide (Y 10..20). Face up or down, its top and underside are cut in two clampings; on end
                     (X+ or X- up) it points up out of the vise or down into it.

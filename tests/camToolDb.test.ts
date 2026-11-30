@@ -98,7 +98,7 @@ describe("CAM AI's tool database as the shop changed it", () => {
 describe('a program made with the shop’s tool database', () => {
   // A 40x30x12 plate with a 20x12 pocket 6 deep in its top.
   const plate = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 9 && j < 21 ? 6 : 12))));
-  const input = { tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false }, noNest: true };
+  const input = { tris: plate, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 19] as [number, number, number], orient: { side: 'Z+', spin: false } };
   const passes = (r: ReturnType<typeof camProgram>) => r.check.match >= 0.99 && r.check.collisions === 0 && r.check.misplaced === 0 && r.setups.every((s) => !s.ops.some((o) => o.cut.unsafe));
   const millsIn = (r: ReturnType<typeof camProgram>) => [...new Set(r.setups.flatMap((s) => s.ops.map((o) => o.tool)).filter((t) => t.type === 'SF' || t.type === 'SFH').map((t) => t.code))];
   /** Each tool change's T number with the code in the comment on the line after it. */

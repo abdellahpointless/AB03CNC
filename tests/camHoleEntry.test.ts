@@ -8,7 +8,7 @@ import { haasTools } from '../src/lib/defaultTools';
 describe('a hole an end mill only just fits', () => {
   it('is milled by a smaller mill that ramps round it, never by one going straight down into aluminium', () => {
     // 40 x 30 x 12, a Ø6.25 hole through it: no drill within 0.12 mm (Ø6.4 is the nearest); the Ø6 mill fits it by 0.25.
-    const r = camProgram({ tris: plateWithHoles(40, 30, 12, [{ c: [20, 15], d: 6.25 }]), material: 'ALU', tools: haasTools, brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false }, noNest: true });
+    const r = camProgram({ tris: plateWithHoles(40, 30, 12, [{ c: [20, 15], d: 6.25 }]), material: 'ALU', tools: haasTools, brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } });
     const s = r.setups[0];
     // In clamping 1 (centred frame: the hole at X0 Y0) no mill feeds straight down inside the hole deeper than the mills
     // have cut it so far (from the faced top, Z0): that is solid aluminium.

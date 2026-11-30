@@ -9,7 +9,7 @@ import { heightPart } from './heightPart';
 describe('where the jaws touch the part when its parallels change', () => {
   // A 40 x 30 flange 5 mm thick under a 20 x 14 body 15 mm tall; turned over, the body is held and the flange is on top.
   const part = heightPart(Array.from({ length: 30 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 10 && i < 30 && j >= 8 && j < 22 ? 20 : 5))));
-  const r = camProgram({ tris: part, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false } });
+  const r = camProgram({ tris: part, material: 'ALU', tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false } });
   const program = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
 
   it('reads the hold as made, then the flange once the jaw tops come up to it', () => {

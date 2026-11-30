@@ -12,7 +12,7 @@ import { heightPart } from './heightPart';
 describe('the part built ahead', () => {
   it('a chunk not dirty between two operations builds the same at both, within one and a half samples', () => {
     const plate = heightPart(Array.from({ length: 20 }, (_, j) => Array.from({ length: 30 }, (_, i) => (i >= 8 && i < 22 && j >= 6 && j < 14 ? 6 : 10))));
-    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', noNest: true, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: plate, material: 'ALU', tools: [], brand: 'HAAS', orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const input = buildInput(tp, analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT }))!;
     const g = carve({ ...input, maxVoxels: 300_000 }, () => {});
