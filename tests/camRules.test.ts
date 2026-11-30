@@ -61,6 +61,11 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(without.setups.length).toBe(2);
     expect(without.missing.some((m) => m.category === 'fraise rayon')).toBe(true);
     expect(without.setups[0].ops.some((o) => o.purpose === 'slope' && o.tool.type === 'KF')).toBe(true);
+    // In aluminium (no ball, A049): left sharp and named on its shape, still no clamping more.
+    const alu = await plan('rule-edge-r5', { material: 'ALU' });
+    expect(alu.setups.length).toBe(2);
+    expect(alu.missing.some((m) => m.category === 'fraise rayon')).toBe(true);
+    expect(alu.notes.some((n) => n.key === 'roundLeft')).toBe(true);
   }, 600_000);
 
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {

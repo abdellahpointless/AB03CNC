@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-11-30T12:00:00Z
+**Last Updated:** 2026-11-30T19:00:00Z
 
 ---
 
@@ -21,7 +21,7 @@ High confidence assumptions. Treat as premises.
 ### A054: Corner-radius mill for rounded edges, in the clamping before
 
 - **Type:** stated
-- **Assumption:** A rounded edge that would need its own clamping to be cut vertically is made by the corner-radius mill (UDM, fraise rayon) of its radius from the top, in an earlier clamping, also when only part of a loop is rounded (the mill runs along the rounded stretch and straight past its ends, never along an edge left sharp). No corner-radius mill of that radius: it is asked for; meanwhile in the plastics, FH and RESOPAL a ball end mill makes it from the top, and in aluminium or other metals (A049: no ball) the edge is left sharp and said so. Never a clamping more for it.
+- **Assumption:** A rounded edge that would need its own clamping to be cut vertically is made by the corner-radius mill (UDM, fraise rayon) of its radius from the top, in an earlier clamping, instead of a ball end mill; also when only part of a loop is rounded (the mill runs along the rounded stretch and straight past its ends, never along an edge left sharp).
 - **Source:** Owner, 2026-11-30
 - **Validated:** 2026-11-30
 - **Context:** Planner (program.ts)
@@ -424,6 +424,14 @@ High confidence assumptions. Treat as premises.
 
 Medium confidence. Use but flag if contradicted.
 
+### A057: Rounded edges with no corner-radius mill of their radius
+
+- **Type:** inferred
+- **Assumption:** With no corner-radius mill of an edge's radius in the machine or the tool database (one is asked for: Ø 2R + 6): in the plastics, FH and RESOPAL the ball end mill makes the edge from the top, as before the owner's correction; in aluminium and the other metals (A049: no ball) the edge is left sharp and named on its shape (roundLeft). Either way no clamping more is made for it. A machine tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).
+- **Source:** CAM AI, from A054 and A049 (2026-11-30); not confirmed by the owner
+- **Validated:** 2026-11-30 (test parts rule-edge-r5, rnd-partial-r2)
+- **Context:** Planner (program.ts)
+
 ### A052: Shorter G-code, the same moves (night of 2026-11-28)
 
 - **Type:** inferred
@@ -587,3 +595,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).
 - 2026-11-30: from the owner: the POM nest is removed entirely. A clamping the vise does not hold is planned in the vise as it is, locked by its vise check, with the side to put up first suggested.
 - 2026-11-30: A053-A056 from the owner: fewer rest mills (all materials, POM most aggressive), a ball end mill for rounded edges in plastics, FH and RESOPAL only, engravings found and typed (Plain, Bold, Script), open arcs drilled first.
+- 2026-11-30: A054 corrected by the owner ("for ball end mill i mean corner radius mill"); CAM AI's fallback with no such mill split off as A057 (inferred, to be confirmed).

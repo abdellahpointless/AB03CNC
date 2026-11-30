@@ -3912,9 +3912,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
           };
           const before = ext(off[0], off[1]).reverse();
           const after = ext(off[off.length - 1], off[off.length - 2]);
+          // Nor stock kept for a shape ignored or still to come (hunt R2B-2), the whole body clear of it on the way past.
           const keptHere = keptAt?.(zTip);
           const path = [...before, ...off, ...after];
-          if (!clear(path) || (keptHere?.length && path.some((p) => inside(keptHere, p) !== 0))) continue;
+          if (!clear(path) || (keptHere?.length && area(intersection(union(path.map((p) => circle(p, tool.diameter / 2))), keptHere)) > 0.01)) continue;
           // Climb: the material on its right, so the run backwards.
           (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: [...path].reverse() });
           madeRuns.push(run);

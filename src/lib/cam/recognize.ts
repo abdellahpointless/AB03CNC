@@ -168,7 +168,7 @@ export interface Recognition {
 const AX = ['X', 'Y', 'Z'] as const;
 const EPS = 0.02;
 /** A convex round this size or under on an outline is an edge's (a corner radius); bigger, the outline's own arc. */
-const EDGE_R = 5;
+const EDGE_R = 5.01; // 5 mm, a STEP's radius a hair over it (5.000002) kept
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cornerOf = (P: ArrayLike<number>, t: number, c: number): Vec => [P[t * 9 + c * 3], P[t * 9 + c * 3 + 1], P[t * 9 + c * 3 + 2]];

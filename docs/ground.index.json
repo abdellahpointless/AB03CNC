@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-30T12:00:00Z",
-  "next_id": 57,
+  "last_updated": "2026-11-30T19:00:00Z",
+  "next_id": 58,
   "assumptions": [
     {
       "id": "A001",
@@ -1288,7 +1288,7 @@
       "title": "Corner-radius mill for rounded edges, in the clamping before",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "A rounded edge that would need its own clamping to be cut vertically is made by the corner-radius mill (UDM, fraise rayon) of its radius from the top, in an earlier clamping, also when only part of a loop is rounded (the mill runs along the rounded stretch and straight past its ends, never along an edge left sharp). No corner-radius mill of that radius: it is asked for; meanwhile in the plastics, FH and RESOPAL a ball end mill makes it from the top, and in aluminium or other metals (A049: no ball) the edge is left sharp and said so. Never a clamping more for it.",
+      "assumption": "A rounded edge that would need its own clamping to be cut vertically is made by the corner-radius mill (UDM, fraise rayon) of its radius from the top, in an earlier clamping, instead of a ball end mill; also when only part of a loop is rounded (the mill runs along the rounded stretch and straight past its ends, never along an edge left sharp).",
       "source": "Owner, 2026-11-30",
       "validated": "2026-11-30",
       "context": "Planner (program.ts)",
@@ -1307,6 +1307,26 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Owner: \"for ball end mill i mean corner radius mill\""
+        }
+      ]
+    },
+    {
+      "id": "A057",
+      "title": "Rounded edges with no corner-radius mill of their radius",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "With no corner-radius mill of an edge's radius in the machine or the tool database (one is asked for: Ø 2R + 6): in the plastics, FH and RESOPAL the ball end mill makes the edge from the top, as before the owner's correction; in aluminium and the other metals (A049: no ball) the edge is left sharp and named on its shape (roundLeft). Either way no clamping more is made for it. A machine tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).",
+      "source": "CAM AI, from A054 and A049 (2026-11-30); not confirmed by the owner",
+      "validated": "2026-11-30 (test parts rule-edge-r5, rnd-partial-r2)",
+      "context": "Planner (program.ts)",
+      "created": "2026-11-30T19:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T19:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "Split from A054: CAM AI's own choice, to be confirmed"
         }
       ]
     },
