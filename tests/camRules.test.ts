@@ -68,6 +68,15 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(alu.notes.some((n) => n.key === 'roundLeft')).toBe(true);
   }, 600_000);
 
+  it('grips the turned-over part by its full faces over the rounded edge, not 3 mm of the round (A059)', async () => {
+    const r = await plan('rule-edge-r5');
+    const second = r.setups[1];
+    // The part 20 high: the jaws deep on its faces (it stood 17 mm over them, held by the round), the size the full 30.
+    expect(second.grip).toBeGreaterThanOrEqual(10);
+    expect(second.notes.join(' ')).toMatch(/ 30 IN Y/);
+    expect(second.physics.ok).toBe(true);
+  }, 600_000);
+
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {
     const r = await plan('rule-lettered');
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);

@@ -2728,7 +2728,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const finishOnly = (t: CamTool) => t.role === 'finish' || (!!t.template && t.template.ops.every((o) => o.kind === 'finish'));
   // Then the machine's own, its roughing mill before its finishing one (HAAS-1: T2 roughs, T21 finishes).
   const role = (t: CamTool) => (t.role === 'rough' || t.category === 'fraise ebauche' ? 0 : t.role === 'finish' || t.category === 'fraise finition' ? 2 : 1);
-  const allMills = usable(tools, MILLS).sort((a, b) => b.diameter - a.diameter || Number(finishOnly(a)) - Number(finishOnly(b)) || Number(b.inMachine) - Number(a.inMachine) || role(a) - role(b));
+  // You (2026-11-30, A060): of one Ø, the machine's first, then (a finishing-only one last) the shortest that reaches.
+  const allMills = usable(tools, MILLS).sort((a, b) => b.diameter - a.diameter || Number(b.inMachine) - Number(a.inMachine) || Number(finishOnly(a)) - Number(finishOnly(b)) || role(a) - role(b) || a.length - b.length);
   // Sides planned again turned a quarter (no grip held them as they lay): once each.
   const quartered = new Set<number>();
   // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
@@ -2905,10 +2906,18 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (lo < jaw + 1 && (!e3 || c.min[1] < e3.lo[1] + reach || c.max[1] > e3.hi[1] - reach || c.min[0] < e3.lo[0] + reach)) jaw = Math.min(jaw, lo - 1);
       }
       let same = 3;
+      let held = e3;
       for (const g of CALE_HEIGHTS.map((c) => JAW - c).filter((g) => g > 3).sort((p, q) => p - q)) {
         const e = extent(left.at(sb.lo[2], sb.lo[2] + g + 1));
         // The faces the jaws hold (Y) only: an end along the jaws that changes (a step, stock left there) is not held.
-        if (!e3 || !e || Math.abs(e.lo[1] - e3.lo[1]) > 0.2 || Math.abs(e.hi[1] - e3.hi[1]) > 0.2) break;
+        // You (2026-11-30, A059): a bottom edge rounded or chamfered (an edge's round is 5 mm at most) is no step: the
+        // jaws hold the full faces over it, not 3 mm of the round (the part standing 17 mm over them).
+        if (held && e && g <= ROUND_MAX + 1 && (e.lo[1] < held.lo[1] - 0.2 || e.hi[1] > held.hi[1] + 0.2)) {
+          held = e;
+          same = g;
+          continue;
+        }
+        if (!held || !e || Math.abs(e.lo[1] - held.lo[1]) > 0.2 || Math.abs(e.hi[1] - held.hi[1]) > 0.2) break;
         same = g;
       }
       cutGrip = jaw - sb.lo[2];
@@ -3615,6 +3624,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
               if (left > least + 0.5) break;
               least = Math.min(least, left);
               tries.push({ a, left });
+              // Of the one rest mill's Ø, the first that cuts it (the machine's, the shortest: A060), not the last.
+              if (list === alone) break;
             }
             if (tries.length) break;
           }
