@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-11-30T20:00:00Z
+**Last Updated:** 2026-11-30T21:00:00Z
 
 ---
 
@@ -428,6 +428,54 @@ High confidence assumptions. Treat as premises.
 
 ---
 
+### A058: Arcs written as arcs
+
+- **Type:** stated
+- **Assumption:** Every circle or arc a tool path follows is written as one G02/G03 (a whole circle as arcs), never as a chain of straight moves, within the arc writer's tolerance (0.012 mm, A039). Straight zigzag ramps stay straight.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
+### A059: A realistic hold in the vise
+
+- **Type:** stated
+- **Assumption:** CAM AI's clampings must look like an engineer's, so the operator does not have to change them by hand: the jaws grip a real band of the part (not a thin edge, the part not standing far over the jaws), and the parallels sit under solid material (never under holes or pockets), spaced to carry the part without it overhanging them.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
+### A060: The shortest tool that does the operation safely
+
+- **Type:** stated
+- **Assumption:** For each operation CAM AI takes the shortest tool in the machine that reaches it safely; none: the next longer one in the machine, and so on; no tool in the machine long enough: a tool of the right length that is not in the machine (from the templates or the tool database), the shortest that reaches.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
+### A061: No cut into what stays
+
+- **Type:** stated
+- **Assumption:** A full simulation of the program checks for material removed that should stay. CAM AI fixes what it finds (the cut stopped at the right depth, or planned again); what it cannot fix is shown in red, and the download asks the operator to confirm.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
+### A062: Engravings moved like in design software
+
+- **Type:** stated
+- **Assumption:** A placed engraving is dragged in the 3D view to move it, onto another face too, with handles on it to turn and resize it.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
+### A063: Parallels placed by picking the part
+
+- **Type:** stated
+- **Assumption:** The operator clicks the spot on the part where the parallels touch, then picks the parallels' height. The G-code line stays as the engineers write it: "35 MM UNTERLAGE IN EP 8 MM" (the parallels' height, and how deep under the face facing the tool they touch). Replaces typing the thickness.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -597,3 +645,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-30: A053-A056 from the owner: fewer rest mills (all materials, POM most aggressive), a ball end mill for rounded edges in plastics, FH and RESOPAL only, engravings found and typed (Plain, Bold, Script), open arcs drilled first.
 - 2026-11-30: A054 corrected by the owner ("for ball end mill i mean corner radius mill"); CAM AI's fallback with no such mill split off as A057 (inferred, to be confirmed).
 - 2026-11-30: A057 confirmed by the owner (keep the ball end mill in plastics): ESTABLISHED.
+- 2026-11-30: A058-A063 from the owner: arcs as arcs, a realistic hold (grip, parallels), the shortest safe tool, no cut into what stays, engravings dragged with handles, parallels placed by picking the part.

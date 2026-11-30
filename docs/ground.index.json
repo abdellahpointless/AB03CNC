@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-30T20:00:00Z",
-  "next_id": 58,
+  "last_updated": "2026-11-30T21:00:00Z",
+  "next_id": 64,
   "assumptions": [
     {
       "id": "A001",
@@ -1379,6 +1379,126 @@
           "date": "2026-11-30T18:00:00Z",
           "action": "refined",
           "note": "As built: the largest drill under the arc's Ø; closed holes keep A036."
+        }
+      ]
+    },
+    {
+      "id": "A058",
+      "title": "Arcs written as arcs",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Every circle or arc a tool path follows is written as one G02/G03 (a whole circle as arcs), never as a chain of straight moves, within the arc writer's tolerance (0.012 mm, A039). Straight zigzag ramps stay straight.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A059",
+      "title": "A realistic hold in the vise",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "CAM AI's clampings must look like an engineer's, so the operator does not have to change them by hand: the jaws grip a real band of the part (not a thin edge, the part not standing far over the jaws), and the parallels sit under solid material (never under holes or pockets), spaced to carry the part without it overhanging them.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A060",
+      "title": "The shortest tool that does the operation safely",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "For each operation CAM AI takes the shortest tool in the machine that reaches it safely; none: the next longer one in the machine, and so on; no tool in the machine long enough: a tool of the right length that is not in the machine (from the templates or the tool database), the shortest that reaches.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A061",
+      "title": "No cut into what stays",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A full simulation of the program checks for material removed that should stay. CAM AI fixes what it finds (the cut stopped at the right depth, or planned again); what it cannot fix is shown in red, and the download asks the operator to confirm.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A062",
+      "title": "Engravings moved like in design software",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A placed engraving is dragged in the 3D view to move it, onto another face too, with handles on it to turn and resize it.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A063",
+      "title": "Parallels placed by picking the part",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "The operator clicks the spot on the part where the parallels touch, then picks the parallels' height. The G-code line stays as the engineers write it: \"35 MM UNTERLAGE IN EP 8 MM\" (the parallels' height, and how deep under the face facing the tool they touch). Replaces typing the thickness.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "CAM AI",
+      "created": "2026-11-30T21:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T21:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's request and answers, 2026-11-30"
         }
       ]
     }
