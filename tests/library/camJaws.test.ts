@@ -9,10 +9,16 @@ import { describe, expect, it } from 'vitest';
 import { LIB, plan } from './plan';
 
 describe.skipIf(!LIB)('reference library: CAM AI keeps off the jaws', () => {
-  for (const id of ['P6b923b7f', 'Pf2990f37'])
+  for (const id of ['Pf2990f37'])
     it(`${id}: no tool into the jaws, held by a narrow band`, { timeout: 30 * 60_000 }, async () => {
       expect((await plan(id, 'ALU')).check.collisions).toBe(0);
     });
+  // Its third clamping (Y+) was held in the POM nest. With the nest gone (the owner, 2026-11-30) the vise cannot hold it
+  // (about 9.2 kN needed, 1.7 at most, a drill out over a jaw): the program is locked by that check, the one stop hit in it too.
+  it('P6b923b7f: locked by the vise check in the clamping only the nest held', { timeout: 30 * 60_000 }, async () => {
+    const r = await plan('P6b923b7f', 'ALU');
+    expect(r.setups.filter((s) => !s.physics.ok).map((s) => s.side)).toEqual(['Y+']);
+  });
 });
 
 describe.skipIf(!LIB)('reference library: CAM AI holds a part whose later clamping has only a narrow face', () => {

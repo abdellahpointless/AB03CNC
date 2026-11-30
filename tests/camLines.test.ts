@@ -116,10 +116,12 @@ describe('fewer lines, the same moves on every machine', () => {
   });
 
   // A pocket and an outline with ramps round their corners (helices); balls round recesses, rings and feed-only lines.
+  // feat-cones-balls has no ramp round a corner since the POM nest went (2026-11-30: held in the vise, both clampings): its
+  // helix step leaves it as it is.
   it.each([
-    ['feat-pocket-hole', 'POM'],
-    ['feat-cones-balls', 'POM'],
-  ])('%s in %s', async (name, mat) => {
+    ['feat-pocket-hole', 'POM', true],
+    ['feat-cones-balls', 'POM', false],
+  ] as const)('%s in %s', async (name, mat, helices) => {
     const { r, post } = await plan(name, mat);
     const words = shopStyle(post, 'HAAS', (c) => shorten(c, true));
     expect(words.shortened).toBe(true);
@@ -134,7 +136,9 @@ describe('fewer lines, the same moves on every machine', () => {
       ['helices', flat, helix, true],
       ['one line', helix, joined.code, false],
     ];
+    if (!helices) expect(helix).toBe(flat);
     for (const [step, before, after, arcsToo] of steps) {
+      if (step === 'helices' && !helices) continue;
       expect(lines(after), step).toBeLessThan(lines(before));
       for (const machine of MACHINES) {
         const speeds = speedsFor(machine.startsWith('FANUC') ? 'FANUC' : 'HAAS');
