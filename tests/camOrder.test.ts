@@ -63,9 +63,10 @@ describe('operations in the order the operator gives', () => {
 
   it('locks a mill moved before the mill whose material it was made for', () => {
     const mills = madeB.setups[0].ops.filter((o) => o.purpose === 'rough' || o.purpose === 'rest');
-    expect(mills.map((o) => o.purpose)).toEqual(['rough', 'rest', 'rest']);
+    // The roughing, then the one rest mill this clamping uses for every level (A053).
+    expect(mills.map((o) => o.purpose)).toEqual(['rough', 'rest']);
     const firstMill = mills[0].tool.code;
-    const later = mills[2].tool.code;
+    const later = mills[1].tool.code;
     const r = editProgram(pocket, madeB, {}, { [madeB.setups[0].side]: keysOf(madeB, [later, firstMill]) });
     expect(r.setups[0].ops.find((o) => o.tool.code === later)!.orderLocked).toBeDefined();
     expect(r.notes.some((n) => n.key === 'orderLocked')).toBe(true);

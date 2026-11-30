@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { stepMesh } from '../src/lib/step';
+import { camProgram, gougeOf, type CamInput } from '../src/lib/cam/program';
+import { haasTools } from '../src/lib/defaultTools';
+import { bounds } from '../src/lib/cam/geom';
+
+/*
+ * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
+ * before the pocket is milled, a tooth the top side mills down to and no further, a rounded edge made by the ball end mill
+ * in the clamping before (no clamping more for it), lettering engraved by the graver, typed text engraved where it was put.
+ */
+
+const plan = async (name: string, edits: Partial<CamInput> = {}) => {
+  const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
+  const b = bounds(tris);
+  const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+  return camProgram({ material: 'POM', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw, ...edits });
+};
+const sound = (r: Awaited<ReturnType<typeof plan>>) => {
+  expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+  expect(r.check.collisions).toBe(0);
+  expect(gougeOf(r.check)).toBe(0);
+};
+
+describe('planner rules (you, 2026-11-30)', () => {
+  it('drills the open arc (Ø12, 276°) before the pocket is milled, with the largest drill under its Ø', async () => {
+    const r = await plan('rule-keyhole');
+    sound(r);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill');
+    expect(drill).toBeGreaterThanOrEqual(0);
+    expect(ops[drill].tool.diameter).toBeLessThan(12);
+    expect(ops[drill].tool.diameter).toBeGreaterThanOrEqual(7.2);
+    // The mill that finishes the arc comes after the drill.
+    expect(ops.findIndex((o) => o.purpose === 'rest')).toBeGreaterThan(drill);
+  }, 600_000);
+
+  it('mills round a tooth from its top only down to the tooth; the turned-over clamping takes what is under it', async () => {
+    const r = await plan('rule-tooth');
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    // The top side's cuts in the slot (round the tooth) stop at its underside, 3 mm down: nothing deeper there.
+    const slot = r.setups[0].ops.filter((o) => o.purpose === 'rest' || o.purpose === 'rough').filter((o) => o.tool.diameter < 6);
+    const zs = slot.flatMap((o) => o.lines.map((l) => /^G0?1 .*Z(-?[\d.]+)/.exec(l)).filter(Boolean).map((m) => Number(m![1])));
+    expect(zs.length).toBeGreaterThan(0);
+    expect(Math.min(...zs)).toBeGreaterThanOrEqual(-3.001);
+  }, 600_000);
+
+  it('rounds an R5 top edge with the ball end mill from the top: no clamping more for it', async () => {
+    const r = await plan('rule-edge-r5');
+    sound(r);
+    expect(r.setups.length).toBe(2);
+    expect(r.setups[0].ops.some((o) => o.purpose === 'slope' && o.tool.type === 'KF')).toBe(true);
+    expect(r.notes.some((n) => n.key === 'shapeLeft' || n.key === 'roundLeft')).toBe(false);
+  }, 600_000);
+
+  it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {
+    const r = await plan('rule-lettered');
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    const engrave = r.setups[0].ops.filter((o) => o.purpose === 'engrave');
+    expect(engrave.length).toBe(1);
+    const depths = engrave[0].lines.map((l) => /^G01 Z(-?[\d.]+)/.exec(l)).filter(Boolean).map((m) => Number(m![1]));
+    // The top's letters 0.3 deep, the pocket floor's 0.2 under its 3 mm.
+    expect(Math.min(...depths)).toBeCloseTo(-3.2, 2);
+    expect(depths.some((z) => Math.abs(z + 0.3) < 0.001)).toBe(true);
+    // The seal groove (1 deep, 1.5 wide, round the pocket) is milled.
+    expect(r.setups[0].ops.some((o) => (o.purpose === 'rest' || o.purpose === 'rough') && o.tool.diameter <= 1.5)).toBe(true);
+  }, 600_000);
+
+  it('engraves typed text where it was put, on the top and on a side; refuses one off the face; its cuts are no gouge', async () => {
+    const r = await plan('rule-lettered', {
+      texts: [
+        { text: 'Ab 1', font: 'bold', at: [12, 24, 8], side: 'Z+', height: 4, depth: 0.8, turn: 0 },
+        { text: 'Side', font: 'script', at: [30, 0, 4], side: 'Y-', height: 3, depth: 0.2, turn: 0 },
+        { text: 'Off the edge', font: 'plain', at: [58, 24, 8], side: 'Z+', height: 3, depth: 0.2, turn: 0 },
+      ],
+    });
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(gougeOf(r.check)).toBe(0);
+    expect(r.setups.map((s) => s.side)).toContain('Y-');
+    expect(r.setups.find((s) => s.side === 'Y-')!.ops.some((o) => o.purpose === 'engrave')).toBe(true);
+    // The model's lettering and the typed text on the top: two engravings there.
+    expect(r.setups[0].ops.filter((o) => o.purpose === 'engrave').length).toBe(2);
+    expect(r.notes).toContainEqual(expect.objectContaining({ key: 'textOff', index: 3 }));
+  }, 600_000);
+});

@@ -8,10 +8,11 @@ import { parseToolpath, speedsFor, type MachineSpeeds } from '../toolpath';
 import { analyseProgram, jawsFrom, OVERHANG, parallelWidth, stopHits, VISE, viseSpans } from '../setups';
 import { CALE_HEIGHTS } from '../cales';
 import { turnPhrase } from '../fixTurns';
+import { faceText, FONTS, textOk, textStrokes, type FontName } from './strokeFont';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
-import { exactFaces, faceEdges, type ExactFace } from './faces';
+import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
-import { slopePasses, slopesOf, type Slope } from './slopes';
+import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
@@ -35,6 +36,19 @@ import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from '.
  *   4. Written like the shop's programs (header, M0 clamping in German, G52, T M6, comments).
  * The program is then read back and simulated against the model before anyone may use it.
  */
+
+/** Typed text on a flat face (the model's frame, as given): centred on `at`, laid out as strokeFont.faceText lays it. */
+export interface CamText {
+  text: string;
+  font: FontName;
+  /** The point it is centred on, on the face, and the side the face looks to (the clamping that engraves it). */
+  at: Vec;
+  side: string;
+  /** Capital height and the graver's depth (mm); the turn about the face's normal (0, 90, 180, 270). */
+  height: number;
+  depth: number;
+  turn: number;
+}
 
 export interface CamInput {
   tris: ArrayLike<number>;
@@ -78,6 +92,8 @@ export interface CamInput {
   /** The designer's sides for clampings 3 and on, in order (item 8): each taken after the first two, a side already
    * used or unknown left out; what is still left after them, CAM AI's as before. */
   sides?: string[];
+  /** You (A055): text the operator typed, engraved with the 90° graver on the face it was put on. */
+  texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */
   cuts?: Record<string, CutEdit>;
   /** The shop's tool database (the Tool database dialog): template tools removed or with their own data, tools added. */
@@ -1227,18 +1243,23 @@ function ballFinish(tool: CamTool, slopes: Slope[], P: Float32Array, mat: string
   const r = tool.diameter / 2;
   const lines: string[] = [];
   for (const s of slopes) {
-    // The end mills' levels leave steps on it, up to a level apart: that × the slope's cosine square to it (and the grid's margin).
-    const most = stepDown * s.n[2] + 0.1;
+    // The end mills' levels leave steps on it, up to a level apart: that × the slope's cosine square to it (and the grid's margin);
+    // on a rounded edge never more than the square corner its round replaces (0.42 R off it).
+    const most = Math.min(stepDown * s.n[2], s.round ? 0.42 * s.round.R : Infinity) + 0.1;
     const stocks: number[] = [];
     for (let d = Math.ceil(most / 0.5) * 0.5; d > 0.25; d -= 0.5) stocks.push(d);
     for (const stock of [...stocks, 0]) {
       // Roughing: a radius apart (its scallop 0.134 r); finishing: 0.01 mm.
       const passes = slopePasses(P, s, r, stock ? r * (1 - Math.sqrt(0.75)) : 0.01, stock);
       passes.forEach((p, i) => {
-        const [a, b] = i % 2 ? [p.b, p.a] : [p.a, p.b];
+        // A rounded edge's passes come in their order and way, with their link round the edge (slopes.ts: roundPasses).
+        const [a, b] = i % 2 && !s.round ? [p.b, p.a] : [p.a, p.b];
         if (!lines.length) lines.push(`G00 G90 X${n3(a[0])} Y${n3(a[1])} S${cut.s} M03`);
         if (!i) lines.push(`G00 Z${n3(clear)}`, `G00 X${n3(a[0])} Y${n3(a[1])}`, `G00 Z${n3(p.z + 1)}`, `G01 Z${n3(p.z)} F${cut.fz}.`);
-        else lines.push(`G01 X${n3(a[0])} Y${n3(a[1])} Z${n3(p.z)}`);
+        else {
+          for (const v of p.via ?? []) lines.push(`G01 X${n3(v[0])} Y${n3(v[1])} Z${n3(v[2])}`);
+          lines.push(`G01 X${n3(a[0])} Y${n3(a[1])} Z${n3(p.z)}`);
+        }
         lines.push(`G01 X${n3(b[0])} Y${n3(b[1])}${i ? '' : ` F${cut.f}.`}`);
       });
       lines.push(`G00 Z${n3(clear)}`);
@@ -1490,26 +1511,60 @@ function slowed(op: CamOp, k: number): CamOp {
  * at the face: it runs h inside each groove's edge, then rings further in until the groove is
  * filled; strokes too thin for that are run again at half the depth.
  */
-function engraving(tool: CamTool, grooves: { depth: number; region: Region }[], mat: string, limits: Limits, clear: number): CamOp | null {
+function engraving(tool: CamTool, grooves: { depth: number; region: Region; top: number }[], mat: string, limits: Limits, clear: number): CamOp | null {
   const cut = cutData(tool, 'engrave', mat, limits);
-  const passes: { z: number; loop: P2[] }[] = [];
-  for (const { depth, region } of grooves)
+  const passes: { z: number; top: number; loop: P2[] }[] = [];
+  for (const { depth, region, top } of grooves)
     for (const h of [depth, depth / 2]) {
       // What the deeper pass already covers is not run again.
-      const covered = passes.length ? swept(passes.filter((p) => p.z === -depth).map((p) => ({ pts: p.loop, closed: true, outside: false })), depth) : [];
+      const covered = passes.length ? swept(passes.filter((p) => p.z === top - depth).map((p) => ({ pts: p.loop, closed: true, outside: false })), depth) : [];
       let rest = h === depth ? region : difference(region, covered);
       for (let k = 0; k < 20 && area(rest) > 0.005; k++) {
         const loops = offset(rest, -h).filter((l) => l.length > 2);
         if (!loops.length) break;
-        for (const loop of loops) passes.push({ z: -h, loop });
+        for (const loop of loops) passes.push({ z: top - h, top, loop });
         rest = offset(rest, -1.6 * h);
       }
     }
   if (!passes.length) return null;
   const lines = [`G00 G90 X${n3(passes[0].loop[0][0])} Y${n3(passes[0].loop[0][1])} S${cut.s} M03`];
-  for (const { z, loop } of passes) {
-    lines.push(`G00 Z${n3(clear)}`, `G00 X${n3(loop[0][0])} Y${n3(loop[0][1])}`, 'G00 Z1.', `G01 Z${n3(z)} F${cut.fz}.`);
+  for (const { z, top, loop } of passes) {
+    lines.push(`G00 Z${n3(clear)}`, `G00 X${n3(loop[0][0])} Y${n3(loop[0][1])}`, `G00 Z${n3(top + 1)}`, `G01 Z${n3(z)} F${cut.fz}.`);
     [...loop.slice(1), loop[0]].forEach((p, i) => lines.push(`G01 X${n3(p[0])} Y${n3(p[1])}${i ? '' : ` F${cut.f}.`}`));
+  }
+  lines.push(`G00 Z${n3(clear)}`);
+  return { kind: 'chamfer', purpose: 'engrave', name: 'GRAVIEREN', tool, cut, lines };
+}
+
+/** The check's pieces less the cuts wholly inside a typed text's room (textRooms). */
+function notAsked(input: CamInput, pose: { R: Mat3; t: Vec } | null, pieces: Piece[]): Piece[] {
+  const rooms = textRooms(input.texts ?? [], pose);
+  return rooms.length ? pieces.filter((p) => !(p.kind === 'cut' && rooms.some((b) => [0, 1, 2].every((k) => p.min[k] >= b.min[k] && p.max[k] <= b.max[k])))) : pieces;
+}
+
+/**
+ * The room each typed text may cut into the part, in the check's frame (pose): its square on its face (the text turned
+ * any way) with its depth and 0.5 mm more.
+ */
+function textRooms(texts: CamText[], pose: { R: Mat3; t: Vec } | null): { min: Vec; max: Vec }[] {
+  if (!pose) return [];
+  return texts.map((tx) => {
+    const d = SIDES.find((x) => x.name === tx.side)?.d ?? [0, 0, 1];
+    const half = Math.max(textStrokes(tx.text, tx.font, tx.height).width, tx.height) / 2 + tx.depth + 1;
+    const span = [0, 1, 2].map((k) => (d[k] === 0 ? [tx.at[k] - half, tx.at[k] + half] : d[k] > 0 ? [tx.at[k] - tx.depth - 0.5, tx.at[k] + 0.5] : [tx.at[k] - 0.5, tx.at[k] + tx.depth + 0.5]));
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => apply(pose.R, [span[0][i & 1], span[1][(i >> 1) & 1], span[2][(i >> 2) & 1]]).map((v, k) => v + pose.t[k]));
+    return { min: [0, 1, 2].map((k) => Math.min(...corners.map((c) => c[k]))) as Vec, max: [0, 1, 2].map((k) => Math.max(...corners.map((c) => c[k]))) as Vec };
+  });
+}
+
+/** The 90° graver along typed text's strokes, its tip `depth` under the face at `top`; up 1 mm over the face between strokes. */
+function textOp(tool: CamTool, strokes: P2[][], top: number, depth: number, mat: string, limits: Limits, clear: number): CamOp {
+  const cut = cutData(tool, 'engrave', mat, limits);
+  const lines = [`G00 G90 X${n3(strokes[0][0][0])} Y${n3(strokes[0][0][1])} S${cut.s} M03`, `G00 Z${n3(clear)}`];
+  for (const st of strokes) {
+    lines.push(`G00 X${n3(st[0][0])} Y${n3(st[0][1])}`, `G00 Z${n3(top + 1)}`, `G01 Z${n3(top - depth)} F${cut.fz}.`);
+    st.slice(1).forEach((p, i) => lines.push(`G01 X${n3(p[0])} Y${n3(p[1])}${i ? '' : ` F${cut.f}.`}`));
+    lines.push(`G00 Z${n3(top + 1)}`);
   }
   lines.push(`G00 Z${n3(clear)}`);
   return { kind: 'chamfer', purpose: 'engrave', name: 'GRAVIEREN', tool, cut, lines };
@@ -2051,8 +2106,9 @@ function shop<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T):
     const f = checkProgram(input.tris, finer, input.brand, input.speeds, r.pose, r.corners, shapeTrisOf(input), ignoredAt(input));
     if (f.match >= check.match - 0.0005 && f.collisions <= check.collisions && f.rapids <= check.rapids && f.cales <= check.cales && f.misplaced <= check.misplaced && gougeOf(f) <= gougeOf(check)) [code, check] = [finer, f];
   }
-  // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too.
-  check = { ...check, pieces: [...check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)] };
+  // The program as it goes out, once more on the finer grid: its cuts into the part count as gouges too. Not the typed
+  // texts' (you asked for them): a cut wholly in a text's room.
+  check = { ...check, pieces: notAsked(input, r.pose, [...check.pieces, ...fineCuts(input.tris, code, input.brand, input.speeds, r.pose)]) };
   // A side the designer asked for that got no clamping (nothing left to cut there): said, never silently.
   const made = new Set(r.setups.map((x) => x.side));
   const empty = [...new Set(input.sides ?? [])].filter((x) => SIDES.some((y) => y.name === x) && !made.has(x)).map((side): CamNote => ({ key: 'sideEmpty', side }));
@@ -2088,6 +2144,8 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   if (check.cales) check = again((code = overParallels(code, input.speeds ?? speedsFor(input.brand))));
   // A STEP model's shapes (recognize.ts), each checked: the material the program leaves in one is named on it.
   // The general undercut note goes where they name what it is.
+  // The typed texts' cuts are asked for: no gouge, here either (the plans are judged on this check).
+  check = { ...check, pieces: notAsked(input, r.pose, check.pieces) };
   const shapes = shapeNotes(input, r.pose, check.pieces);
   const named = new Set(shapes.map((n) => n.i!));
   const rounds = roundNotes(input, r, named);
@@ -2559,7 +2617,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     for (let i = 0; i < occ.length; i++) if (reach[si][i]) covered[i] = 1;
   };
   for (const si of pair) take(si);
-  for (const name of input.sides ?? []) {
+  for (const name of [...(input.sides ?? []), ...(input.texts ?? []).map((x) => x.side)]) {
     const si = SIDES.findIndex((x) => x.name === name);
     if (si >= 0 && !chosen.includes(si)) take(si);
   }
@@ -2603,6 +2661,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const allMills = usable(tools, MILLS).sort((a, b) => b.diameter - a.diameter || Number(finishOnly(a)) - Number(finishOnly(b)) || Number(b.inMachine) - Number(a.inMachine) || role(a) - role(b));
   // Sides planned again turned a quarter (no grip held them as they lay): once each.
   const quartered = new Set<number>();
+  // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
+  const onlyRest = new Map<number, number>();
   // CAM AI's own parallels where the designer's are used instead, by clamping.
   const ownCales = new Map<number, number>();
   // cap: the largest end mill this clamping may use (planned again lighter when the vise cannot hold the bigger ones).
@@ -3116,6 +3176,39 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
       }
     }
+    // You (2026-11-30, A056): an open arc a mill would go into (a pocket's or a closed slot's round end, 120° round or
+    // more, short of a hole; Ø12 at most) is drilled first, the largest drill under its Ø (60 % of it at the least,
+    // 0.05 under it at the most: the mill finishes the wall), and the milling takes only what the drill left. Only where
+    // the drill's circle is the part's inside at every level (no outline cut opens it), clear of the part over it, all
+    // stock where it starts; a blind one 0.1 mm over its floor, a through one past the bottom only between the parallels.
+    if (exact)
+      for (const a of exactCylinders(exact, R)) {
+        const [lo, hi] = [a.lo - top, a.hi - top];
+        // A closed hole is not (you, 2026-11-27: never a smaller drill and then a mill to size for a hole).
+        if (!a.concave || a.closed || a.r > 6 || hi > 0.01) continue;
+        // A hole drilled, or kept solid (made in another clamping, or left), is not this rule's.
+        if ([...keepHoles, ...toDrill.map((x) => x.h)].some((h) => Math.hypot(h.c[0] - a.c[0], h.c[1] - a.c[1]) < h.r + a.r)) continue;
+        const through = lo <= -H + 0.01;
+        const bottom = through ? lo : lo + 0.1;
+        const d = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
+        if (!d) continue;
+        const h: Hole = { c: a.c, r: d.diameter / 2, top: hi, bottom, through, closed: false };
+        // Through: as a hole is (its point past the bottom, 0.95 mm into a parallel at most, never onto the table); never
+        // out over a jaw (a hole's grip refusal is not worth an arc: the mill takes it).
+        if (through && overJaw(h, band)) continue;
+        let z = through ? bottom - (0.3 * d.diameter + 0.5) : bottom;
+        if (through && z < base + 0.1) {
+          if ((onJaw === undefined && !betweenCales(h)) || z < floor + 1) z = Math.max(z, base - 0.95);
+          if (!cale) z = Math.max(z, floor + 0.5);
+        }
+        const disc: Region = [circle(a.c, d.diameter / 2 + 0.02)];
+        const free = (at: number) => area(intersection(disc, slice(P, at))) < 0.01;
+        let ok = area(difference(disc, left.at(Math.max(hi - 0.5, base), hi))) < 0.01;
+        for (let at = 0; ok && at > hi; at -= 0.5) ok = free(Math.max(at - 0.01, hi + 0.01));
+        for (let at = hi - 0.01; ok && at > bottom; at -= 0.5) ok = free(at) && area(difference(disc, filled(slice(P, at)))) < 0.01;
+        if (!ok) continue;
+        toDrill.push({ h, tool: d, z, done: z + 0.3 * d.diameter });
+      }
     // Where the material over each hole starts when it is drilled: the faced top, or lower where the
     // setups before already took it (sampled every 0.5 mm, from the grid of what they left).
     // Not faced (the operator removed the facing): the raw top (a review finding: R stood on it).
@@ -3153,12 +3246,69 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const drilledHere = toDrill.filter((d) => !input.skip?.some((k) => k.startsWith(`${side.name}|BOHREN_${mm(d.tool.diameter)}MM|${d.tool.code}|`)));
     const undrilled = new Set(toDrill.filter((d) => !drilledHere.includes(d)).map((d) => d.h));
 
+    // Lettering cut into a face this clamping looks at (you, A055: on any part, its top or a floor open from above):
+    // grooves 0.6 mm deep at most (a top plate's 1, as before), of two letters or more each 12 mm across at most, each
+    // beside one of about its size (one groove alone, a ring or a short slot, is an end mill's). The 90° graver engraves them (step 5) and no end mill goes
+    // into them, where the graver's cone and body stand clear of the part, above the jaws, its holder over the stock.
+    const graver = usable(tools, ['ST']).find((g) => g.template?.shape === 'G45' || !g.template);
+    const graverClear = (band: Region, face: number, tip: number): boolean => {
+      if (!graver || tip < jawTop + 0.6 || graver.length < stockTop - tip + 2) return false;
+      for (let z = face + 0.05; z <= 0.001; z += 0.5) if (area(intersection(offset(band, Math.min(graver.diameter / 2, z - tip)), slice(P, Math.min(z, -0.01)))) > 0.01) return false;
+      return true;
+    };
+    const floorZs = f.floors.map((x) => x.z - top);
+    const across = (ring: P2[]) => Math.max(...[0, 1].map((k) => Math.max(...ring.map((p) => p[k])) - Math.min(...ring.map((p) => p[k]))));
+    // shortcut: letters told from other grooves by their size and their neighbours only (two like grooves side by side
+    // pass); a groove's flat floor or a V's is not looked at.
+    const boxOf = (ring: P2[]) => [0, 1].flatMap((k) => [Math.min(...ring.map((p) => p[k])), Math.max(...ring.map((p) => p[k]))]);
+    const neighbours = (a: P2[], b: P2[]) => {
+      const [p, q] = [boxOf(a), boxOf(b)];
+      const [sa, sb] = [across(a), across(b)];
+      const gap = Math.max(0, p[0] - q[1], q[0] - p[1], p[2] - q[3], q[2] - p[3]);
+      return Math.max(sa, sb) <= 1.6 * Math.min(sa, sb) && gap <= Math.max(sa, sb);
+    };
+    const letters = (region: Region): Region => {
+      if (input.partType === 'topPlate') return region;
+      const small = region.filter((ring) => signedArea(ring) > 0 && across(ring) <= 12);
+      const outers = small.filter((o) => small.some((q) => q !== o && neighbours(o, q)));
+      if (outers.length < 2) return [];
+      return [...outers, ...region.filter((ring) => signedArea(ring) < 0 && outers.some((o) => inside([o], ring[0]) !== 0))];
+    };
+    const lettering = [0, ...floorZs.filter((z) => z < -0.05)].flatMap((L) =>
+      engravings(P, L, floorZs)
+        .filter((g) => input.partType === 'topPlate' || g.depth <= 0.6 + 1e-6)
+        .map((g) => ({ ...g, region: letters(g.region), top: L }))
+        .filter((g) => g.region.length && area(intersection(g.region, slice(P, L + 0.05))) < 0.01)
+        .filter((g) => !graver || graverClear(g.region, L, L - g.depth)),
+    );
+    const engraved = (z: number): Region => (graver ? union(lettering.filter((g) => z < g.top - 0.001 && z > g.top - g.depth - 0.01).flatMap((g) => g.region)) : []);
+
     // 3. Milling level by level: the largest end mill, then smaller ones only where it could not reach.
     const floors = f.floors.map((x) => x.z - top).filter((z) => z < -0.005 && z > -H - 0.01);
     const bottom = -H - 0.5;
     // Also a level at the jaw limit: the outside is cut down to there, never lower.
     const jawLimit = jawTop + 0.5;
-    const stops = [...new Set([...floors, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
+    // The opposite side is a clamping still to come: what only the part over it keeps from this one's mills is its
+    // (round 1 below). A level at the underside of what stands over open ground (a tooth's, a body's over its foot),
+    // so no level's band reaches from beside it to under it.
+    const oppName = SIDES.find((x) => x.d.every((v, k) => v === -side.d[k]))!.name;
+    const laterBelow = chosen.some((ci) => SIDES[ci].name === oppName) && !setups.some((st) => st.side === oppName);
+    const undersides: number[] = [];
+    if (laterBelow) {
+      const byZ = new Map<number, number>();
+      for (let i = 0; i < P.length; i += 9) {
+        const [ux, uy, uz] = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]];
+        const [vx, vy, vz] = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+        const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        const len = Math.hypot(n[0], n[1], n[2]);
+        if (len < 1e-12 || n[2] / len > -0.999) continue;
+        const z = Math.round(((P[i + 2] + P[i + 5] + P[i + 8]) / 3) * 1000) / 1000;
+        byZ.set(z, (byZ.get(z) ?? 0) + len / 2);
+      }
+      // Not the part's own bottom (-H): only what stands over open ground.
+      for (const [z, a] of byZ) if (a >= 0.5 && z < -0.05 && z > -H + 0.05) undersides.push(z);
+    }
+    const stops = [...new Set([...floors, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
     let from = Math.min(0, sb.hi[2]);
@@ -3180,6 +3330,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       while (si2 < samples.length && samples[si2] > z + 0.001) above = union(above, slice(P, samples[si2++]));
       let k = union(above, slice(P, z + 0.001));
       if (keptAt) k = union(k, keptAt(z));
+      const e = engraved(z);
+      if (e.length) k = union(k, e);
       const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h))).map((h) => circle(h.c, h.r));
       if (disks.length) k = union(k, disks);
       // The operator's side stock: the walls are left that much out.
@@ -3236,6 +3388,19 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Each level's ground and what each end mill took of it. The mills run largest first, each
     // top down: one coming to a level can meet, above it, ground a smaller one takes there later.
     const ground: { z: number; above: number; todo: Region; took: { dia: number; gone: Region }[] }[] = [];
+    // The rest mills the levels picked (after their main one): more than one, the clamping is planned again with the smallest.
+    const restDias = new Set<number>();
+    // The part's shadow from below at a level: every sample under it, joined (from the bottom up, once).
+    const below: { z: number; r: Region }[] = [];
+    const belowOf = (z: number): Region => {
+      if (!below.length) {
+        let acc: Region = [];
+        for (const s of [...samples].reverse()) below.push({ z: s, r: (acc = union(acc, slice(P, s))) });
+      }
+      let r: Region = [];
+      for (const b of below) if (b.z < z - 0.001) r = b.r;
+      return r;
+    };
     for (const z of levels) {
       const keep = keepAt(z);
       // All the material between this level and the one above: the side of the tool takes it.
@@ -3244,13 +3409,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // You (Beta 2): what a drill of this clamping took is done (the grid, left, knows only the clampings before): a
       // ring that would only sweep a drilled hole is not run, down to where the hole is done (toDrill's done): a
       // counterbore's floor and a through hole's narrow end under that are still milled.
-      const bored: Region = drilledHere.filter((d) => d.done <= z + 1e-6).map((d) => circle(d.h.c, d.tool.diameter / 2 + 0.15));
+      // Within 0.05 mm: a narrow end that short is nothing (holeShort's own limit), never a rest mill's work.
+      const bored: Region = drilledHere.filter((d) => d.done <= z + 0.05).map((d) => circle(d.h.c, d.tool.diameter / 2 + 0.15));
       const levelTop = zAbove;
       zAbove = z;
       const inside = z < jawLimit - 0.001;
       // Below the jaw tops: inside the part, and in a later clamping what lies out of the jaws' and the stop's reach.
       if (inside) todo = setups.length ? union(intersection(todo, filled(keep)), difference(todo, nearVise)) : intersection(todo, filled(keep));
-      todo = opened(todo);
+      // A hole drilled here is no mill's work either (a Ø3 picked for a drilled Ø3.3 hole would then mill the whole level):
+      // its drill's own circle, no more (the 0.15 mm above is the rings' margin, not stock the drill took).
+      const drilledOut: Region = drilledHere.filter((d) => d.done <= z + 0.05).map((d) => circle(d.h.c, d.tool.diameter / 2));
+      todo = opened(drilledOut.length ? difference(todo, drilledOut) : todo);
       // What the tool keeps off: the part, and below the jaw tops the jaws and the stop where the part above reaches over them.
       const over = () => inside && jaws.length > 0 && area(intersection(keep, pastJaws)) > 0.01;
       // A wall the moving jaw would leave across a pocket opening onto the face it holds: a spacer there instead
@@ -3283,13 +3452,25 @@ function planFor(input: CamInput, vertical: number): CamResult {
       if (resv.length) todo = opened(difference(todo, resv));
       const level = { z, above: levelTop, todo, took: [] as { dia: number; gone: Region }[] };
       ground.push(level);
-      // The largest end mill first. Then, on what it left (corners, narrow pockets), the largest
-      // one that takes most of it (80 %): the sizes in between would only add tool changes. A
-      // small tool on open ground is the slowest program there is.
+      // The largest end mill first. Then, on what it left (corners, narrow pockets), the smallest it needs (below).
       // Long enough from the stock's top, 2 mm to spare for the holder. A machine tool with no length typed
       // (0) never goes down: its holder could not be checked.
       let cands = mills.filter((m) => m.length >= Math.max(0, sb.hi[2]) - z + 2);
+      let mainR = 0;
       for (let round = 0; round < 6 && cands.length && area(todo) > 0.5; round++) {
+        // You (2026-11-30): what the main mill left only because the part stands over it (a tooth over a slot), where
+        // nothing of the part is under it, is the turned-over clamping's: its bigger mills come at it from below, as the
+        // engineers leave it. A small mill would only chase the tooth's shadow all the way down.
+        if (round === 1 && laterBelow) {
+          // The part itself over this level (keepAt's `above`: no hole kept solid, no lettering, no side stock), less
+          // the facets' slivers (a cone's or a hole's, under 0.1 mm thick): only what really stands over it.
+          // A level under the part's bottom (a through cut's) is measured at the part's lowest: the whole part is not over it.
+          const zIn = Math.max(z, -H + 0.01);
+          const over = offset(offset(difference(above, slice(P, zIn + 0.001)), -0.05), 0.05);
+          const later = area(over) > 0.01 ? intersection(todo, difference(offset(over, mainR + 0.5), belowOf(zIn))) : [];
+          if (area(later) > 0.05) todo = opened(difference(todo, later));
+          if (area(todo) <= 0.5) break;
+        }
         const all = area(todo);
         const attempt = (tool: CamTool) => {
           const cut = cutData(tool, 'pocket', mat, limits);
@@ -3303,6 +3484,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
           return { tool, rings, gone, share: area(intersection(todo, gone)) / all };
         };
         let pick: { tool: CamTool; rings: Ring[]; gone: Region; share: number } | null = null;
+        // This round's pick is the level's smallest mill (A053: one a clamping), not its main or a bulk one.
+        let finisher = false;
         if (round === 0) {
           // The first: of the mills that clear about as much as the largest, the one that takes the most a minute,
           // not the largest (the study: the shop's POM Ø30 runs 1000 rpm, F500; its Ø20, which the engineers took, 4000, F1200).
@@ -3324,19 +3507,53 @@ function planFor(input: CamInput, vertical: number): CamResult {
             }
           }
           pick ??= big;
-        } else
-          for (const tool of cands) {
-            const a = attempt(tool);
-            if (!a) continue;
-            if (!pick || a.share > pick.share + 0.02) pick = a;
-            if (a.share >= 0.8) break;
+        } else {
+          // You (2026-11-30, A053): after the main mill, straight to the smallest mill this level needs, not every size in
+          // between (Ø8, then Ø3 roughing and finishing its own corners, not Ø6, Ø5 and Ø3: each one a tool change). From the
+          // smallest up: the largest that leaves within 0.5 mm² of what the smallest leaves (the slivers a mill of CORNER_R
+          // or less leaves in the model's sharp corners not counted, as below), one this clamping already uses first.
+          const tries: { a: NonNullable<ReturnType<typeof attempt>>; left: number }[] = [];
+          let least = Infinity;
+          const only = onlyRest.get(si);
+          const alone = only !== undefined ? cands.filter((m) => m.diameter === only) : [];
+          // The one rest mill of this clamping where it can cut this level (long enough, room for it), else as before.
+          for (const list of alone.length ? [alone, [...cands].reverse()] : [[...cands].reverse()]) {
+            for (const tool of list) {
+              const a = attempt(tool);
+              if (!a) continue;
+              const rest = opened(difference(todo, a.gone));
+              const left = area(tool.diameter / 2 <= CORNER_R + 1e-6 ? pastCorners(rest, a.gone, tool.diameter / 2, keep) : rest);
+              if (left > least + 0.5) break;
+              least = Math.min(least, left);
+              tries.push({ a, left });
+            }
+            if (tries.length) break;
           }
+          const enough = tries.filter((x) => x.left <= least + 0.5).map((x) => x.a);
+          const small = enough.find((a) => worth.has(a.tool)) ?? enough[enough.length - 1] ?? null;
+          // Open ground left (more than 10 d² of the small mill's): a mill that takes 80 % of it first, the largest such,
+          // as the shop clears a pocket before its corners (a Ø3 clearing a whole pocket is the slowest program there is).
+          let bulk: ReturnType<typeof attempt> = null;
+          if (small && all > 10 * small.tool.diameter ** 2)
+            for (const tool of cands) {
+              if (tool.diameter <= small.tool.diameter + 1e-6) break;
+              const a = attempt(tool);
+              if (a && a.share >= 0.8) {
+                bulk = a;
+                break;
+              }
+            }
+          pick = bulk ?? small;
+          finisher = !bulk;
+        }
         if (!pick) break;
+        if (round === 0) mainR = pick.tool.diameter / 2;
         // Smaller tools only from here on (a bigger one cannot do better on what is left).
         cands = cands.filter((m) => m.diameter < pick!.tool.diameter);
         // A tool not used yet in this setup must take enough to be worth its tool change.
         if (!worth.has(pick.tool) && pick.share * all < 0.5) continue;
         worth.add(pick.tool);
+        if (finisher) restDias.add(pick.tool.diameter);
         const r = pick.tool.diameter / 2;
         const pointOf = (g: Ring) => drilledHere.find((x) => x.done > z + 1e-6 && area(difference(swept([g], r), [circle(x.h.c, x.tool.diameter / 2 + 0.15)])) < 0.05);
         const rings = (bored.length ? pick.rings.filter((g) => area(difference(swept([g], r), bored)) > 0.05) : pick.rings)
@@ -3365,6 +3582,16 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
     }
     if (narrow > 5) needOnce({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(narrowDepth + 2), why: { key: 'narrow', mm3: Math.round(narrow) } });
+    // A053 (you, 2026-11-30): one rest mill a clamping, not one a level: planned again once with the smallest any level
+    // needed (the operator prepares one tool, not three of sizes in between).
+    if (restDias.size > 1 && !onlyRest.has(si)) {
+      onlyRest.set(si, Math.min(...restDias));
+      drilled.clear();
+      was.drilled.forEach((v, k) => drilled.set(k, v));
+      notes.length = was.notes;
+      corners.length = was.corners; // planned again: they would be pushed twice
+      return addSetup(si, fixed, cap, rest);
+    }
     // One tool per Ø in a setup: the longest one needed does all the levels of that Ø (one tool
     // change instead of two; the levels stay top down).
     const byDia = new Map<number, CamTool[]>();
@@ -3606,6 +3833,28 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       for (const [tool, paths] of byTool) ops.push(rounding(tool, paths, mat, limits, plane));
     }
+    // 4d. You (2026-11-30, A054): a rounded edge no corner-rounding mill takes (a loop rounded on part of its edges), facing
+    // up in this clamping, by a ball end mill from the top as a flat slope is: the end mills' levels leave it in steps, and
+    // a clamping more only to cut it as a wall is what the shop would not do. Not in aluminium, brass or PC GF (A049).
+    if (exact && FAMILY[mat as CamMaterial] !== 'ALU') {
+      const done = new Set([...setups.flatMap((x) => [...(x.sloped ?? []), ...(x.rounded ?? [])]), ...(rounded ?? [])]);
+      const edgesUp = roundsOf(P, exact, edges).filter((x) => !done.has(x.id));
+      if (edgesUp.length) {
+        const low = Math.min(...edgesUp.map((x) => x.lo));
+        // A ball no bigger than the edges' radius (a larger one reaches on down beside the part, toward the jaws), the
+        // largest of those; else the smallest there is.
+        const balls = usable(tools, ['KF']).filter((b) => b.length >= stockTop - low + 2);
+        const R = Math.min(...edgesUp.map((x) => x.round!.R));
+        const ball = balls.find((b) => b.diameter / 2 <= R + 1e-6) ?? balls[balls.length - 1];
+        // Its bottom a mm over the jaws' tops at the least (the passes lower are left to the end mills' levels).
+        const found = ball ? edgesUp.flatMap((x) => roundFor(x, ball.diameter / 2, jawLimit + 1) ?? []) : edgesUp;
+        if (!ball) needOnce({ category: 'fraise boule', diameter: 6, minLength: Math.ceil(stockTop - low + 2), why: { key: 'slope', count: edgesUp.length } });
+        else if (found.length) {
+          ops.push(ballFinish(ball, found, P, mat, limits, plane, maxAp));
+          sloped = [...(sloped ?? []), ...found.map((x) => x.id)];
+        }
+      }
+    }
     // You (Beta 2): a chamfer is cut once. A 45° face is a chamfer from two sides; one a clamping before cut is done.
     const cutBefore = new Set(setups.flatMap((x) => x.chamfered ?? []));
     const keptTris = new Set(kept.flatMap((i) => shapeTrisOf(input)?.[i] ?? []));
@@ -3651,16 +3900,31 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (takes.length) sunk = takes.map((k) => k.i);
       }
     }
-    // 5. A top plate's lettering on this face: the graver along its grooves (engraving()).
+    // 5. The model's lettering on the faces this clamping looks at: the graver along its grooves (engraving()).
     const zones: Zone[] = [];
-    if (input.partType === 'topPlate') {
-      const grooves = engravings(P, 0, f.floors.map((x) => x.z - top));
-      const graver = usable(tools, ['ST']).find((g) => g.template?.shape === 'G45' || !g.template);
-      if (grooves.length && graver) {
-        const op = engraving(graver, grooves, mat, limits, plane);
-        if (op) ops.push(op);
-        zones.push({ kind: 'engraving', loops: union(grooves.flatMap((g) => g.region)), lo: -Math.max(...grooves.map((g) => g.depth)), hi: 0 });
-      } else if (grooves.length) needOnce({ category: 'chanfrein', diameter: 4, minLength: 25, why: { key: 'chamfer', count: grooves.length } });
+    if (lettering.length && graver) {
+      const op = engraving(graver, lettering, mat, limits, plane);
+      if (op) ops.push(op);
+      zones.push({ kind: 'engraving', loops: union(lettering.flatMap((g) => g.region)), lo: Math.min(...lettering.map((g) => g.top - g.depth)), hi: Math.max(...lettering.map((g) => g.top)) });
+    } else if (lettering.length) needOnce({ category: 'chanfrein', diameter: 4, minLength: 25, why: { key: 'chamfer', count: lettering.length } });
+    // The operator's typed text on a face this clamping looks at (you, A055): its strokes at its depth, where the face is
+    // flat under the whole text and nothing of the part stands over it; else said (textOff), never cut elsewhere.
+    for (const [ti, tx] of (input.texts ?? []).entries()) {
+      if (tx.side !== side.name) continue;
+      // From the page, checked here too: what the fonts have, sizes a graver cuts.
+      const sane = textOk(tx.text) && FONTS.includes(tx.font) && tx.height >= 0.5 && tx.height <= 50 && tx.depth >= 0.02 && tx.depth <= 1.5 && tx.at.length === 3 && tx.at.every(Number.isFinite);
+      const toSetup = (p: readonly number[]) => apply(R, p.map((v, k) => v + c0[k]) as Vec).map((v, k) => v + t[k]);
+      const cz = sane ? toSetup(tx.at)[2] : 0;
+      const lines = sane ? faceText(tx, side.d).map((st) => st.map((p) => toSetup(p).slice(0, 2) as P2)) : [];
+      const band = swept(lines.map((pts) => ({ pts, closed: false, outside: false })), tx.depth + 0.1);
+      const flat = area(difference(band, slice(P, cz - 0.02))) < 0.01 && [cz + 0.05, ...Array.from({ length: Math.max(0, Math.ceil(-cz / 0.5)) }, (_, i) => -i * 0.5)].filter((z) => z > cz).every((z) => area(intersection(band, slice(P, z))) < 0.01) && graverClear(band, cz, cz - tx.depth);
+      if (!lines.length || !flat || !graver) {
+        notes.push({ key: 'textOff', side: side.name, index: ti + 1 });
+        if (!graver) needOnce({ category: 'chanfrein', diameter: 4, minLength: 25, why: { key: 'chamfer', count: 1 } });
+        continue;
+      }
+      ops.push(textOp(graver, lines, cz, tx.depth, mat, limits, plane));
+      zones.push({ kind: 'engraving', loops: band, lo: cz - tx.depth, hi: cz });
     }
     // 6. No deburring pass (the shop's ENTGRATEN round every sharp top edge): you (Beta 2), no chamfer where the model
     // has none.

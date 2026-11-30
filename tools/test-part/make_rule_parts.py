@@ -1,0 +1,81 @@
+"""
+Test parts for the planner rules of 2026-11-30 (A053-A056): an arc drilled first, a tooth that stops the milling, a
+rounded edge made by the ball end mill in the clamping before, lettering engraved by the graver.
+
+  rule-keyhole    50 x 30 x 15. A pocket 6 deep from the top: a slot 20 x 8 ending in a round Ø12 (an arc of 276°
+                  open into the slot). The arc is drilled before the pocket is milled.
+  rule-tooth      40 x 20 x 6. A slot 20 x 6 through from the top; on its Y- wall a tooth 1 wide and 1.5 out standing
+                  from the top down to 3 mm under it (under the tooth the slot is open to the bottom).
+  rule-edge-r5    40 x 30 x 20. One top edge (the Y+ one along X) rounded R5: the ball end mill makes it from the top.
+  rule-lettered   60 x 30 x 8. Block letters "T", "L" and "1" 5 high, strokes 0.6 wide, 0.3 deep on the top; a pocket
+                  20 x 10, 3 deep, with "17" 3 high, 0.2 deep on its floor; a seal groove 1.5 wide 1 deep round the
+                  pocket, and on the top a slot 10 x 1.5 and a ring groove Ø6 1 wide, both 0.5 deep: no lettering (an
+                  end mill's).
+
+Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
+"""
+import sys
+from pathlib import Path
+from build123d import Align, Axis, Box, BuildSketch, Circle, Cylinder, Locations, Plane, Pos, Rectangle, export_step, extrude, fillet, Unit
+
+LO = (Align.MIN, Align.MIN, Align.MIN)
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / 'tests' / 'models'
+
+
+def keyhole():
+    p = Box(50, 30, 15, align=LO)
+    with BuildSketch(Plane.XY.offset(15)) as s:
+        with Locations((14, 15)):
+            Rectangle(20, 8, align=(Align.MIN, Align.CENTER))
+        with Locations((36, 15)):
+            Circle(6)
+    return p - extrude(s.sketch, amount=-6)
+
+
+def tooth():
+    p = Box(40, 20, 6, align=LO)
+    p -= Pos(10, 7, 0) * Box(20, 6, 6, align=LO)
+    p += Pos(19.5, 7, 3) * Box(1, 1.5, 3, align=LO)
+    return p
+
+
+def edge_r5():
+    p = Box(40, 30, 20, align=LO)
+    e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
+    return fillet(e, radius=5)
+
+
+def bars(x, y, z, depth, strokes):
+    """Block letters: each stroke a bar (x0, y0, w, h) from (x, y) on the face at z, depth deep."""
+    out = None
+    for x0, y0, w, h in strokes:
+        b = Pos(x + x0, y + y0, z - depth) * Box(w, h, depth + 1, align=LO)
+        out = b if out is None else out + b
+    return out
+
+
+def lettered():
+    p = Box(60, 30, 8, align=LO)
+    p -= Pos(35, 10, 5) * Box(20, 10, 4, align=LO)
+    # A seal groove round the pocket, 1.5 wide and 1 deep: not lettering (25 mm and more round).
+    p -= Pos(32, 7, 7) * Box(26, 16, 2, align=LO) - Pos(33.5, 8.5, 6) * Box(23, 13, 3, align=LO)
+    w = 0.6
+    T = [(0, 4.4, 3, w), (1.2, 0, w, 5)]
+    L = [(0, 0, w, 5), (0, 0, 3, w)]
+    ONE = [(1.2, 0, w, 5), (0.4, 4.4, 1.4, w)]
+    for x, letter in ((5, T), (10, L), (15, ONE)):
+        p -= bars(x, 12.5, 8, 0.3, letter)
+    # "17" 3 high on the pocket floor, 3.5 mm from its walls: the graver's cone clears them.
+    p -= bars(42, 13.5, 5, 0.2, [(0.8, 0, w, 3), (0.2, 2.4, 1.2, w)])
+    p -= bars(45, 13.5, 5, 0.2, [(0, 2.4, 2, w), (1.4, 0, w, 3)])
+    p -= bars(5, 3, 8, 0.5, [(0, 0, 10, 1.5)])
+    p -= Pos(25, 4, 7.5) * (Cylinder(3, 1, align=(Align.CENTER, Align.CENTER, Align.MIN)) - Cylinder(2, 1, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    return p
+
+
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
+    part = make()
+    assert len(part.solids()) == 1 and part.is_valid, name
+    export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')
+    bb = part.bounding_box()
+    print(name, round(bb.size.X, 2), round(bb.size.Y, 2), round(bb.size.Z, 2), (OUT / f'{name}.step').stat().st_size // 1024, 'KB')
