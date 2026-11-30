@@ -250,6 +250,9 @@ type Api = {
   ghosts: THREE.Group;
   /** The walls picked to finish (cyan). */
   walls: THREE.Group;
+  /** The typed texts (orange), and the model's box centre (the view's model is centred on it). */
+  texts: THREE.Group;
+  mid: THREE.Vector3;
   /** The model's walls as setup 1 stands (wallPatches), for picking them. */
   patches: ReturnType<typeof wallPatches>;
   camera: THREE.PerspectiveCamera;
@@ -293,6 +296,8 @@ export default function CamPartView({
   onPick,
   finish,
   white,
+  place,
+  texts,
   marked,
   paths = [],
   measure = null,
@@ -321,6 +326,10 @@ export default function CamPartView({
   finish?: { on: boolean; picked: number[]; onToggle: (tris: number[]) => void };
   /** A top plate's white face: picking it (a click on a flat face gives its side), and the one picked (shown white). */
   white?: { on: boolean; side?: string; onPick: (side: string) => void };
+  /** Placing a typed text (you, A055): a click on a flat face gives the point (the model's frame, as read) and its side. */
+  place?: { on: boolean; onPlace: (at: [number, number, number], side: string) => void };
+  /** The typed texts' strokes (the model's frame, as read), orange. */
+  texts?: [number, number, number][][];
   /** A shape's triangles to show (the shapes list), pink. */
   marked?: number[];
   paths?: LivePath[];
@@ -345,8 +354,8 @@ export default function CamPartView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
-  const pickRef = useRef({ picking, onPick, finish, white, onPathMenu, measuring: !!measure });
-  pickRef.current = { picking, onPick, finish, white, onPathMenu, measuring: !!measure };
+  const pickRef = useRef({ picking, onPick, finish, white, place, onPathMenu, measuring: !!measure });
+  pickRef.current = { picking, onPick, finish, white, place, onPathMenu, measuring: !!measure };
   const measureRef = useRef(measure);
   measureRef.current = measure;
   const measureSession = useRef<ReturnType<typeof attachMeasure> | null>(null);
@@ -391,7 +400,8 @@ export default function CamPartView({
     const paths = new THREE.Group();
     const ghostPaths = new THREE.Group();
     const walls = new THREE.Group();
-    world.add(marks, paths, ghostPaths, walls);
+    const textLines = new THREE.Group();
+    world.add(marks, paths, ghostPaths, walls, textLines);
     const stock = new THREE.Group();
     const vise = new THREE.Group();
     scene.add(world, stock, vise);
@@ -409,7 +419,7 @@ export default function CamPartView({
     controls.target.set(0, 0, 0);
     controls.update();
 
-    const a: Api = { invalidate, world, part, faces, keyOf, pos, size, ext: box.getSize(new THREE.Vector3()), hover: null, marks, stock, paths, ghosts: ghostPaths, walls, patches: wallPatches(pos, [R[6], R[7], R[8]]), camera, afterRender: null, vise, planes: [], blockers: [],
+    const a: Api = { invalidate, world, part, faces, keyOf, pos, size, ext: box.getSize(new THREE.Vector3()), hover: null, marks, stock, paths, ghosts: ghostPaths, walls, texts: textLines, mid, patches: wallPatches(pos, [R[6], R[7], R[8]]), camera, afterRender: null, vise, planes: [], blockers: [],
       frame: (r) => controls.flyTo(camera.position.clone().normalize().multiplyScalar(r * 2.6), new THREE.Vector3(), camera.up.clone(), 450) };
     api.current = a;
 
@@ -435,11 +445,14 @@ export default function CamPartView({
     let queued: PointerEvent | null = null;
     const walling = () => !!pickRef.current.finish?.on;
     // The flat face under the pointer, or (picking walls) its wall: "w<patch>".
-    const faceAt = (e: { clientX: number; clientY: number }) => {
+    const hitAt = (e: { clientX: number; clientY: number }) => {
       const r = renderer.domElement.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObject(part, false)[0];
+      return ray.intersectObject(part, false)[0];
+    };
+    const faceAt = (e: { clientX: number; clientY: number }) => {
+      const hit = hitAt(e);
       if (hit?.faceIndex == null) return null;
       if (walling()) {
         const id = a.patches.patchOf[hit.faceIndex];
@@ -464,7 +477,7 @@ export default function CamPartView({
       invalidate();
     };
     const move = (e: PointerEvent) => {
-      if ((pickRef.current.picking === null && !walling() && !pickRef.current.white?.on) || e.buttons || pickRef.current.measuring) return showHover(null);
+      if ((pickRef.current.picking === null && !walling() && !pickRef.current.white?.on && !pickRef.current.place?.on) || e.buttons || pickRef.current.measuring) return showHover(null);
       if (!queued) requestAnimationFrame(() => {
         if (queued) showHover(faceAt(queued));
         queued = null;
@@ -494,11 +507,18 @@ export default function CamPartView({
     const release = (e: PointerEvent) => {
       const d = down;
       down = null;
-      const { picking: p, onPick: cb, finish: fin, white: wh, measuring } = pickRef.current;
+      const { picking: p, onPick: cb, finish: fin, white: wh, place: pl, measuring } = pickRef.current;
       if (!d || measuring || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
       const key = faceAt(e);
       if (!key) return;
       if (walling()) fin!.onToggle(trisOf(key));
+      else if (pl?.on) {
+        // The point on the face, back in the model's frame as read.
+        const hit = hitAt(e);
+        if (!hit) return;
+        const q = world.worldToLocal(hit.point.clone()).add(mid);
+        pl.onPlace([q.x, q.y, q.z], faces.get(key)!.side);
+      }
       else if (wh?.on) wh.onPick(faces.get(key)!.side);
       else if (p !== null && cb) cb(faces.get(key)!.side, key);
     };
@@ -617,6 +637,24 @@ export default function CamPartView({
     if (marked?.length) a.walls.add(overlay(a.pos, marked, MARKED, 0.75));
     a.invalidate();
   }, [picked, whiteSide, marked, tris]);
+
+  // The typed texts, orange, on their faces.
+  useEffect(() => {
+    const a = api.current;
+    if (!a) return;
+    dispose(a.texts);
+    a.texts.clear();
+    const pts = (texts ?? []).flatMap((st) => st.slice(1).flatMap((p, i) => [...st[i], ...p])).map((v, i) => v - a.mid.getComponent(i % 3));
+    if (pts.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      // Drawn after the faces' see-through overlays (a setup's top, green), so they do not dim it.
+      const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf97316, transparent: true, depthWrite: false }));
+      line.renderOrder = 10;
+      a.texts.add(line);
+    }
+    a.invalidate();
+  }, [texts, tris]);
 
   // The paths as they come.
   useEffect(() => {

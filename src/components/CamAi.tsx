@@ -17,7 +17,9 @@ import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
 import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, TryRequest } from '../lib/cam/cam.worker';
-import type { Purpose } from '../lib/cam/program';
+import type { CamText, Purpose } from '../lib/cam/program';
+import { faceText, FONTS, textOk, textStrokes, type FontName } from '../lib/cam/strokeFont';
+import { SIDES } from '../lib/cam/features';
 import { liveStep, NO_LIVE, type Live } from '../lib/cam/live';
 import type { MeasureMode } from '../lib/measure';
 import type { Measurement } from '../lib/measure3d';
@@ -151,6 +153,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [face1, setFace1] = useState<string | undefined>();
   // The walls the operator picks to finish (each its model triangles): only those get a finishing pass.
   const [finishWalls, setFinishWalls] = useState<number[][]>([]);
+  // Typed texts to engrave (you, A055): the one being typed, those put on the part, and placing one by a click.
+  const [texts, setTexts] = useState<CamText[]>([]);
+  const [textDraft, setTextDraft] = useState<{ text: string; font: FontName; height: string; depth: string; turn: number }>({ text: '', font: 'plain', height: '3', depth: '0.2', turn: 0 });
+  const [placing, setPlacing] = useState(false);
+  const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
   const finishTris = useMemo(() => finishWalls.flat(), [finishWalls]);
   // A STEP model's shapes, alike ones (kind, sizes, sides) in one row; the row picked (or under the mouse) shown pink.
   const [shapeOn, setShapeOn] = useState<string | null>(null);
@@ -515,6 +522,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setFace1(undefined);
     setFinishWalls([]);
     setPickWalls(false);
+    setTexts([]);
+    setPlacing(false);
     setShapeOn(null);
     setShapeHover(null);
     setShapeIgnore([]);
@@ -712,6 +721,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       toolDb: db.db,
       skip: skips,
       finish: finishTris.length ? finishTris : undefined,
+      texts: texts.length ? texts : undefined,
       white: partType === 'topPlate' ? white : undefined,
       limits: { maxRpm: machine.maxRpm ?? DEFAULT_LIMITS.maxRpm, maxFeed: machine.maxFeed ?? DEFAULT_LIMITS.maxFeed },
       speeds: { rapid: machine.rapid ?? speeds.rapid, toolChange: machine.toolChange ?? speeds.toolChange },
@@ -1794,6 +1804,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 {shapesList()}
                 {whiteFields()}
                 {finishFields()}
+                {textFields()}
               </>
             )}
 
@@ -1875,6 +1886,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 {excess && excessOk && !margins && <p className="text-[var(--text-secondary)]">{t('camAi.stock.added', { x: fmt(excess[0], 1), y: fmt(excess[1], 1), z: fmt(excess[2], 1), top: fmt(shown?.[5] ?? 0, 1) })}</p>}
                 {whiteFields()}
                 {finishFields()}
+                {textFields()}
               </>
             )}
 
@@ -2304,6 +2316,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
                 marked={shapeTris}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
+                place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
+                texts={textLines}
                 measure={measuring ? { mode: measureMode, onMeasure: setMeasured, faceOf: prep.faceOf } : null}
                 paths={paths.filter((p) => !p.key || !skipDraft.includes(p.key))}
                 ghosts={result ? [...ghosts, ...live.paths].filter((p) => p.key && skipDraft.includes(p.key)) : []}
@@ -2356,6 +2370,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             <p className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
               <MousePointerClick size={14} className="text-[var(--blue-text)] shrink-0" aria-hidden />
               {t('camAi.white.hint')}
+            </p>
+          )}
+          {prep && !result && !busy && placing && !pickWalls && !pickWhite && (
+            <p className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
+              <MousePointerClick size={14} className="text-[var(--blue-text)] shrink-0" aria-hidden />
+              {t('camAi.text.hint')}
             </p>
           )}
           {prep && !result && !busy && pickWalls && !pickWhite && (
@@ -2606,6 +2626,74 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           )}
         </div>
         {result && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.white.made')}</p>}
+      </section>
+    );
+  }
+
+  // A typed text put where a click on a flat face landed (its middle there), with the values typed now.
+  function placeText(at: [number, number, number], side: string) {
+    const height = Number(textDraft.height);
+    const depth = Number(textDraft.depth);
+    if (!textOk(textDraft.text) || !(height >= 0.5 && height <= 50) || !(depth >= 0.02 && depth <= 1.5)) return;
+    choose(() => {
+      setTexts((l) => [...l, { text: textDraft.text, font: textDraft.font, height, depth, turn: textDraft.turn, at, side }]);
+      setPlacing(false);
+    });
+  }
+
+  function textFields() {
+    const height = Number(textDraft.height);
+    const depth = Number(textDraft.depth);
+    const sizeOk = height >= 0.5 && height <= 50 && depth >= 0.02 && depth <= 1.5;
+    const sample = textDraft.text.trim() ? textDraft.text : 'Abc 123';
+    return (
+      <section className="space-y-1.5" aria-labelledby={`cam-text-${sel.kind}`}>
+        <h4 id={`cam-text-${sel.kind}`} className="section-label">{t('camAi.text.title')}</h4>
+        <p className="text-[var(--text-secondary)]">{t('camAi.text.help')}</p>
+        <label className="block space-y-1">
+          <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.text.words')}</span>
+          <input className="aurora-input w-full text-xs" type="text" maxLength={40} value={textDraft.text} onChange={(e) => { const v = e.target.value.replace(/[^\x20-\x7e]/g, ''); setTextDraft((d) => ({ ...d, text: v })); }} disabled={busy} />
+        </label>
+        <div role="group" aria-label={t('camAi.text.font')} className="grid grid-cols-3 gap-1.5">
+          {FONTS.map((f) => (
+            <button key={f} type="button" aria-pressed={textDraft.font === f} className={`${textDraft.font === f ? 'btn-primary' : 'btn-secondary'} text-xs min-h-11 px-1.5 py-1 flex flex-col items-center gap-0.5`} onClick={() => setTextDraft((d) => ({ ...d, font: f }))} disabled={busy}>
+              <FontSample text={sample} font={f} />
+              <span>{t(`camAi.text.fonts.${f}`)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.text.height')}</span>
+            <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="text" inputMode="decimal" value={textDraft.height} onChange={(e) => { const v = e.target.value.replace(',', '.'); setTextDraft((d) => ({ ...d, height: v })); }} disabled={busy} aria-invalid={!(height >= 0.5 && height <= 50)} />
+          </label>
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.text.depth')}</span>
+            <input className="aurora-input w-full min-w-0 text-xs px-2 tabular-nums" type="text" inputMode="decimal" value={textDraft.depth} onChange={(e) => { const v = e.target.value.replace(',', '.'); setTextDraft((d) => ({ ...d, depth: v })); }} disabled={busy} aria-invalid={!(depth >= 0.02 && depth <= 1.5)} />
+          </label>
+          <label className="block space-y-1 min-w-0">
+            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.text.turn')}</span>
+            <select className="aurora-input w-full min-w-0 text-xs px-2 cursor-pointer" value={textDraft.turn} onChange={(e) => { const v = Number(e.target.value); setTextDraft((d) => ({ ...d, turn: v })); }} disabled={busy}>
+              {[0, 90, 180, 270].map((a) => <option key={a} value={a} className="bg-[var(--bg-panel)]">{a}°</option>)}
+            </select>
+          </label>
+        </div>
+        {!sizeOk && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.text.limits')}</p>}
+        <button type="button" className={`${placing ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} aria-pressed={placing} onClick={() => (placing ? setPlacing(false) : choose(() => { setPickWalls(false); setPickWhite(false); setPlacing(true); }))} disabled={busy || !textOk(textDraft.text) || !sizeOk}>
+          {placing ? t('camAi.text.done') : t('camAi.text.place')}
+        </button>
+        {texts.length > 0 && (
+          <ul className="space-y-1">
+            {texts.map((x, i) => (
+              <li key={`${i}-${x.text}-${x.at.join(',')}`} className="flex items-center gap-2 text-xs">
+                <span className="min-w-0 flex-1 break-words text-[var(--text-primary)]">{t('camAi.text.item', { n: i + 1, text: x.text, font: t(`camAi.text.fonts.${x.font}`), height: fmt(x.height, 1), depth: fmt(x.depth, 2), side: x.side })}</span>
+                <button type="button" className="btn-secondary min-h-9 min-w-9 px-2 inline-flex items-center justify-center" aria-label={t('camAi.text.remove', { n: i + 1 })} onClick={() => choose(() => setTexts((l) => l.filter((_, j) => j !== i)))} disabled={busy}>
+                  <Trash size={14} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     );
   }
@@ -3205,4 +3293,16 @@ function useWindowWidth() {
     return () => window.removeEventListener('resize', on);
   }, []);
   return w;
+}
+
+/** A line of text in one of the engraving fonts, drawn as the graver will cut it. */
+function FontSample({ text, font }: { text: string; font: FontName }) {
+  const { strokes, width } = textStrokes(text, font, 10);
+  return (
+    <svg viewBox={`-1 -4 ${Math.max(10, width + 2)} 18`} className="h-5 w-full" aria-hidden preserveAspectRatio="xMidYMid meet">
+      {strokes.map((st, i) => (
+        <polyline key={i} points={st.map(([x, y]) => `${x.toFixed(2)},${(10 - y).toFixed(2)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+    </svg>
+  );
 }
