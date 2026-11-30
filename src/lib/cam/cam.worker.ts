@@ -153,6 +153,8 @@ export interface CamSummary {
       sig: string;
       /** The operator's values are more than the tool takes. */
       unsafe: boolean;
+      /** Cut with the tool database's fast conditions (the Fast button). */
+      fast?: boolean;
       /** Moved before this tool (its T), which it was made to follow: locked until moved back. */
       orderLocked?: number;
       /** A drill's holes not of its own Ø: the Ø drawn and the drill's (mm), said in yellow on its tool. */
@@ -440,6 +442,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
         zMin: deepest(o.lines),
         sig: sigOf(o.lines),
         unsafe: !!o.cut.unsafe,
+        ...(o.cut.fast ? { fast: true } : {}),
         orderLocked: o.orderLocked,
         sizes: o.sizes,
       })),

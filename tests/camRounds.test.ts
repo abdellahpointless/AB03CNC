@@ -97,12 +97,25 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(false);
   }, 240_000);
 
-  it('a loop rounded on two of its four edges only: not run round (the mill would round the sharp ones)', async () => {
+  it('a loop rounded on two of its four edges only: the mill along those two, never round the sharp ones (A054)', async () => {
     const r = await plan('rnd-partial-r2', 'POM', [R2]);
-    expect(rounding(r)).toEqual([]);
+    // You (2026-11-30): the corner-radius mill in the first clamping, no ball, no clamping more.
+    expect(rounding(r).map((o) => r.setups.findIndex((s) => s.ops.includes(o)))).toEqual([0]);
+    expect(r.setups.length).toBe(2);
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.tool.type === 'KF')).toBe(false);
+    // Nothing the model keeps is cut (the sharp edges stay sharp: hunt R2B-5), and nothing is left.
     expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(false);
+  }, 240_000);
+
+  it('the same without a corner-radius mill of its radius: asked for; in aluminium left sharp and said so (no clamping more)', async () => {
+    const r = await plan('rnd-partial-r2', 'ALU');
+    expect(rounding(r)).toEqual([]);
+    expect(r.setups.length).toBe(2);
+    expect(r.missing.some((m) => m.category === 'fraise rayon')).toBe(true);
     // Left sharp, and said so on the shape (hunt R2B-5: the check is blind to it): 2 edges of 40 mm, R2 (0.86 mm2 each).
-    const round = modelShapes(await input('rnd-partial-r2', 'POM', [R2]))!.findIndex((s) => s.kind === 'round');
+    const round = modelShapes(await input('rnd-partial-r2', 'ALU'))!.findIndex((s) => s.kind === 'round');
     const note = r.notes.find((n) => n.key === 'roundLeft');
     expect(note).toMatchObject({ i: round, shape: 'round' });
     expect(note!.mm3).toBeGreaterThan(55);

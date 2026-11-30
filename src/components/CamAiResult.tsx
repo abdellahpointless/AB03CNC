@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { FeatureKind } from '../lib/cam/recognize';
 import type { CutEdit } from '../lib/cam/tools';
 import { editInRange, type OpEdit } from '../lib/cam/opEdit';
-import { IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconClock as Clock, IconRepeat as Repeat, IconRotate as RotateCcw, IconTrash as Trash2 } from '@tabler/icons-react';
+import { IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconCircleCheck as CheckCircle2, IconClock as Clock, IconRepeat as Repeat, IconRotate as RotateCcw, IconTrash as Trash2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { fmtNumber as fmt } from '../i18n/format';
 import type { CamTool } from '../lib/cam/tools';
@@ -472,6 +472,11 @@ export function ToolCard({
       {op.unsafe && (
         <p className="mx-4 mt-2 flex items-start gap-1.5 text-xs text-[var(--orange-text)]" role="alert">
           <AlertTriangle size={14} className="shrink-0 mt-px" /> {t('camAi.unsafe')}
+        </p>
+      )}
+      {op.fast && (
+        <p className="mx-4 mt-2 flex items-start gap-1.5 text-xs text-[var(--text-secondary)]">
+          <Bolt size={14} className="shrink-0 mt-px text-[#f5a524]" aria-hidden /> {t('camAi.fast.op')}
         </p>
       )}
       {moved && (

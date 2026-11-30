@@ -80,6 +80,8 @@ export interface CamTool extends Tool {
   edit?: CutEdit;
   /** The shop's own cutting values for it per kind of operation (tool database), checked as typed values are. */
   dbCuts?: DbTool['cuts'];
+  /** Its fast cutting conditions for this program's material (tool database), when the program is made fast. */
+  dbFast?: DbTool['cuts'];
   /** Its role in the tool database: roughing only, or finishing first; unset: both. */
   role?: DbTool['role'];
 }
@@ -103,7 +105,7 @@ const sameType = (t: Tool, type: string) => (TYPE_OF[t.category] === 'SF' ? MILL
  * the machine has it), then the machine's special tools. `exclude`: codes the operator does not
  * have; `prefer`: codes the operator picked in their place (treated as in the machine).
  */
-export function catalog(material: string, machine: Tool[], opts: { exclude?: string[]; prefer?: string[]; cuts?: Record<string, CutEdit>; toolDb?: ToolDb } = {}): CamTool[] {
+export function catalog(material: string, machine: Tool[], opts: { exclude?: string[]; prefer?: string[]; cuts?: Record<string, CutEdit>; toolDb?: ToolDb; fast?: boolean } = {}): CamTool[] {
   const fam = FAMILY[material as CamMaterial];
   if (!fam) throw new Error(`Unknown CAM material ${material}`);
   const out: CamTool[] = [];
@@ -156,6 +158,7 @@ export function catalog(material: string, machine: Tool[], opts: { exclude?: str
       inMachine: !!m || !!opts.prefer?.includes(t.code),
       ...(opts.cuts?.[t.code] ? { edit: opts.cuts[t.code] } : {}),
       ...(row?.cuts ? { dbCuts: row.cuts } : {}),
+      ...(opts.fast && row?.fast?.[material] ? { dbFast: row.fast[material] } : {}),
       ...(row?.role ? { role: row.role } : {}),
     });
   }
@@ -210,6 +213,8 @@ export interface Cut {
   template?: string;
   /** The operator's values bend the tool (or push the drill) past what it takes: not allowed out. */
   unsafe?: boolean;
+  /** The tool database's fast cutting conditions (the Fast button): the shop's own, not held to CAM AI's load limit. */
+  fast?: boolean;
 }
 
 /** The template kinds to look for, best first, for what an operation does. */
@@ -236,8 +241,10 @@ export function cutData(tool: CamTool, kind: TemplateKind, material: string, lim
   const c = stiff(tool, kind, material, rawCut(tool, kind, material, limits));
   // The shop's values for this kind (tool database), each one the operator typed for this program over them.
   const db = (NEAR[kind] ?? [kind]).map((k) => tool.dbCuts?.[k]).find(Boolean);
+  // Made fast: the tool's fast conditions for this kind over them, where it has some (you, 2026-11-30).
+  const fast = (NEAR[kind] ?? [kind]).map((k) => tool.dbFast?.[k]).find(Boolean);
   const typedHere = Object.fromEntries(Object.entries(tool.edit ?? {}).filter(([, v]) => v !== undefined)) as CutEdit;
-  const e: CutEdit | undefined = db || tool.edit ? { ...db, ...typedHere } : undefined;
+  const e: CutEdit | undefined = db || fast || tool.edit ? { ...db, ...fast, ...typedHere } : undefined;
   if (!e) return c;
   // The operator's values, within the machine; unsafe when the tool could not take them.
   const f = e.f && e.f > 0 ? Math.min(e.f, limits.maxFeed) : c.f;
@@ -249,7 +256,10 @@ export function cutData(tool: CamTool, kind: TemplateKind, material: string, lim
     ap: e.ap && e.ap > 0 ? e.ap : c.ap,
     ae: e.ae && e.ae > 0 ? Math.min(e.ae, tool.diameter) : c.ae,
   };
-  return { ...typed, unsafe: harder(tool, kind, material, typed, c) || (tool.length > 0 && typed.ap > tool.length) };
+  // The shop's fast conditions as given (a faster program, more risk to the tool: the operator chose it), still within the
+  // machine and its length; values typed here over them are checked as always.
+  const own = fast && !Object.keys(typedHere).length;
+  return { ...typed, ...(fast ? { fast: true } : {}), unsafe: (!own && harder(tool, kind, material, typed, c)) || (tool.length > 0 && typed.ap > tool.length) };
 }
 
 /**

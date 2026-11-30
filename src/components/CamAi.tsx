@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit } from '@tabler/icons-react';
+import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit } from '@tabler/icons-react';
 import { Dialog, Popover } from 'radix-ui';
 import { useSync } from '../contexts/SyncContext';
 import { useTranslation } from 'react-i18next';
@@ -157,6 +157,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [texts, setTexts] = useState<CamText[]>([]);
   const [textDraft, setTextDraft] = useState<{ text: string; font: FontName; height: string; depth: string; turn: number }>({ text: '', font: 'plain', height: '3', depth: '0.2', turn: 0 });
   const [placing, setPlacing] = useState(false);
+  // You (2026-11-30): made with the tool database's fast cutting conditions where a tool has them (the Fast button).
+  const [fast, setFast] = useState(false);
   const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
   const finishTris = useMemo(() => finishWalls.flat(), [finishWalls]);
   // A STEP model's shapes, alike ones (kind, sizes, sides) in one row; the row picked (or under the mouse) shown pink.
@@ -666,7 +668,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     if (seq !== makeSeq.current) return;
     setToolDb(db);
     // A tool changed by hand that the shop no longer has here (another machine, the database changed): not carried, said.
-    const shelf = catalog(templatesFor, tools, { toolDb: db.db });
+    const shelf = catalog(templatesFor, tools, { toolDb: db.db, fast });
     const swapsNow = Object.fromEntries(Object.entries(swapsAll).filter(([, x]) => !x.code || shelf.some((c) => c.code === x.code)));
     const swapsLost = Object.keys(swapsNow).length < Object.keys(swapsAll).length;
     const w = newWorker();
@@ -722,6 +724,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       skip: skips,
       finish: finishTris.length ? finishTris : undefined,
       texts: texts.length ? texts : undefined,
+      fast: fast || undefined,
       white: partType === 'topPlate' ? white : undefined,
       limits: { maxRpm: machine.maxRpm ?? DEFAULT_LIMITS.maxRpm, maxFeed: machine.maxFeed ?? DEFAULT_LIMITS.maxFeed },
       speeds: { rapid: machine.rapid ?? speeds.rapid, toolChange: machine.toolChange ?? speeds.toolChange },
@@ -1682,7 +1685,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                       applyEdits(next, key);
                       addChange({ now: true, label: t('camAi.bar.edited'), undo: () => applyEdits(was, key) });
                     }}
-                    shop={catalog(templatesFor, tools, { exclude: swap.exclude, toolDb: toolDb.db })}
+                    shop={catalog(templatesFor, tools, { exclude: swap.exclude, toolDb: toolDb.db, fast })}
                     hits={result.collisions}
                     onUse={(tool) => {
                       const was = opEdits;
@@ -1748,7 +1751,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     onSwap={(_code, standIn) => {
                       // Listed like every change (the owner: one Make again for all); made with the others. Kept too: where
                       // the plan made again still uses the old tool in this clamping, the new one takes its paths (you).
-                      const st = catalog(templatesFor, tools, { toolDb: toolDb.db }).find((x) => x.code === standIn);
+                      const st = catalog(templatesFor, tools, { toolDb: toolDb.db, fast }).find((x) => x.code === standIn);
                       const made = madeCode(ops[0].key);
                       const sk = `${result.setups[sel.i].side}|${made}`;
                       const swapsWas = toolSwaps;
@@ -2098,6 +2101,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             <SidebarRightExpand size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.ws.inspector')}</span>
           </button>
         )}
+        {/* Fast: the tool database's fast cutting conditions (a faster program, more risk to the tools); made again when switched. */}
+        <button type="button" className={`${barBtn} ${fast ? '!border-[#f5a524]/70 !text-[#f5a524] bg-[#f5a524]/10' : ''}`} aria-pressed={fast} onClick={() => choose(() => setFast((v) => !v))} disabled={busy} title={t(fast ? 'camAi.fast.on' : 'camAi.fast.off')}>
+          <Bolt size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.fast.button')}</span>
+        </button>
         <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
           <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
         </button>
@@ -2447,6 +2454,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         family={templatesFor ? FAMILY[templatesFor] : undefined}
         // A tool this program uses changed in the database: asked to make it again (item 14).
         onChanged={(code) => {
+          // A sheet of fast cutting conditions imported ('*'): a program made fast is made again with them.
+          if (code === '*') {
+            if (result && fast) addChange({ label: t('camAi.fast.changed') });
+            return;
+          }
           const op = result?.setups.flatMap((x) => x.ops).find((o) => o.code === code);
           if (op) addChange({ label: t('camAi.db.usedChanged', { tool: op.tool }) });
         }}

@@ -18,10 +18,10 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-11-30
 - **Context:** Planner (program.ts, tools.ts)
 
-### A054: Ball end mill for rounded edges in plastics, FH and RESOPAL
+### A054: Corner-radius mill for rounded edges, in the clamping before
 
 - **Type:** stated
-- **Assumption:** A rounded edge that would need its own clamping to be cut vertically is cut with a ball end mill in an earlier clamping instead, in the plastics, FH and RESOPAL. Never in aluminium or other metals (brass, MS): there A049's no-ball rule stands.
+- **Assumption:** A rounded edge that would need its own clamping to be cut vertically is made by the corner-radius mill (UDM, fraise rayon) of its radius from the top, in an earlier clamping, also when only part of a loop is rounded (the mill runs along the rounded stretch and straight past its ends, never along an edge left sharp). No corner-radius mill of that radius: it is asked for; meanwhile in the plastics, FH and RESOPAL a ball end mill makes it from the top, and in aluminium or other metals (A049: no ball) the edge is left sharp and said so. Never a clamping more for it.
 - **Source:** Owner, 2026-11-30
 - **Validated:** 2026-11-30
 - **Context:** Planner (program.ts)

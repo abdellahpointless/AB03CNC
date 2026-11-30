@@ -96,6 +96,8 @@ export interface CamInput {
   texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */
   cuts?: Record<string, CutEdit>;
+  /** You (2026-11-30): made with the tool database's fast cutting conditions where a tool has them (the Fast button). */
+  fast?: boolean;
   /** The shop's tool database (the Tool database dialog): template tools removed or with their own data, tools added. */
   toolDb?: ToolDb;
   /** Operations the operator removed (CamOp.key): left out of the program, which is simulated and checked without them. */
@@ -1200,10 +1202,10 @@ const ROUND_MAX = 5;
  * corner-rounding mill's path: the loop its tip's radius off the wall, climb, from the middle of its longest side.
  * Skipped: a loop the tip or the body (over the top) would touch the part on the way round.
  */
-function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done: Set<number>): { r: number; top: number; faces: number[]; loops: { wall: P2[] }[] }[] {
+function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done: Set<number>): { r: number; top: number; faces: number[]; loops: { wall: P2[] }[]; runs: P2[][] }[] {
   const groups = new Map<string, { r: number; top: number; faces: ExactFace[] }>();
   for (const e of exact) {
-    if (e.kind !== 'cylinder' || e.concave || !e.r || e.r > ROUND_MAX || done.has(e.id) || Math.abs(apply(R, e.n)[2]) > 1e-3) continue;
+    if (e.kind !== 'cylinder' || e.concave || !e.r || e.r > ROUND_MAX + 0.01 || done.has(e.id) || Math.abs(apply(R, e.n)[2]) > 1e-3) continue;
     const zs = e.tris.flatMap((q) => [P[q * 9 + 2], P[q * 9 + 5], P[q * 9 + 8]]);
     const zt = Math.max(...zs);
     // The edge's top side: its top tangent a radius over its axis (a round under an edge: its axis at its top).
@@ -1213,9 +1215,11 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
   }
   return [...groups.values()].map((g) => {
     const tops = slice(P, g.top - 0.26 * g.r);
-    const loops = slice(P, g.top - g.r - 0.05).filter((ring) => {
-      let n = 0;
-      let bad = 0;
+    const loops: P2[][] = [];
+    const runs: P2[][] = [];
+    for (const ring of slice(P, g.top - g.r - 0.05)) {
+      // Every mm round the wall (on it), and whether the edge over it is rounded there.
+      const samples: { p: P2; ok: boolean }[] = [];
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1223,14 +1227,49 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
         // Away from the material: the material lies left of every loop (outside CCW, holes CW).
         const [nx, ny] = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
         for (let s = Math.min(0.5, L / 2); s < L; s += 1) {
-          n++;
-          if (inside(tops, [a[0] + ((b[0] - a[0]) * s) / L - nx * 0.26 * g.r, a[1] + ((b[1] - a[1]) * s) / L - ny * 0.26 * g.r]) !== 0) bad++;
+          const p: P2 = [a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L];
+          samples.push({ p, ok: inside(tops, [p[0] - nx * 0.26 * g.r, p[1] - ny * 0.26 * g.r]) === 0 });
         }
       });
-      return n > 0 && bad <= 0.02 * n;
-    });
-    return { r: g.r, top: g.top, faces: g.faces.map((f) => f.id), loops: loops.map((wall) => ({ wall })) };
-  }).filter((g) => g.loops.length);
+      const bad = samples.filter((x) => !x.ok).length;
+      if (!samples.length) continue;
+      if (bad <= 0.02 * samples.length) {
+        loops.push(ring);
+        continue;
+      }
+      // You (2026-11-30, A054): rounded on part of it only: each stretch rounded (3 radii long at the least), as an open
+      // path along the wall, for the corner-rounding mill too (the caller sees it run clear of what stays sharp).
+      const start = samples.findIndex((x) => !x.ok);
+      const order = [...samples.slice(start), ...samples.slice(0, start)];
+      let cur: P2[] = [];
+      // Split where the wall turns (over 30°): the end of a round meets a sharp edge round the corner, its few samples
+      // there no stretch of their own (the mill turning down that wall cut its sharp top), each straight-ish piece its own.
+      const keep = (pts: P2[]) => {
+        let piece: P2[] = [];
+        const flush = () => piece.length > 1 && piece.length >= 3 * g.r && runs.push(piece);
+        pts.forEach((p, i) => {
+          if (piece.length >= 2) {
+            const [a, b] = [piece[piece.length - 2], piece[piece.length - 1]];
+            const turn = Math.abs(Math.atan2((b[0] - a[0]) * (p[1] - b[1]) - (b[1] - a[1]) * (p[0] - b[0]), (b[0] - a[0]) * (p[0] - b[0]) + (b[1] - a[1]) * (p[1] - b[1])));
+            if (turn > Math.PI / 6) {
+              flush();
+              piece = [];
+            }
+          }
+          piece.push(p);
+          if (i === pts.length - 1) flush();
+        });
+      };
+      for (const x of [...order, order[0]]) {
+        if (x.ok) cur.push(x.p);
+        else {
+          keep(cur);
+          cur = [];
+        }
+      }
+    }
+    return { r: g.r, top: g.top, faces: g.faces.map((f) => f.id), loops: loops.map((wall) => ({ wall })), runs };
+  }).filter((g) => g.loops.length || g.runs.length);
 }
 
 /**
@@ -2014,7 +2053,7 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
   };
   const maxRpm = input.limits?.maxRpm ?? DEFAULT_LIMITS.maxRpm;
   // A tool of the shop picked by its code: in the machine or the tool database, else refused.
-  const shelf = Object.values(edits).some((e) => e.tool?.code) ? catalog(input.material, input.tools, { toolDb: input.toolDb }) : [];
+  const shelf = Object.values(edits).some((e) => e.tool?.code) ? catalog(input.material, input.tools, { toolDb: input.toolDb, fast: input.fast }) : [];
   const shopTool = (code: string) => {
     const x = shelf.find((c) => c.code === code);
     if (!x) throw new Error('An edit by hand out of range.');
@@ -2162,7 +2201,8 @@ function roundNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[
   const shapes = modelShapes(input);
   if (!shapes?.some((f) => f.kind === 'round') || !input.faces) return [];
   const exact = new Map(exactFaces(input.tris, input.faces).map((e) => [e.id, e]));
-  const done = new Set(r.setups.flatMap((s) => s.rounded ?? []));
+  // Made by the corner-rounding mill, or by the ball end mill along it (A054: its faces among the slopes it finished).
+  const done = new Set(r.setups.flatMap((s) => [...(s.rounded ?? []), ...(s.sloped ?? [])]));
   // The rim of a shape left as it is (ignored: a pocket never cut) has no edge to round.
   const kept = (input.ignoreShapes ?? []).flatMap((k) => (shapes[k]?.box ? [shapes[k].box!] : []));
   const onKept = (e: ExactFace) => kept.some((b) => e.tris.every((t) => [0, 1, 2].every((c) => [0, 1, 2].every((k) => Math.abs(input.tris[t * 9 + c * 3 + k] - (b[k] + b[k + 3]) / 2) <= (b[k + 3] - b[k]) / 2 + e.r! + 0.1))));
@@ -3803,7 +3843,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // are: no clamping more steps it off from the sides (two did once the graver no longer ran round it: hunt R3A),
         // and the shapes list names it (roundNotes).
         const made = new Set<number>();
-        const leave = () => g.loops.forEach((_, j) => made.has(j) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: bands[j] }));
+        const madeRuns: P2[][] = [];
+        // A stretch rounded on part of a loop, the same (A054: never a clamping more for it): the band within its radius.
+        const leave = () => {
+          g.loops.forEach((_, j) => made.has(j) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: bands[j] }));
+          g.runs.forEach((run) => madeRuns.includes(run) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: union(run.map((p) => circle(p, g.r + 0.05))) }));
+        };
         const tool = udms.find((u) => Math.abs((roundingOf(u) ?? 0) - g.r) < 0.01 && u.length >= stockTop - zTip + 2);
         if (!tool) {
           needOnce({ category: 'fraise rayon', diameter: Math.round(2 * g.r + 6), minLength: Math.ceil(stockTop - zTip + 2), why: { key: 'round', r: Math.round(g.r * 100) / 100, count: g.faces.length } });
@@ -3843,6 +3888,47 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const ring = [mid, ...pts.slice(longest + 1), ...pts.slice(0, longest + 1), mid];
           (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: ring });
           made.add(j);
+        }
+        // You (2026-11-30, A054: the corner-radius mill, not a clamping more to cut it as a wall): an edge rounded along
+        // part of the wall only, the mill along that stretch its tip's radius off the wall, on straight past its ends by
+        // its radius and a mm, where its profile (the tip's radius at the tip, the body's at the edge's top) touches nothing
+        // the model keeps at any height between (past an outside corner, the air; never along an edge left sharp).
+        const profile = (h: number) => rho + g.r - Math.sqrt(Math.max(0, g.r * g.r - (h - zTip) ** 2));
+        const levels = [0, 0.25, 0.5, 0.75, 1].map((k) => zTip + 0.02 + k * (g.r - 0.04));
+        const cuts = levels.map((h) => ({ h, part: slice(P, h) }));
+        const clear = (pts: P2[]) => cuts.every(({ h, part }) => area(intersection(union(pts.map((p) => circle(p, profile(h) - 0.03))), part)) < 0.01) && !(body.length && pts.some((p) => inside(body, p) !== 0));
+        for (const run of g.runs) {
+          // The wall's outward side is on the right of the run (the material on its left).
+          const off = run.map((p, i) => {
+            const a = run[Math.max(0, i - 1)];
+            const b = run[Math.min(run.length - 1, i + 1)];
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            return [p[0] + ((b[1] - a[1]) / L) * rho, p[1] - ((b[0] - a[0]) / L) * rho] as P2;
+          });
+          const ext = (p: P2, q: P2): P2[] => {
+            const L = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+            const far = tool.diameter / 2 + 1;
+            return Array.from({ length: Math.ceil(far / 0.5) }, (_, k) => [p[0] + ((p[0] - q[0]) / L) * (k + 1) * 0.5, p[1] + ((p[1] - q[1]) / L) * (k + 1) * 0.5] as P2);
+          };
+          const before = ext(off[0], off[1]).reverse();
+          const after = ext(off[off.length - 1], off[off.length - 2]);
+          const keptHere = keptAt?.(zTip);
+          const path = [...before, ...off, ...after];
+          if (!clear(path) || (keptHere?.length && path.some((p) => inside(keptHere, p) !== 0))) continue;
+          // Climb: the material on its right, so the run backwards.
+          (byTool.get(tool) ?? byTool.set(tool, []).get(tool)!).push({ z: zTip, top: g.top, pts: [...path].reverse() });
+          madeRuns.push(run);
+        }
+        // A stretch made: its faces (within the radius of its wall), made.
+        if (madeRuns.length) {
+          const near = (c: P2) => madeRuns.some((run) => run.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1]) <= g.r + 1));
+          rounded = [
+            ...(rounded ?? []),
+            ...g.faces.filter((id) => {
+              const k = exact.find((e) => e.id === id)?.tris[0];
+              return k !== undefined && near([(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]);
+            }),
+          ];
         }
         // Done: the faces of the loops made (a face in no band: when they all are), so roundNotes names the rest.
         if (made.size) {

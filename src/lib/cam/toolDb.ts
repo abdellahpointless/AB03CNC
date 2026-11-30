@@ -35,11 +35,19 @@ export interface DbTool {
   /** Roughing only (never a finishing pass) or finishing first for its Ø; unset: both (item 14). */
   role?: 'rough' | 'finish';
   cuts?: Partial<Record<TemplateKind, DbCut>>;
+  /**
+   * Its fast cutting conditions (you, 2026-11-30: the Fast button), per material of its family and per kind of
+   * operation: used instead of `cuts` and the template's when a program is made fast, where set.
+   */
+  fast?: Partial<Record<string, Partial<Record<TemplateKind, DbCut>>>>;
   /** A tool the shop added: its type, Ø and length out of the holder (mm). */
   added?: { type: string; d: number; length: number };
 }
 /** Per family, per tool code. */
 export type ToolDb = Partial<Record<Family, Record<string, DbTool>>>;
+
+/** The materials of each family (tools.ts FAMILY): a tool's fast cutting conditions are kept per material. */
+export const MATERIALS_OF: Record<Family, string[]> = { ALU: ['ALU', 'MS', 'PCGF'], POM: ['POM', 'PEEK'], FH: ['FH', 'EPO', 'RESOPAL'] };
 
 const RANGE: Record<keyof DbCut, [number, number]> = { s: [100, 60000], f: [1, 30000], ae: [0.01, 100], ap: [0.01, 100] };
 // Written into the programs' tool comments: letters, digits, dots and underscores only.
@@ -59,7 +67,7 @@ export function cleanDbTool(fam: unknown, code: unknown, raw: unknown): DbTool |
   const r = raw as Record<string, unknown>;
   const out: DbTool = {};
   if (r.removed !== undefined) {
-    if (r.removed !== true || r.cuts !== undefined || r.added !== undefined || r.off !== undefined || r.role !== undefined) return null;
+    if (r.removed !== true || r.cuts !== undefined || r.fast !== undefined || r.added !== undefined || r.off !== undefined || r.role !== undefined) return null;
     return { removed: true };
   }
   if (r.off !== undefined) {
@@ -77,20 +85,108 @@ export function cleanDbTool(fam: unknown, code: unknown, raw: unknown): DbTool |
     out.added = { type: a.type, d: a.d, length: Math.round(a.length) };
   }
   if (r.cuts !== undefined) {
-    if (!r.cuts || typeof r.cuts !== 'object') return null;
-    const cuts: Partial<Record<TemplateKind, DbCut>> = {};
-    for (const [kind, c] of Object.entries(r.cuts as Record<string, unknown>)) {
-      if (!KINDS.includes(kind as TemplateKind) || !c || typeof c !== 'object') return null;
-      const v = c as Record<string, unknown>;
-      const cut: DbCut = {};
-      for (const k of Object.keys(RANGE) as (keyof DbCut)[]) {
-        if (v[k] === undefined) continue;
-        if (!inRange(v[k], RANGE[k])) return null;
-        cut[k] = k === 's' || k === 'f' ? Math.round(v[k] as number) : (v[k] as number);
-      }
-      if (Object.keys(cut).length) cuts[kind as TemplateKind] = cut;
+    const cuts = cleanCuts(r.cuts);
+    if (cuts === null) return null;
+    if (cuts) out.cuts = cuts;
+  }
+  if (r.fast !== undefined) {
+    if (!r.fast || typeof r.fast !== 'object') return null;
+    const fast: NonNullable<DbTool['fast']> = {};
+    for (const [mat, c] of Object.entries(r.fast as Record<string, unknown>)) {
+      if (!MATERIALS_OF[fam as Family].includes(mat)) return null;
+      const cuts = cleanCuts(c);
+      if (cuts === null) return null;
+      if (cuts) fast[mat] = cuts;
     }
-    if (Object.keys(cuts).length) out.cuts = cuts;
+    if (Object.keys(fast).length) out.fast = fast;
   }
   return Object.keys(out).length ? out : null;
+}
+
+/** Cutting data per kind of operation as stored: null when anything is unknown or out of range, undefined when empty. */
+function cleanCuts(raw: unknown): Partial<Record<TemplateKind, DbCut>> | null | undefined {
+  if (!raw || typeof raw !== 'object') return null;
+  const cuts: Partial<Record<TemplateKind, DbCut>> = {};
+  for (const [kind, c] of Object.entries(raw as Record<string, unknown>)) {
+    if (!KINDS.includes(kind as TemplateKind) || !c || typeof c !== 'object') return null;
+    const v = c as Record<string, unknown>;
+    const cut: DbCut = {};
+    for (const k of Object.keys(RANGE) as (keyof DbCut)[]) {
+      if (v[k] === undefined) continue;
+      if (!inRange(v[k], RANGE[k])) return null;
+      cut[k] = k === 's' || k === 'f' ? Math.round(v[k] as number) : (v[k] as number);
+    }
+    if (Object.keys(cut).length) cuts[kind as TemplateKind] = cut;
+  }
+  return Object.keys(cuts).length ? cuts : undefined;
+}
+
+/*
+ * Fast cutting conditions from the shop's sheet (the Tool database dialog's import): one row per tool and operation,
+ * "material;tool;op;speed;depth;feed" (semicolons, tabs or commas between; a header row and empty cells allowed), e.g.
+ * "FH/POM;Fraise 8 x 44;Tasch;8000;10;1500". Materials as the sheet groups them (FH/POM, ALU/MS, PCGF/PEEK, or one); a feed
+ * written "15000 / POM" is that material's only. Each row goes to the tools of the database it names, no other.
+ */
+export interface FastRow {
+  line: number;
+  materials: string[];
+  tool: string;
+  op: string;
+  cut: DbCut;
+}
+
+const GROUPS: Record<string, string[]> = { FH: ['FH', 'EPO', 'RESOPAL'], POM: ['POM'], ALU: ['ALU'], MS: ['MS'], PCGF: ['PCGF'], 'PC GF': ['PCGF'], PCG: ['PCGF'], PEEK: ['PEEK'], EPO: ['EPO'], RESOPAL: ['RESOPAL'] };
+const num = (s: string | undefined) => {
+  const v = Number((s ?? '').trim().replace(',', '.').match(/^-?\d+(?:\.\d+)?/)?.[0] ?? NaN);
+  return Number.isFinite(v) ? v : undefined;
+};
+
+/** The sheet's rows (a header or a row with no tool left out), with the line each came from. */
+export function fastRows(text: string): FastRow[] {
+  const out: FastRow[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    // Semicolons or tabs between cells where the line has them (a Ø written 1,5 keeps its comma), else commas.
+    const cells = raw.split(raw.includes(';') ? ';' : raw.includes('\t') ? '\t' : ',').map((c) => c.trim());
+    if (cells.length < 6 || !cells[1] || /^(tool|outil)$/i.test(cells[1])) return;
+    const [mat, tool, op, speed, depth, feed] = cells;
+    let materials = [...new Set(mat.toUpperCase().split('/').flatMap((m) => GROUPS[m.trim()] ?? []))];
+    const only = feed.toUpperCase().match(/\/\s*([A-Z ]+)$/)?.[1]?.trim();
+    if (only) materials = materials.filter((m) => (GROUPS[only] ?? []).includes(m));
+    const cut: DbCut = {};
+    const [s, ap, f] = [num(speed), num(depth), num(feed)];
+    if (s !== undefined) cut.s = Math.round(s);
+    if (ap !== undefined) cut.ap = ap;
+    if (f !== undefined) cut.f = Math.round(f);
+    if (materials.length && Object.keys(cut).length) out.push({ line: i + 1, materials, tool, op, cut });
+  });
+  return out;
+}
+
+/**
+ * The database's tools a row names, by its words: "Fraise"/"Frais" an end mill (EP its roughing kind first, FINITION
+ * its finishing one), "boule" a ball end mill, "Foret" a drill, "Chanfr..." the chamfer graver; the first number its Ø,
+ * the one after "x" its length (the nearest within 3 mm; any length when none); and the operations it sets: "Tasch" pockets, "Profil" outlines
+ * and finishing (a ball end mill's surfaces), "perçage" drilling (the graver's chamfers).
+ */
+export function fastMatch(row: Pick<FastRow, 'tool' | 'op'>, tools: { code: string; type: string; d: number; length: number }[]): { code: string; kinds: TemplateKind[] }[] {
+  const name = row.tool.toLowerCase();
+  const types = /boule/.test(name) ? ['KF'] : /foret/.test(name) ? ['SB'] : /chanfr/.test(name) ? ['ST'] : /frai?s/.test(name) ? (/\bep\b|ebauche|ébauche/.test(name) ? ['SFH', 'SF'] : /finition/.test(name) ? ['SF'] : ['SF', 'SFH']) : [];
+  const nums = name.replace(/(\d),(\d)/g, '$1.$2').match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  const d = nums[0];
+  const length = /\d\s*x\s*\d/.test(name) ? nums[1] : undefined;
+  // A graver named without a Ø (the sheet's "Chanfraine"): every one.
+  if ((d === undefined && types[0] !== 'ST') || !types.length) return [];
+  const op = row.op.toLowerCase();
+  const kindsOf = (type: string): TemplateKind[] =>
+    /tasch|poche/.test(op) ? (type === 'SF' || type === 'SFH' ? ['pocket'] : []) : /profil|contour/.test(op) ? (type === 'KF' ? ['ball'] : type === 'SF' || type === 'SFH' ? ['contour', 'finish'] : []) : /per[cç]age|drill/.test(op) ? (type === 'SB' ? ['drill'] : type === 'ST' ? ['chamfer', 'engrave', 'deburr'] : []) : [];
+  // The first type named that the database has of this Ø (and length): an EP row on the roughing mill where there is one.
+  // The sheet's lengths are the catalogue's in round figures (a 5 x 55 is the database's 5 x 58): the nearest within 3 mm.
+  for (const type of types) {
+    const same = tools.filter((t) => t.type === type && (d === undefined || Math.abs(t.d - d) < 0.01));
+    const near = length === undefined ? 0 : Math.min(...same.map((t) => Math.abs(t.length - length)));
+    const hits = length === undefined ? same : near <= 3 ? same.filter((t) => Math.abs(Math.abs(t.length - length) - near) < 1e-6) : [];
+    const kinds = kindsOf(type);
+    if (hits.length && kinds.length) return hits.map((t) => ({ code: t.code, kinds }));
+  }
+  return [];
 }

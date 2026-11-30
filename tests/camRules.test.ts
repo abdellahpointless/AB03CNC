@@ -7,7 +7,7 @@ import { bounds } from '../src/lib/cam/geom';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
- * before the pocket is milled, a tooth the top side mills down to and no further, a rounded edge made by the ball end mill
+ * before the pocket is milled, a tooth the top side mills down to and no further, a rounded edge made by the corner-radius mill
  * in the clamping before (no clamping more for it), lettering engraved by the graver, typed text engraved where it was put.
  */
 
@@ -47,12 +47,20 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(Math.min(...zs)).toBeGreaterThanOrEqual(-3.001);
   }, 600_000);
 
-  it('rounds an R5 top edge with the ball end mill from the top: no clamping more for it', async () => {
-    const r = await plan('rule-edge-r5');
+  it('rounds an R5 top edge with the corner-radius mill from the top: no clamping more for it (A054)', async () => {
+    const udm = { id: 'r5', number: 95, category: 'fraise rayon' as const, description: 'Fraise rayon R5', diameter: 16, length: 30 };
+    const r = await plan('rule-edge-r5', { tools: [...haasTools, udm] });
     sound(r);
     expect(r.setups.length).toBe(2);
-    expect(r.setups[0].ops.some((o) => o.purpose === 'slope' && o.tool.type === 'KF')).toBe(true);
+    expect(r.setups[0].ops.some((o) => o.purpose === 'round' && o.tool.type === 'UDM')).toBe(true);
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.tool.type === 'KF')).toBe(false);
     expect(r.notes.some((n) => n.key === 'shapeLeft' || n.key === 'roundLeft')).toBe(false);
+    // None of that radius in the machine: asked for, the ball end mill from the top meanwhile (plastics only).
+    const without = await plan('rule-edge-r5');
+    sound(without);
+    expect(without.setups.length).toBe(2);
+    expect(without.missing.some((m) => m.category === 'fraise rayon')).toBe(true);
+    expect(without.setups[0].ops.some((o) => o.purpose === 'slope' && o.tool.type === 'KF')).toBe(true);
   }, 600_000);
 
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {

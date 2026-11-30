@@ -1,12 +1,12 @@
 """
 Test parts for the planner rules of 2026-11-30 (A053-A056): an arc drilled first, a tooth that stops the milling, a
-rounded edge made by the ball end mill in the clamping before, lettering engraved by the graver.
+rounded edge made by the corner-radius mill in the clamping before, lettering engraved by the graver.
 
   rule-keyhole    50 x 30 x 15. A pocket 6 deep from the top: a slot 20 x 8 ending in a round Ø12 (an arc of 276°
                   open into the slot). The arc is drilled before the pocket is milled.
   rule-tooth      40 x 20 x 6. A slot 20 x 6 through from the top; on its Y- wall a tooth 1 wide and 1.5 out standing
                   from the top down to 3 mm under it (under the tooth the slot is open to the bottom).
-  rule-edge-r5    40 x 30 x 20. One top edge (the Y+ one along X) rounded R5: the ball end mill makes it from the top.
+  rule-edge-r5    40 x 30 x 20. One top edge (the Y+ one along X) rounded R5: the corner-radius mill makes it from the top.
   rule-lettered   60 x 30 x 8. Block letters "T", "L" and "1" 5 high, strokes 0.6 wide, 0.3 deep on the top; a pocket
                   20 x 10, 3 deep, with "17" 3 high, 0.2 deep on its floor; a seal groove 1.5 wide 1 deep round the
                   pocket, and on the top a slot 10 x 1.5 and a ring groove Ø6 1 wide, both 0.5 deep: no lettering (an
