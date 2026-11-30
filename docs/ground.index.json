@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-28T23:00:00Z",
-  "next_id": 53,
+  "last_updated": "2026-11-30T12:00:00Z",
+  "next_id": 57,
   "assumptions": [
     {
       "id": "A001",
@@ -1260,6 +1260,86 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "Shortening proved and merged"
+        }
+      ]
+    },
+    {
+      "id": "A053",
+      "title": "Fewer rest mills, aggressive in POM",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "After the main mill CAM AI goes straight to the smallest mill a shape needs (e.g. Ø8 then Ø3), skipping the sizes between; that mill roughs and finishes what is left. Every material; in POM it is the most aggressive (deeper steps, one finishing pass, no repeated loops).",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "Planner (program.ts, tools.ts)",
+      "created": "2026-11-30T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A054",
+      "title": "Ball end mill for rounded edges in plastics, FH and RESOPAL",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A rounded edge that would need its own clamping to be cut vertically is cut with a ball end mill in an earlier clamping instead, in the plastics, FH and RESOPAL. Never in aluminium or other metals (brass, MS): there A049's no-ball rule stands.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "Planner (program.ts)",
+      "created": "2026-11-30T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A055",
+      "title": "Engravings: found in the model, or typed by the operator",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Engraved words and numbers in the model are cut with the 90° chamfer tool on every part type. The operator can also type text and place it on a face, in one of three single-line engraving fonts: Plain, Bold, Script.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "Planner, CAM AI page",
+      "created": "2026-11-30T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A056",
+      "title": "Open arcs drilled first",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "An arc a mill would otherwise go into is drilled first where a drill of its Ø fits (A036) and the whole drilled circle lies in material that is removed anyway; the contour then cuts only what the drill left. Arcs are recognised like holes and highlighted as a surface when measured.",
+      "source": "Owner, 2026-11-30",
+      "validated": "2026-11-30",
+      "context": "Planner, shape engine, measure tool",
+      "created": "2026-11-30T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-11-30T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner's answers, 2026-11-30"
         }
       ]
     }

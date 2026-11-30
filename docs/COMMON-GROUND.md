@@ -2,13 +2,45 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-11-27T17:40:00Z
+**Last Updated:** 2026-11-30T12:00:00Z
 
 ---
 
 ## ESTABLISHED
 
 High confidence assumptions. Treat as premises.
+
+### A053: Fewer rest mills, aggressive in POM
+
+- **Type:** stated
+- **Assumption:** After the main mill CAM AI goes straight to the smallest mill a shape needs (e.g. Ø8 then Ø3), skipping the sizes between; that mill roughs and finishes what is left. Every material; in POM it is the most aggressive (deeper steps, one finishing pass, no repeated loops).
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** Planner (program.ts, tools.ts)
+
+### A054: Ball end mill for rounded edges in plastics, FH and RESOPAL
+
+- **Type:** stated
+- **Assumption:** A rounded edge that would need its own clamping to be cut vertically is cut with a ball end mill in an earlier clamping instead, in the plastics, FH and RESOPAL. Never in aluminium or other metals (brass, MS): there A049's no-ball rule stands.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** Planner (program.ts)
+
+### A055: Engravings: found in the model, or typed by the operator
+
+- **Type:** stated
+- **Assumption:** Engraved words and numbers in the model are cut with the 90° chamfer tool on every part type. The operator can also type text and place it on a face, in one of three single-line engraving fonts: Plain, Bold, Script.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** Planner, CAM AI page
+
+### A056: Open arcs drilled first
+
+- **Type:** stated
+- **Assumption:** An arc a mill would otherwise go into is drilled first where a drill of its Ø fits (A036) and the whole drilled circle lies in material that is removed anyway; the contour then cuts only what the drill left. Arcs are recognised like holes and highlighted as a surface when measured.
+- **Source:** Owner, 2026-11-30
+- **Validated:** 2026-11-30
+- **Context:** Planner, shape engine, measure tool
 
 ### A001: Parallels at their own height
 
@@ -554,3 +586,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-28: H5 built: A051 (rounded edges by a corner-rounding mill).
 - 2026-11-28: A047 confirmed by the owner (ESTABLISHED); A049 from the owner (countersinks with the 90° tool, no circlip groove cutter, partial ball passes in tight pockets, no ball in aluminium, T-slots, threads and angled holes left for now).
 - 2026-11-30: from the owner: the POM nest is removed entirely. A clamping the vise does not hold is planned in the vise as it is, locked by its vise check, with the side to put up first suggested.
+- 2026-11-30: A053-A056 from the owner: fewer rest mills (all materials, POM most aggressive), a ball end mill for rounded edges in plastics, FH and RESOPAL only, engravings found and typed (Plain, Bold, Script), open arcs drilled first.
