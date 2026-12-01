@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-01T22:00:00Z",
-  "next_id": 74,
+  "last_updated": "2026-12-01T23:30:00Z",
+  "next_id": 75,
   "assumptions": [
     {
       "id": "A001",
@@ -1720,6 +1720,26 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-01 (a notch's arc cut from the side in steps: \"fix the logic so it detects it for this part and for all parts\")"
+        }
+      ]
+    },
+    {
+      "id": "A074",
+      "title": "Angled faces chamfered whole: a deeper tip, then a smaller graver",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A 45° face a clamping looks at is made by the 90° graver along its whole length. Where the usual pass (its tip 0.3 mm under the face) would cut something beside it (a step's wall past a narrow ledge), the tip goes deeper and further out along the face's line, up to 1.55 mm under the face, as long as the cone still spans the face, the wall under the face goes on straight down past the tip and nothing else is within the cone (checked every 0.1 mm); where the shop's largest graver still cannot, the next smaller one (the library's Ø4) takes it, in an operation of its own. Deeper passes of 1 mm or more only.",
+      "source": "Owner, 2026-12-01 (\"an angled surface that must've been detected and milled with a chamfer tool in op30 since it's angled\")",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T23:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T23:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01 (\"an angled surface that must've been detected and milled with a chamfer tool in op30 since it's angled\")"
         }
       ]
     }

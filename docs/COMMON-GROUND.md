@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T22:00:00Z
+**Last Updated:** 2026-12-01T23:30:00Z
 
 ---
 
@@ -524,6 +524,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
+### A074: Angled faces chamfered whole: a deeper tip, then a smaller graver
+
+- **Type:** stated
+- **Assumption:** A 45° face a clamping looks at is made by the 90° graver along its whole length. Where the usual pass (its tip 0.3 mm under the face) would cut something beside it (a step's wall past a narrow ledge), the tip goes deeper and further out along the face's line, up to 1.55 mm under the face, as long as the cone still spans the face, the wall under the face goes on straight down past the tip and nothing else is within the cone (checked every 0.1 mm); where the shop's largest graver still cannot, the next smaller one (the library's Ø4) takes it, in an operation of its own. Deeper passes of 1 mm or more only.
+- **Source:** Owner, 2026-12-01 ("an angled surface that must've been detected and milled with a chamfer tool in op30 since it's angled")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -730,3 +738,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A068-A071 from the owner's test part: holes of Ø2 and up drilled up to 0.1 mm under (A068), a clamping more for square inside corners (A069, the rule CAM AI's), what a later clamping cuts left to it (A070, how far CAM AI's), the number of clampings chosen (A071). A066 updated: half the length on the step, a step wider only at its ends.
 - 2026-12-01: from the owner: A023 relaxed (a flat-bottomed blind hole's point flattened, in an operation of its own), A071 made exact (more than needed: asked N anyway or M, then adapted), A072 (chamfers no side reaches ignored, named).
 - 2026-12-01: A073 from the owner's test part: drawn arcs followed in every clamping (its notches' arcs were left 0.2 mm by a bigger mill from below, then cut from the side in steps).
+- 2026-12-01: A074 from the same part: its 45° face at a slot's mouth, beside a step, chamfered by the side clamping's graver along its whole length (it had been stepped by that clamping's end mills where the Ø8's usual pass would have cut the step).
