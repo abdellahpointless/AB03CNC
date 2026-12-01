@@ -7,7 +7,7 @@
  * I3 no over-depth: no tool deeper than the part's bottom plus the breakthrough (and a drill's tip), none into a cale.
  * I4 no fixture intrusion: no collision (jaws, stop, holders), no misplaced part, every clamping held.
  * I5 coverage-or-flag: every piece of stock left is inside a shape flagged with a reason (or declared: corners).
- * I6 nothing silent: no shape uncut without a note (tools outside the machine are listed to load; stand-ins carry notes).
+ * I6 nothing silent: no shape left with stock in it and no reason (tools outside the machine are listed to load; stand-ins carry notes).
  */
 import { apply, transpose } from '../orient';
 import { modelShapes, type CamCheck, type CamInput, type CamResult } from '../cam/program';
@@ -80,15 +80,18 @@ export function runGates(input: CamInput, r: CamResult & { check: CamCheck }, cf
   // I2 and I6 (shapes): who cut each.
   const i2: string[] = [];
   const i6: string[] = [];
-  const noted = new Set(r.notes.filter((x) => x.i !== undefined).map((x) => x.i!));
   shapes.forEach((f, i) => {
     const by = made[i] ?? [];
     const sides = by.map((k) => r.setups[k]?.side).filter((s): s is string => !!s);
     const wrong = sides.filter((s) => f.from.length > 0 && !f.from.includes(s));
     if (wrong.length) i2.push(`${f.kind} #${i} cut from ${wrong.join(', ')}, reached from ${f.from.join(' ') || 'none'}`);
     if (ATOMIC.has(f.kind) && new Set(sides).size > 1 && !input.splitShapes?.includes(i)) i2.push(`${f.kind} #${i} split between ${[...new Set(sides)].join(' and ')}`);
-    if (!by.length && !noted.has(i) && !input.ignoreShapes?.includes(i)) i6.push(`${f.kind} #${i} not cut and not said`);
   });
+  // I6: a shape left with stock in it and no reason for it (the planner names every shape it leaves stock in, shapeLeft,
+  // but with no reason code). Which clamping made a shape is not asked: the final check's attribution can miss a
+  // shape that was made, and a shape not made always has stock left.
+  for (const x of r.notes)
+    if (x.key === 'shapeLeft' && x.i !== undefined && !input.ignoreShapes?.includes(x.i)) i6.push(`${shapes[x.i]?.kind ?? x.shape} #${x.i}: ${x.mm3 ?? 0} mm³ left, no reason given`);
   // A tool outside the machine is no substitution: the page lists it to load. A stand-in of another Ø than the hole's
   // carries its own note (temporaryTool, holeSmaller).
 

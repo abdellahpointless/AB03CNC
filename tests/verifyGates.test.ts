@@ -68,10 +68,13 @@ describe('the brief’s gates on a planned program', () => {
     expect(g.unexplainedMm3).toBeCloseTo(5);
   });
 
-  it('I6 blocks a shape no clamping cut and no note names', () => {
+  it('I6 blocks a shape left with stock and no reason; a clamping list the check missed is no silence', () => {
     const r = copy();
     r.check.made = (r.check.made ?? []).map(() => []);
+    expect(runGates(input, r).gates.I6.pass).toBe(true);
+    r.notes.push({ key: 'shapeLeft', shape: 'hole', i: 0, mm3: 3 });
     expect(runGates(input, r).gates.I6.pass).toBe(false);
+    expect(runGates({ ...input, ignoreShapes: [0] }, r).gates.I6.pass).toBe(true);
   });
 
   it('I2 blocks a hole cut from a side that does not face it', () => {
