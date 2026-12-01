@@ -879,6 +879,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     if (!judged || !machine || checking || waiting || handTool || badNumber !== undefined || !passed(judged, mayAccept)) return;
     // The material it was cut as (for OTHER the chosen family), as the program's header names it.
     downloadBlob(fileName, new Blob([forMachine(judged.code, engineId, fileName, templatesFor ?? undefined)], { type: 'text/plain' }));
+    countMade(judged.code, 'download');
   };
   const storeSideStock = (v: number) => {
     setSideStock(v);
@@ -998,6 +999,22 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [swapAsk, setSwapAsk] = useState<string | null>(null);
   // Measuring the model in the view, as in a CAD program (before or after a program is made).
   const [measuring, setMeasuring] = useState(false);
+  // Codes made by CAM AI: its programs that left the app (downloaded or sent to the remapper), each counted once by the
+  // server (the program's SHA-256); null until read, and stays so if it cannot be (the counter is then not shown).
+  const [madeCount, setMadeCount] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<{ count: number }>('/lab/made').then((r) => alive && setMadeCount(r.count), () => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const countMade = (code: string, via: 'download' | 'send') => {
+    void crypto.subtle
+      .digest('SHA-256', new TextEncoder().encode(code))
+      .then((buf) => api<{ count: number }>('/lab/made', { method: 'POST', body: { hash: [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''), via } }))
+      .then((r) => setMadeCount(r.count), () => {});
+  };
   // Naming shapes (the Shape button): a click on a surface picks its exact face and the shape it belongs to (null: none).
   const [shapePicking, setShapePicking] = useState(false);
   const [shapeAt, setShapeAt] = useState<{ face: number; i: number | null } | null>(null);
@@ -1691,6 +1708,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             )}
           </ul>
           <div className="flex-1" />
+          <MadeCounter count={madeCount} className="px-4 py-2.5 border-t border-[var(--border-subtle)]" />
           <p className="px-4 py-3 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]" role="status">{run.state === 'busy' ? t('camAi.ws.checking') : next ? t(`camAi.ws.next.${next}`) : t('camAi.ws.ready')}</p>
         </>
       ) : (
@@ -1703,6 +1721,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             <FileCode2 size={16} /> {t('camAi.open.menu')}
           </button>
           {openError && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.open.read')}</p>}
+          <MadeCounter count={madeCount} className="pt-3 border-t border-[var(--border-subtle)]" />
         </div>
       )}
     </>
@@ -2210,7 +2229,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
         </button>
         {result ? (
-          <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => onSend(result.code, fileName, machine.id), true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
+          <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => { countMade(result.code, 'send'); onSend(result.code, fileName, machine.id); }, true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
             {/* Its icon alone under 1100 px (the tools a drawer), so the ⋯ menu and the file name keep their room. */}
             <Send size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[1100px]:not-sr-only">{t('camAi.send')}</span>
           </button>
@@ -3448,6 +3467,19 @@ function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit
           <p className="text-[var(--text-secondary)]">{measured?.kind === 'picked' || measured?.kind === 'notParallel' ? t('toolpath.measureSecond') : t(`toolpath.measureHint.${mode}`)}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Codes made by CAM AI: its programs that left the app, each once (nothing while the count is unknown). */
+function MadeCounter({ count, className = '' }: { count: number | null; className?: string }) {
+  const { t } = useTranslation('cam');
+  if (count === null) return null;
+  return (
+    <div className={`flex items-center gap-2 text-xs text-[var(--text-secondary)] ${className}`} title={t('camAi.made.help')}>
+      <Cpu size={15} className="text-[var(--blue-text)] shrink-0" aria-hidden />
+      <span className="flex-1">{t('camAi.made.label')}</span>
+      <span className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]" aria-live="polite">{fmt(count, 0)}</span>
     </div>
   );
 }

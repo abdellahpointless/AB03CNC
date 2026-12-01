@@ -511,6 +511,10 @@ const cam = {
     generate: 'Make the program',
     again: 'Make it again',
     stop: 'Stop',
+    made: {
+      label: 'Codes made by CAM AI',
+      help: 'Programs downloaded or sent to the remapper, each program counted once',
+    },
     prepareSteps: {
       title: 'Reading your part',
       model: 'Reading the 3D model and its exact surfaces',

@@ -136,6 +136,7 @@ registerTurkish(
     'This country could not be read right now.': 'Bu ülkenin verileri şu anda okunamıyor.',
     'At least one master account must remain': 'En az bir ana yönetici hesabı kalmalıdır.',
     'Invalid value': 'Geçersiz değer.',
+    'Invalid program': 'Geçersiz program.',
 
     // ---- routes/alerts.ts, alerts.ts (Telegram alerts, master dashboard) ----
     'Telegram is not set up yet': 'Telegram henüz kurulmadı.',

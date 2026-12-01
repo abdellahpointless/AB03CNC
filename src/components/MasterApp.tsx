@@ -1,7 +1,7 @@
 import '../i18n/appLocales';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconActivity as Activity, IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconClock as Clock, IconCrown as Crown, IconBuildingFactory2 as Factory, IconKey as KeyRound, IconLogout as LogOut, IconPackage as Package, IconRefresh as RefreshCw, IconShieldCheck as ShieldCheck, IconStopwatch as Timer, IconUserPlus as UserPlus, IconUsers as Users, IconX as X } from '@tabler/icons-react';
+import { IconActivity as Activity, IconCpu as Cpu, IconAlertTriangle as AlertTriangle, IconCircleCheck as CheckCircle2, IconClock as Clock, IconCrown as Crown, IconBuildingFactory2 as Factory, IconKey as KeyRound, IconLogout as LogOut, IconPackage as Package, IconRefresh as RefreshCw, IconShieldCheck as ShieldCheck, IconStopwatch as Timer, IconUserPlus as UserPlus, IconUsers as Users, IconX as X } from '@tabler/icons-react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../contexts/AuthContext';
 import { api, errorMessage } from '../lib/api';
@@ -16,6 +16,11 @@ type CountryFeatures = Omit<RegionFeatures, 'lab'> & { camAi: boolean };
 const CAM_SWITCH = {
   en: { label: 'CAM AI', hint: 'Programs written from the part’s 3D model, for Morocco’s admins only; when off, no trace of it in the app' },
   tr: { label: 'CAM AI', hint: 'Parçanın 3B modelinden yazılan programlar, yalnızca Fas’ın yöneticileri için; kapalıyken uygulamada hiç görünmez' },
+};
+/** Its programs that left the app (downloaded or sent to the remapper), each once: worded here for the same reason. */
+const CAM_MADE = {
+  en: { label: 'Codes made by CAM AI', detail: 'downloaded or sent, each program once' },
+  tr: { label: 'CAM AI ile yapılan kodlar', detail: 'indirilen veya gönderilen, her program bir kez' },
 };
 import { Flag } from './Flag';
 import Login from './Login';
@@ -37,6 +42,8 @@ interface CountryMetrics {
   tools: { total: number };
   topOperators: { username: string; programs: number }[];
   security: { failedSignIns7d: number; lockouts7d: number };
+  /** CAM AI's programs that left the app, each once (0 where it is not used). */
+  labMade: number;
 }
 
 type Country = { id: RegionId; name: string; nativeName: string; language: string } & (
@@ -257,7 +264,7 @@ function Stat({ icon, label, value, detail, tone }: { icon: React.ReactNode; lab
 }
 
 function CountryCard({ country, index, onCreateAdmin, onChanged }: { country: Country; index: number; onCreateAdmin: () => void; onChanged: () => void }) {
-  const { t } = useT('master');
+  const { t, i18n } = useT('master');
   const active = isActive(country);
   const status = !country.available ? 'notConnected' : active ? 'active' : 'notSetUp';
   return (
@@ -321,6 +328,9 @@ function CountryCard({ country, index, onCreateAdmin, onChanged }: { country: Co
               />
             )}
             <Stat icon={<Factory size={13} />} label={t('card.machines')} value={fmtNumber(country.machines.total, 0)} detail={t('card.tools', { count: country.tools.total })} />
+            {uses(country, 'camAi') && (
+              <Stat icon={<Cpu size={13} />} label={CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].label} value={fmtNumber(country.labMade ?? 0, 0)} detail={CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].detail} />
+            )}
             <Stat
               icon={<Users size={13} />}
               label={t('card.people')}

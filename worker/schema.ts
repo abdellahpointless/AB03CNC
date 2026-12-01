@@ -419,6 +419,18 @@ export const MIGRATIONS: { version: number; statements: string[] }[] = [
     version: 18,
     statements: ['ALTER TABLE machine_checks ADD COLUMN stopped_at INTEGER', 'UPDATE machine_checks SET stopped_at = status_at WHERE stops = 1'],
   },
+  {
+    // The lab's programs that left the app (worker/routes/lab.ts): one row per program (its text's SHA-256), by whom, how.
+    version: 19,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS lab_made (
+        hash TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        via TEXT NOT NULL,
+        at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

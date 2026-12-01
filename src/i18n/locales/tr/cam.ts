@@ -514,6 +514,10 @@ const cam: Translation<typeof en> = {
     generate: 'Programı oluştur',
     again: 'Yeniden oluştur',
     stop: 'Durdur',
+    made: {
+      label: 'CAM AI ile yapılan kodlar',
+      help: 'İndirilen veya Takım eşleştiriciye gönderilen programlar, her program bir kez sayılır',
+    },
     prepareSteps: {
       title: 'Parçanız okunuyor',
       model: '3B model ve kesin yüzeyleri okunuyor',

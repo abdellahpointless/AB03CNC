@@ -75,3 +75,27 @@ export async function handleResetLabTool(ctx: Ctx): Promise<Response> {
   await auditCtx(ctx, 'lab_tool_reset', `${family} ${code}`);
   return json({ ok: true });
 }
+
+/** A program's text, hashed by the page (SHA-256, hex): the program counted once however often it leaves. */
+const HASH = /^[0-9a-f]{64}$/;
+const VIA = new Set(['download', 'send']);
+
+async function madeCount(ctx: Ctx): Promise<number> {
+  const row = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM lab_made').first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+// GET /api/lab/made  -> how many of the lab's programs have left the app (downloaded or sent to the remapper)
+export async function handleLabMadeCount(ctx: Ctx): Promise<Response> {
+  await requireLab(ctx);
+  return json({ count: await madeCount(ctx) });
+}
+
+// POST /api/lab/made { hash, via }  -> one more, unless that program was counted already; the count
+export async function handleLabMade(ctx: Ctx): Promise<Response> {
+  await requireLab(ctx);
+  const body = await readJson<{ hash?: unknown; via?: unknown }>(ctx.request, 1024);
+  if (typeof body?.hash !== 'string' || !HASH.test(body.hash) || typeof body.via !== 'string' || !VIA.has(body.via)) throw new HttpError(400, 'Invalid program');
+  await ctx.env.DB.prepare('INSERT OR IGNORE INTO lab_made (hash, username, via, at) VALUES (?, ?, ?, ?)').bind(body.hash, ctx.user!.username, body.via, Date.now()).run();
+  return json({ count: await madeCount(ctx) });
+}

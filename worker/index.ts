@@ -56,7 +56,7 @@ import {
 } from './routes/history';
 import { handleCreateUser, handleDeleteUser, handleListUsers, handleUpdateUser } from './routes/users';
 import { handleExportLessons, handleGetTurnMemory, handleSaveLesson, handleSaveTurnMemory } from './routes/lessons';
-import { handleListLabTools, handleResetLabTool, handleSaveLabTool } from './routes/lab';
+import { handleLabMade, handleLabMadeCount, handleListLabTools, handleResetLabTool, handleSaveLabTool } from './routes/lab';
 import { handleAnalytics, handleSetHiddenUsers, handleSetSavedSeconds, handleSync } from './routes/analytics';
 import {
   handleAdminExport,
@@ -136,6 +136,8 @@ route('GET', '/toolpath/lessons', 'admin', handleExportLessons);
 route('GET', '/lab/tools', 'user', handleListLabTools);
 route('PUT', '/lab/tools', 'user', handleSaveLabTool);
 route('DELETE', '/lab/tools', 'user', handleResetLabTool);
+route('GET', '/lab/made', 'user', handleLabMadeCount);
+route('POST', '/lab/made', 'user', handleLabMade);
 route('GET', '/toolpath/memory', 'user', handleGetTurnMemory);
 route('POST', '/toolpath/memory', 'user', handleSaveTurnMemory);
 route('GET', '/admin/audit', 'admin', handleAuditLog);
