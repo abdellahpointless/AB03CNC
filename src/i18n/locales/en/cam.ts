@@ -619,7 +619,7 @@ const cam = {
       pickHint: 'Click the part anywhere in the simulation: the face under that point (a flange’s underside under its top) lights up and the part sits on the parallels by it, its body hanging between them.',
       pickDown: 'It cannot rest on the parallels by that face: they need a face wider than the body under it on two opposite sides, 3 to 43 mm over its bottom.',
       pickHeight: 'No parallels hold it by that face: the jaws need 3 mm of it and its body must stay clear of the vise’s floor.',
-      pickRoom: 'No parallel finds room under that face (2 mm wide at the least, 0.5 mm off the body hanging between them).',
+      restLater: 'No parallel fits under it as the part lies here: CAM AI places them when made again (under its ends, the part turned a quarter, when they fit there).',
       restOn: 'On the face {{mm}} mm under the top',
       restBottom: 'On its bottom, as CAM AI holds it',
       restAuto: 'Auto: {{mm}} mm (the lowest clear of the vise’s floor and the toolpaths)',

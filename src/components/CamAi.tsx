@@ -2685,8 +2685,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const d = [...(made.stepLedges ?? made.jaws.map((j) => j.depth))].sort((p, q) => Math.abs(p - r.depth) - Math.abs(q - r.depth))[0];
     if (d === undefined || Math.abs(d - r.depth) > 0.5) return setPickBad(t('camAi.hold.pickDown'));
     if (r.cale === null) return setPickBad(t('camAi.hold.pickHeight'));
-    if (!r.room) return setPickBad(t('camAi.hold.pickRoom'));
-    setPickBad(null);
+    // No parallel fits under it as the part lies (a flange wider only at its ends): CAM AI turns it a quarter for them
+    // when made again, or refuses it then (stepFit); the panel says so meanwhile.
+    setPickBad(r.room ? null : t('camAi.hold.restLater'));
     setRestBottom((b) => ({ ...b, [i]: r.bottom }));
     const was = later[i];
     const hold: Hold = { step: d, ...(was && 'step' in was && was.height ? { height: was.height } : {}) };

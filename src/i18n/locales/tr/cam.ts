@@ -622,7 +622,7 @@ const cam: Translation<typeof en> = {
       pickHint: 'Simülasyonda parçanın herhangi bir yerine tıklayın: o noktanın altındaki yüzey (flanşın üstüne tıklanınca altı) yanar ve parça paraleller üzerine onunla oturur, gövdesi aralarında sarkar.',
       pickDown: 'Bu yüzeyle paralellere oturamaz: paraleller, iki karşılıklı tarafta altındaki gövdeden geniş, altından 3 ile 43 mm yukarıda bir yüzey ister.',
       pickHeight: 'Bu yüzeyle hiçbir paralel tutmaz: çenelerin 3 mm tutması ve gövdenin mengene tabanından uzak kalması gerekir.',
-      pickRoom: 'Bu yüzeyin altında paralele yer yok (en az 2 mm genişlik, aralarında sarkan gövdeden 0,5 mm uzak).',
+      restLater: 'Parça burada durduğu hâliyle altına paralel sığmıyor: CAM AI yeniden yapınca yerleştirir (sığarsa uçlarının altına, parça çeyrek tur döndürülerek).',
       restOn: 'Üstten {{mm}} mm aşağıdaki yüzeyde',
       restBottom: 'Kendi altında, CAM AI’nın tuttuğu gibi',
       restAuto: 'Otomatik: {{mm}} mm (mengene tabanından ve takım yollarından uzak en alçak)',

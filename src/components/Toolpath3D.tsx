@@ -14,7 +14,7 @@ import type { PartLook } from '../lib/partLook';
 import type { Piece } from '../lib/modelCompare';
 import type { ModelError } from '../lib/modelLimits';
 import { fmtNumber } from '../i18n/format';
-import { restFace } from '../lib/restFace';
+import { downFaces, restFace, type DownFaces } from '../lib/restFace';
 
 /*
  * 3D view of one setup: the vise (or modular fixture), the parallels, the part as a solid that
@@ -830,6 +830,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     let down: [number, number] | null = null;
     let queued: PointerEvent | null = null;
     let shownZ: number | null = null;
+    // The part's faces looking down, found once per part shown and clamping (not on every pointer move).
+    let known: { geos: THREE.BufferGeometry[]; s: SetupInfo; faces: DownFaces } | null = null;
     const find = (e: PointerEvent) => {
       const s = setupRef.current;
       if (!s) return null;
@@ -843,8 +845,10 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       // The meshes stand in the part's frame (the solid group's own): its point and the face's normal there.
       const p = a.solid.worldToLocal(hit.point.clone());
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(a.solid.matrixWorld.clone().invert());
-      const parts = meshes.map((m) => ({ pos: m.geometry.getAttribute('position').array, nor: m.geometry.getAttribute('normal')?.array }));
-      return restFace(parts, s.orient, s.offset, [p.x, p.y, p.z], [n.x, n.y, n.z]);
+      const geos = meshes.map((m) => m.geometry);
+      if (!known || known.s !== s || known.geos.length !== geos.length || known.geos.some((g, k) => g !== geos[k]))
+        known = { geos, s, faces: downFaces(meshes.map((m) => ({ pos: m.geometry.getAttribute('position').array, nor: m.geometry.getAttribute('normal')?.array })), s.orient, s.offset) };
+      return restFace(known.faces, s.orient, s.offset, [p.x, p.y, p.z], [n.x, n.y, n.z]);
     };
     const show = (r: ReturnType<typeof restFace>) => {
       el.style.cursor = r ? 'pointer' : '';
