@@ -1,0 +1,40 @@
+{
+ "size": [
+  30,
+  20,
+  16
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    15,
+    10
+   ],
+   "d": 6,
+   "depth": 10,
+   "through": false,
+   "from": [
+    "Z-"
+   ]
+  },
+  {
+   "kind": "slot",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    12,
+    9,
+    10,
+    21,
+    11,
+    16
+   ],
+   "depth": 6,
+   "corner": 1,
+   "width": 2
+  }
+ ]
+}

@@ -454,8 +454,18 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       p[j] = c[1];
       return p;
     };
-    const openHi = !solidAt(P, pt(hi + 0.05));
-    const openLo = !solidAt(P, pt(lo - 0.05));
+    // Over the whole of its disc, not only on its axis: a narrower slot breaking into its flat end leaves that end
+    // closed (a drill of its Ø coming in there would cut the slot's sides).
+    const open = (v: number) =>
+      !solidAt(P, pt(v)) &&
+      [0, 1, 2, 3, 4, 5, 6, 7].every((q) => {
+        const p = pt(v);
+        p[i] += 0.85 * inner.r * Math.cos((q * Math.PI) / 4);
+        p[j] += 0.85 * inner.r * Math.sin((q * Math.PI) / 4);
+        return !solidAt(P, p);
+      });
+    const openHi = open(hi + 0.05);
+    const openLo = open(lo - 0.05);
     const sides = [...(openHi ? [`${AX[k]}+`] : []), ...(openLo ? [`${AX[k]}-`] : [])].sort();
     // A drill point: a cone at the inner bore's closed end narrowing to nothing.
     const tip = on.find((x) => x.rLo < 0.05 * inner.r && Math.abs(x.rHi - inner.r) < 0.02 && (Math.abs(x.hi - inner.lo) < 0.02 || Math.abs(x.lo - inner.hi) < 0.02)) ?? on.find((x) => x.rHi < 0.05 * inner.r && Math.abs(x.rLo - inner.r) < 0.02);

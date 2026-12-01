@@ -16,7 +16,7 @@ import { meshBrep } from '../src/lib/plan/stepBrep';
 type Want = Omit<Feature, 'faces'>;
 type V = [number, number, number];
 const PARTS = readdirSync('tests/models')
-  .filter((f) => (f.startsWith('feat-') || f.startsWith('step-') || f.startsWith('rnd-')) && f.endsWith('.step') && existsSync(`tests/models/${f.slice(0, -5)}.json`))
+  .filter((f) => (f.startsWith('feat-') || f.startsWith('step-') || f.startsWith('rnd-') || f.startsWith('rule-')) && f.endsWith('.step') && existsSync(`tests/models/${f.slice(0, -5)}.json`))
   .map((f) => f.slice(0, -5));
 
 /** Why a found shape is not the one wanted ('' when it is). */
