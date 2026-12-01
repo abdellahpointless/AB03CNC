@@ -20,7 +20,19 @@
    ],
    "depth": 8,
    "corner": 5,
-   "floor_r": 2,
+   "expect": "typed"
+  },
+  {
+   "kind": "fillet",
+   "from": [
+    "X+",
+    "X-",
+    "Y+",
+    "Y-",
+    "Z+"
+   ],
+   "r": 2,
+   "count": 4,
    "expect": "typed"
   }
  ]

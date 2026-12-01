@@ -208,7 +208,9 @@ def floor_fillet_pocket():
     tool = pocket(10, 10, 40, 30, 12, 21, 5)
     part = cut(Box(50, 40, 20, align=LO), fillet(tool.edges().group_by(Axis.Z)[0], 2))
     return part, [
-        {"kind": "pocket", "from": ["Z+"], "box": [10, 10, 12, 40, 30, 20], "depth": 8, "corner": 5, "floor_r": 2, "expect": "typed"},
+        {"kind": "pocket", "from": ["Z+"], "box": [10, 10, 12, 40, 30, 20], "depth": 8, "corner": 5, "expect": "typed"},
+        # Its floor fillet: an inside edge's, named as a fillet (four straight runs; the corners' blends are the pocket's).
+        {"kind": "fillet", "from": ["X+", "X-", "Y+", "Y-", "Z+"], "r": 2, "count": 4, "expect": "typed"},
     ]
 
 
@@ -395,7 +397,7 @@ def floor_fillet():
     part = fillet([e for e in part.edges().filter_by(Axis.Y) if abs(e.center().X - 30) < 1e-6 and abs(e.center().Z - 10) < 1e-6], 3)
     return part, [
         {"kind": "step", "from": ["X+", "Y+", "Y-", "Z+"], "box": [30, 0, 10, 50, 40, 20], "depth": 10, "expect": "typed"},
-        {"kind": "fillet", "from": ["X+", "Z+"], "box": [30, 0, 10, 33, 40, 13], "r": 3, "expect": "typed"},
+        {"kind": "fillet", "from": ["X+", "Z+"], "r": 3, "count": 1, "expect": "typed"},
     ]
 
 

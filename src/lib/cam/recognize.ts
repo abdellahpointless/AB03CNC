@@ -977,6 +977,25 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       if (rib) features.push({ kind: 'rib', from: [ra.side], faces: [], box: snap(boxOf(transpose(ra.R), rib.lo, rib.hi), faces, P), height: r3(rib.hi[2] - rib.lo[2]), width: rib.t });
     }
 
+  // A milled shape's floor fillets (a quarter round, concave, lying along its flat floor, square to its side): an inside
+  // edge's, named as one in step 6 (a fillet, its radius); the shape keeps its floor and walls. A slot's round bottom
+  // (half round or more, no floor beside it) stays the slot's.
+  for (const feat of features) {
+    const r = recOf.get(feat);
+    if (!r || feat.kind === 'slope') continue;
+    const zOf = (f: ExactFace) => f.tris.flatMap((t) => [0, 1, 2].map((c) => r.T[t * 9 + c * 3 + 2]));
+    const floor = feat.faces.some((id) => {
+      const f = byId.get(id)!;
+      return f.kind === 'plane' && apply(r.R, f.n)[2] > 1 - 1e-6 && Math.abs(zOf(f)[0] - r.h) < 0.01;
+    });
+    if (!floor) continue;
+    feat.faces = feat.faces.filter((id) => {
+      const f = byId.get(id)!;
+      if (f.kind !== 'cylinder' || !f.concave || (f.span ?? 360) > 100 || Math.abs(apply(r.R, f.n)[2]) > 1e-3) return true;
+      return Math.abs(Math.min(...zOf(f)) - r.h) > 0.01;
+    });
+  }
+
   // 6. What is left: the edges' chamfers, rounds and fillets, slopes, 3D surfaces; the box's own faces are the stock's.
   const owned = new Set(features.flatMap((f) => f.faces));
   const stock = (f: ExactFace) => f.kind === 'plane' && axisOf(f.n) >= 0 && Math.abs(f.at[axisOf(f.n)] - (f.n[axisOf(f.n)] > 0 ? bb.max : bb.min)[axisOf(f.n)]) < 0.01;

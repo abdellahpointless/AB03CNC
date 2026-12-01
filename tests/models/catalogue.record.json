@@ -61,13 +61,13 @@
  },
  "cat-floor-fillet": {
   "typed": 2,
-  "found": 1,
+  "found": 2,
   "unowned": 0,
   "unexplainedMm3": 0
  },
  "cat-floor-fillet-pocket": {
-  "typed": 1,
-  "found": 1,
+  "typed": 2,
+  "found": 2,
   "unowned": 0,
   "unexplainedMm3": 0
  },
