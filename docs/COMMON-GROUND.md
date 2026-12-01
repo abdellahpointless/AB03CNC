@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T18:00:00Z
+**Last Updated:** 2026-12-01T20:00:00Z
 
 ---
 
@@ -221,7 +221,7 @@ High confidence assumptions. Treat as premises.
 ### A023: A drilled hole is not milled again
 
 - **Type:** stated
-- **Assumption:** No end mill goes into a hole a drill made at its Ø: not to mill it again, not to make its bottom flush (and never to clean a drill's point under the part). A counterbore (a hole with a smaller one going on from its floor) is made by an end mill after the smaller hole is drilled, never by a drill of its Ø. Where the drill did not make the material (a hole going on past where the drill could reach, a through hole's end over a parallel inside the part), the mill still cuts it. A blind hole whose whole disc stays open in the model under where the app's reader ended it (a cross hole or a drawn thread splits it) is drilled on as one hole: through the part when it is open to its bottom, else to where the model closes (its drawn point kept).
+- **Assumption:** No end mill goes into a hole a drill made at its Ø: not to mill it again (and never to clean a drill's point under the part). A plain flat-bottomed blind hole's point is flattened by an end mill after the drill, in an operation of its own the operator removes to leave the point (the owner, 2026-12-01; before, the point was left, as the engineers did). A counterbore (a hole with a smaller one going on from its floor) is made by an end mill after the smaller hole is drilled, never by a drill of its Ø. Where the drill did not make the material (a hole going on past where the drill could reach, a through hole's end over a parallel inside the part), the mill still cuts it. A blind hole whose whole disc stays open in the model under where the app's reader ended it (a cross hole or a drawn thread splits it) is drilled on as one hole: through the part when it is open to its bottom, else to where the model closes (its drawn point kept).
 - **Source:** Owner, 2026-11-26 (the rule); where the reader ends a hole is the app's (library parts Pf2990f37, P242c06c0, P16bf7182, P5295c45b)
 - **Validated:** 2026-11-26
 - **Context:** Planner (holes), library runs s44 (93 end mill entries into drilled holes), s45 (55), s47 (14)
@@ -503,8 +503,16 @@ High confidence assumptions. Treat as premises.
 ### A071: The number of clampings: Auto or chosen
 
 - **Type:** stated
-- **Assumption:** The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI plans at most that many: it adds sides up to it only while one makes more of the part, and what the number leaves uncut is named on its shape.
+- **Assumption:** The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI makes exactly that many. Fewer than it needs: those, what they leave uncut named on its shape. More than it needs: it plans what it needs and asks "N anyway, or M?"; N: the sides added are the ones that look at most of the part (inner walls first), each taking what it reaches shallower than the clampings before, from the first clamping on (its side's stock left to it to face); M: the select is set to M (the same program). A side added that still has nothing to cut (no stock on that side) is said.
 - **Source:** Owner, 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A072: Chamfers no side reaches: ignored and named
+
+- **Type:** stated
+- **Assumption:** A chamfer face no straight tool along any axis reaches anywhere (one inside an undercut) is ignored: no clamping is added for it, the check accepts its own room (not its neighbours' uncut material), and a note names how many of the chamfer shape's faces that is. Decided per face: the recognizer groups chamfers of one size into one shape.
+- **Source:** Owner, 2026-12-01 ("if there is a chamfer that the app cant ever reach from any direction then it can be ignored but mentioned")
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
@@ -712,3 +720,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A058-A063 built. A059 in part: a later clamping's jaws go past a rounded or chamfered bottom edge to the full faces (a step still stops them); where the parallels sit under openings is not changed yet (an example part asked for). A060 makes the machine's Ø20 x 65 the roughing mill where a 20 x 55 not in the machine was taken (about 10 % slower on the POM test parts).
 - 2026-12-01: A064-A067. From the owner: the rest picked inside the simulation (A064), a hanging tooth drilled first and stopped at (A065). CAM AI's: on a picked step, thin parallels and the floor 1 mm under the body, 5 mm under the deepest cut (A066, to confirm); which clamping takes a tooth's shadow over a flange (A067, asked).
 - 2026-12-01: A068-A071 from the owner's test part: holes of Ø2 and up drilled up to 0.1 mm under (A068), a clamping more for square inside corners (A069, the rule CAM AI's), what a later clamping cuts left to it (A070, how far CAM AI's), the number of clampings chosen (A071). A066 updated: half the length on the step, a step wider only at its ends.
+- 2026-12-01: from the owner: A023 relaxed (a flat-bottomed blind hole's point flattened, in an operation of its own), A071 made exact (more than needed: asked N anyway or M, then adapted), A072 (chamfers no side reaches ignored, named).

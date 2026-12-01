@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-01T18:00:00Z",
-  "next_id": 72,
+  "last_updated": "2026-12-01T20:00:00Z",
+  "next_id": 73,
   "assumptions": [
     {
       "id": "A001",
@@ -471,7 +471,7 @@
       "title": "A drilled hole is not milled again",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "No end mill in a hole its drill made (no re-milling, no flush bottom, no point cleaning under the part); a counterbore is milled after its smaller hole is drilled; a blind hole open on down in the model is drilled to where it closes (or through).",
+      "assumption": "No end mill in a hole its drill made (no re-milling, no point cleaning under the part; a plain flat-bottomed blind hole's point flattened after the drill, in an operation of its own the operator removes to leave it: owner, 2026-12-01); a counterbore is milled after its smaller hole is drilled; a blind hole open on down in the model is drilled to where it closes (or through).",
       "source": "Owner, 2026-11-26",
       "validated": "2026-11-26",
       "context": "Planner (holes)",
@@ -490,6 +490,13 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Holes the reader ended early (library run s47)"
+        },
+        {
+          "date": "2026-12-01T20:00:00Z",
+          "action": "updated",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01: the mill may flatten the bottom, the user removes that operation if he wants"
         }
       ]
     },
@@ -1654,7 +1661,7 @@
       "title": "The number of clampings: Auto or chosen",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI plans at most that many: it adds sides up to it only while one makes more of the part, and what the number leaves uncut is named on its shape.",
+      "assumption": "The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI makes exactly that many. Fewer than it needs: those, what they leave uncut named on its shape. More than it needs: it plans what it needs and asks \"N anyway, or M?\"; N: the sides added are the ones that look at most of the part (inner walls first), each taking what it reaches shallower than the clampings before, from the first clamping on (its side's stock left to it to face); M: the select is set to M (the same program). A side added that still has nothing to cut (no stock on that side) is said.",
       "source": "Owner, 2026-12-01",
       "validated": "2026-12-01",
       "context": "CAM AI",
@@ -1666,6 +1673,33 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-01"
+        },
+        {
+          "date": "2026-12-01T20:00:00Z",
+          "action": "updated",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01: exactly N; more than found asks N or found and adapts"
+        }
+      ]
+    },
+    {
+      "id": "A072",
+      "title": "Chamfers no side reaches: ignored and named",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A chamfer face no straight tool along any axis reaches anywhere (one inside an undercut) is ignored: no clamping is added for it, the check accepts its own room (not its neighbours' uncut material), and a note names how many of the chamfer shape's faces that is. Decided per face: the recognizer groups chamfers of one size into one shape.",
+      "source": "Owner, 2026-12-01 (\"if there is a chamfer that the app cant ever reach from any direction then it can be ignored but mentioned\")",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01 (\"if there is a chamfer that the app cant ever reach from any direction then it can be ignored but mentioned\")"
         }
       ]
     }
