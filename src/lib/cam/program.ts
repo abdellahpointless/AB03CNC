@@ -2723,9 +2723,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // clamping reaches much shallower the clampings before leave it (faceSides, addSetup).
   const count = input.setupCount && input.setupCount >= 2 ? Math.round(input.setupCount) : undefined;
   const faceSides: number[] = [];
-  // Each such side's wall: a point on it and its box (model frame); what stands right in front of it is that side's
-  // clamping's.
-  const faceWalls = new Map<number, { at: Vec; lo: Vec; hi: Vec }>();
+  // Each such side's walls, their boxes (model frame): what stands right in front of one is that side's clamping's. All of
+  // them (a slot's back a groove splits in two is two walls).
+  const faceWalls = new Map<number, { lo: Vec; hi: Vec }[]>();
   if (exact && (!count || chosen.length < count)) {
     const axis = SIDES[pair[0]].d;
     const dotv = (u: Vec, v: Vec) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
@@ -2769,18 +2769,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const si = SIDES.findIndex((x) => dotv(x.d, f.n) > 0.999);
       if (k < 2 || si < 0 || chosen.includes(si) || !open(f, si)) continue;
       want.set(si, (want.get(si) ?? 0) + f.area);
-      // The deepest such wall seen from that side.
-      const was = faceWalls.get(si);
-      if (!was || dotv(f.at, f.n) < dotv(was.at, f.n)) {
-        const lo: Vec = [Infinity, Infinity, Infinity];
-        const hi: Vec = [-Infinity, -Infinity, -Infinity];
-        for (const t of f.tris)
-          for (let c = 0; c < 9; c++) {
-            lo[c % 3] = Math.min(lo[c % 3], tris[t * 9 + c]);
-            hi[c % 3] = Math.max(hi[c % 3], tris[t * 9 + c]);
-          }
-        faceWalls.set(si, { at: f.at, lo, hi });
-      }
+      const lo: Vec = [Infinity, Infinity, Infinity];
+      const hi: Vec = [-Infinity, -Infinity, -Infinity];
+      for (const t of f.tris)
+        for (let c = 0; c < 9; c++) {
+          lo[c % 3] = Math.min(lo[c % 3], tris[t * 9 + c]);
+          hi[c % 3] = Math.max(hi[c % 3], tris[t * 9 + c]);
+        }
+      (faceWalls.get(si) ?? faceWalls.set(si, []).get(si)!).push({ lo, hi });
     }
     for (const [si] of [...want].sort((p, q) => q[1] - p[1])) {
       if (count && chosen.length >= count) break;
@@ -3496,14 +3492,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Of those, the ones taken for walls with sharp corners (faceSides): they take over more (below).
     const laterFace = faceSides
       .filter((ci) => ci !== si && !setups.some((st) => st.side === SIDES[ci].name))
-      .map((ci) => {
-        const f = faceWalls.get(ci)!;
-        // The wall's box in this frame: its corners turned.
-        const cs = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => apply(R, [m & 1 ? f.hi[0] : f.lo[0], m & 2 ? f.hi[1] : f.lo[1], m & 4 ? f.hi[2] : f.lo[2]]).map((v, k) => v + t[k]));
-        const lo = [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k])));
-        const hi = [0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])));
-        return { d: apply(R, SIDES[ci].d), lo, hi };
-      })
+      .flatMap((ci) =>
+        faceWalls.get(ci)!.map((f) => {
+          // The wall's box in this frame: its corners turned.
+          const cs = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => apply(R, [m & 1 ? f.hi[0] : f.lo[0], m & 2 ? f.hi[1] : f.lo[1], m & 4 ? f.hi[2] : f.lo[2]]).map((v, k) => v + t[k]));
+          const lo = [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k])));
+          const hi = [0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])));
+          return { d: apply(R, SIDES[ci].d), lo, hi };
+        }),
+      )
       .filter(({ d }) => Math.abs(d[2]) < 0.01)
       .map(({ d, lo, hi }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi }))
       // Only where that clamping reaches the wall shallower than this one reaches its foot (a slot's back 4 mm in from a

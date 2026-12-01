@@ -152,6 +152,21 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(r.check.minutes).toBeLessThan(two.check.minutes);
   }, 600_000);
 
+  it('leaves a square-ended keyway to the top when the end’s clamping reaches its end deeper: that one only squares its corners', async () => {
+    // feat-open-slots: a keyway 6 wide, 5 deep, 20 long open at the X+ end, its far end square (centred: X 10..30, Y 6..12).
+    const r = await plan('feat-open-slots');
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
+    expect(r.notes.some((n) => n.key === 'sideForCorners')).toBe(true);
+    // The top mills the keyway down to its floor (5 deep from it, 20 along it from the end).
+    let floor = Infinity;
+    for (const o of r.setups[0].ops.filter((x) => x.purpose === 'rest' || x.purpose === 'rough'))
+      feedPoints(o.lines, (x, y, z) => {
+        if (x > 12 && x < 28 && y > 7 && y < 11) floor = Math.min(floor, z);
+      });
+    expect(floor).toBeLessThanOrEqual(-4.9);
+  }, 600_000);
+
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {
     const r = await plan('rule-lettered');
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
