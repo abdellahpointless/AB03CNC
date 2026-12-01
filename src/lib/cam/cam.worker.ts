@@ -36,7 +36,7 @@ export type EditRequest = { type: 'edit'; edits: Record<string, OpEdit>; order?:
 export type RestoreRequest = { type: 'restore'; plan: Plan };
 export type Plan = { input: CamInput; r: ReturnType<typeof camProgram> };
 /** One side for the hold suggestion, planned by a helper worker (the page runs several side by side): answered with 'held'. */
-export type TryRequest = { type: 'try'; model: { name: string; bytes: Uint8Array }; input: Omit<CamInput, 'tris' | 'faces' | 'live'> };
+export type TryRequest = { type: 'try'; model: { name: string; bytes: Uint8Array }; input: Omit<CamInput, 'tris' | 'faces' | 'brep' | 'live'> };
 /** The page's answer to 'tries': each side's plan good, bad, or not planned (null: a side before it was good). */
 export type TriedRequest = { type: 'tried'; good: (boolean | null)[] };
 
@@ -273,7 +273,7 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     const tries = holdTries(asked, made);
     let r = made;
     if (tries) {
-      const asks = tries.inputs.map(({ tris: _t, faces: _f, live: _l, ...q }) => q);
+      const asks = tries.inputs.map(({ tris: _t, faces: _f, brep: _b, live: _l, ...q }) => q);
       const known = asks.map((q) => held.get(triedKey(q)));
       let k = firstHeld(known);
       if (k === undefined) {

@@ -319,10 +319,12 @@ function classifyEdge(ed: BrepEdge, faces: BrepFace[]): void {
 export function matchMesh(brep: Brep, tris: ArrayLike<number>, faceOf: ArrayLike<number>, tol = 0.02): { bad: number[]; worst: number } {
   const bad: number[] = [];
   let worst = 0;
-  const count = Math.max(-1, ...Array.from(faceOf)) + 1;
+  let count = 0;
+  for (let t = 0; t < faceOf.length; t++) count = Math.max(count, faceOf[t] + 1);
   if (count !== brep.faces.length) return { bad: [...Array(Math.max(count, brep.faces.length)).keys()], worst: Infinity };
   const far = new Float64Array(count);
   for (let t = 0; t < faceOf.length; t++) {
+    if (faceOf[t] < 0) continue;
     const f = brep.faces[faceOf[t]];
     for (let k = 0; k < 3; k++) {
       const p: Vec3 = [tris[t * 9 + k * 3], tris[t * 9 + k * 3 + 1], tris[t * 9 + k * 3 + 2]];

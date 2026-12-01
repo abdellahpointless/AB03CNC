@@ -3,7 +3,7 @@
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
   "last_updated": "2026-12-01T23:59:00Z",
-  "next_id": 86,
+  "next_id": 87,
   "assumptions": [
     {
       "id": "A001",
@@ -1960,6 +1960,26 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "CAM AI, 2026-12-01; to be proven in Phase 0"
+        }
+      ]
+    },
+    {
+      "id": "A086",
+      "title": "Exact STEP faces in today's planner too",
+      "type": "assumed",
+      "tier": "WORKING",
+      "assumption": "A STEP part's planes, cylinders and cones are read from the file's own B-rep (plan/stepBrep.ts) by today's planner and the shapes list as well, not only behind the full-coverage flag: only where the file matches the mesh face for face and each face's triangles lie on its surface with the same outward side, else the fitted face stands. A part whose reading changes (a narrow chamfer strip once read as a tilted cylinder) may list one shape fewer, so shape numbers kept from before (ignored or moved shapes) can shift on it.",
+      "source": "CAM AI, 2026-12-01 (Phase 1 of the full-coverage brief): 0 radius, side or edge differences on 46 parts, one misread fixed",
+      "validated": "answer keys of every keyed test part pass both ways; the baseline before and after (Phase 1 report)",
+      "context": "CAM AI",
+      "created": "2026-12-01T23:59:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T23:59:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "exact reading is the file's truth; checked per face before use"
         }
       ]
     }

@@ -1,6 +1,6 @@
 import type { Vec } from '../toolpath';
 import { apply, type Mat3 } from '../orient';
-import type { Brep, BrepFace } from '../plan/stepBrep';
+import { distanceTo, normalAt, type Brep, type BrepFace } from '../plan/stepBrep';
 
 /*
  * The part's exact faces (step 1 of the shape engine): a STEP file gives, for each triangle, the face of the part it lies
@@ -211,6 +211,7 @@ function fit(P: ArrayLike<number>, id: number, tris: number[]): ExactFace {
  * file's frame. The axis point is put where the fit puts it (square to the axis through the origin), so lo/hi read alike.
  */
 function fromFile(P: ArrayLike<number>, f: ExactFace, b: BrepFace, shift: Vec): ExactFace {
+  if (!agrees(P, f.tris, b, shift)) return f;
   const s = b.surface;
   if (s.type === 'SP' || s.type === 'TO') return { ...f, kind: 'other', r: undefined, half: undefined, concave: undefined, span: undefined, lo: undefined, hi: undefined };
   if (s.type === 'PL') return { id: f.id, tris: f.tris, area: f.area, kind: 'plane', n: [s.axis[0] * b.sense, s.axis[1] * b.sense, s.axis[2] * b.sense], at: f.at };
@@ -228,6 +229,27 @@ function fromFile(P: ArrayLike<number>, f: ExactFace, b: BrepFace, shift: Vec): 
   const concave = b.sense < 0;
   const base = { id: f.id, tris: f.tris, area: f.area, n: axis, at, concave, ...round };
   return s.type === 'CY' ? { ...base, kind: 'cylinder', r: s.radius } : { ...base, kind: 'cone', half: ((s.semiAngle ?? 0) * 180) / Math.PI };
+}
+
+/**
+ * Whether a face's triangles are the file's face where they are (shifted): every corner on its surface (0.02 mm) and
+ * their outward side the file's (area-weighted, 0.5 at least). Else the fit stands: a hole read as a boss is a gouge.
+ */
+function agrees(P: ArrayLike<number>, tris: number[], b: BrepFace, shift: Vec): boolean {
+  let area = 0;
+  let along = 0;
+  for (const t of tris) {
+    const [p, q, s] = [corner(P, t, 0), corner(P, t, 1), corner(P, t, 2)].map((c): Vec => [c[0] - shift[0], c[1] - shift[1], c[2] - shift[2]]);
+    if ([p, q, s].some((c) => distanceTo(b.surface, c) > 0.02)) return false;
+    const x = cross(sub(q, p), sub(s, p));
+    const a = Math.hypot(x[0], x[1], x[2]) / 2;
+    if (a < 1e-12) continue;
+    const n = normalAt(b, [(p[0] + q[0] + s[0]) / 3, (p[1] + q[1] + s[1]) / 3, (p[2] + q[2] + s[2]) / 3]);
+    if (!n) continue;
+    area += a;
+    along += a * dot(unit(x), n);
+  }
+  return area > 0 && along > 0.5 * area;
 }
 
 /**

@@ -624,6 +624,14 @@ Medium confidence. Use but flag if contradicted.
 - **Validated:** not yet (Phase 0-2 to prove)
 - **Context:** CAM AI
 
+### A086: Exact STEP faces in today's planner too
+
+- **Type:** assumed
+- **Assumption:** A STEP part's planes, cylinders and cones are read from the file's own B-rep (plan/stepBrep.ts) by today's planner and the shapes list as well, not only behind the full-coverage flag: only where the file matches the mesh face for face and each face's triangles lie on its surface with the same outward side, else the fitted face stands. A part whose reading changes (a narrow chamfer strip once read as a tilted cylinder) may list one shape fewer, so shape numbers kept from before (ignored or moved shapes) can shift on it.
+- **Source:** CAM AI, 2026-12-01 (Phase 1 of the full-coverage brief): 0 radius, side or edge differences on 46 parts, one misread fixed
+- **Validated:** answer keys of every keyed test part pass both ways; the baseline before and after (Phase 1 report)
+- **Context:** CAM AI
+
 ### A069: A clamping more for faces that must face the tool
 
 - **Type:** inferred
@@ -828,3 +836,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A073 from the owner's test part: drawn arcs followed in every clamping (its notches' arcs were left 0.2 mm by a bigger mill from below, then cut from the side in steps).
 - 2026-12-01: A074 from the same part: its 45° face at a slot's mouth, beside a step, chamfered by the side clamping's graver along its whole length (it had been stepped by that clamping's end mills where the Ø8's usual pass would have cut the step).
 - 2026-12-01: A075-A085 for the owner's full-coverage brief: the owner's answers (runtime in TypeScript, 3-axis only, setups Auto or theirs, blocking gates, development vs held-out parts) ESTABLISHED, with the brief's own rules (Phase 0 first, a flag, one config); CAM AI's design choices (solver, slice cells, voxel verifier) WORKING until Phases 0-2 prove them.
+- 2026-12-01: A086, today's planner reads a STEP part's exact faces from the file where they check out (WORKING).

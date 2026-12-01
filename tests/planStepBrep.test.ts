@@ -90,6 +90,21 @@ describe('exact faces from the file in place of the fit (faces.ts)', () => {
     expect(f.lo!).toBeLessThan(f.hi!);
   });
 
+  it('keeps the fit where the file disagrees with the triangles: its sense reversed, or the triangles turned', async () => {
+    const file = 'tests/models/feat-chamfer-holes.step';
+    const bytes = new Uint8Array(readFileSync(file));
+    const { tris, faces } = await stepMesh(bytes);
+    const b = meshBrep(bytes, tris, faces)!;
+    const fit = exactFaces(tris, faces);
+    const flipped: Brep = { ...b, faces: b.faces.map((f) => ({ ...f, sense: (-f.sense) as 1 | -1 })) };
+    // Every face falls back to its fit: a hole is never read as a boss.
+    expect(exactFaces(tris, faces, flipped)).toEqual(fit);
+    // Turned a quarter about Z with the file not turned: no face on its file surface where it now is.
+    const turned = Float32Array.from(tris, (v, k) => (k % 3 === 0 ? -tris[k + 1] : k % 3 === 1 ? tris[k - 1] : v));
+    const curved = exactFaces(turned, faces, b).filter((f, i) => f.kind !== 'plane' || fit[i].kind !== 'plane');
+    expect(curved).toEqual(exactFaces(turned, faces).filter((f, i) => f.kind !== 'plane' || fit[i].kind !== 'plane'));
+  });
+
   it('gives the fit’s values to 0.002 mm and the same kinds on every test part, and moves with the triangles', async () => {
     for (const name of readdirSync('tests/models').filter((x) => x.endsWith('.step'))) {
       const bytes = new Uint8Array(readFileSync(`tests/models/${name}`));
