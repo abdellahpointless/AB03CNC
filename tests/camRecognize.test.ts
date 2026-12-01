@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
 import { recognizeFaces, type Feature, type FeatureKind } from '../src/lib/cam/recognize';
+import { exactFaces } from '../src/lib/cam/faces';
+import { meshBrep } from '../src/lib/plan/stepBrep';
 
 /*
  * The shape engine against its answer keys: every test part in tests/models with a key next to it (feat-*: drawn for
@@ -107,6 +109,15 @@ describe('shape engine (step 2): the answer keys', () => {
     const withRooms = recognizeFaces(tris, faces, undefined, { rooms: true });
     expect(withRooms.features).toEqual(r.features);
     expect(withRooms.rooms!.cells).toHaveLength(r.features.length);
+  }, 60_000);
+
+  it.each(PARTS)('%s, read with the file’s exact surfaces (as the page reads a STEP part)', async (name) => {
+    const { tris, faces, key } = await load(name);
+    const brep = meshBrep(new Uint8Array(readFileSync(`tests/models/${name}.step`)), tris, faces);
+    expect(brep, 'the B-rep matches the mesh').toBeDefined();
+    const r = recognizeFaces(tris, faces, exactFaces(tris, faces, brep));
+    const { missing, extra } = compare(r.features, key);
+    expect({ missing, extra, unexplained: r.unexplained, unowned: r.unowned }).toEqual({ missing: [], extra: [], unexplained: [], unowned: [] });
   }, 60_000);
 
   it.each(PARTS)('%s, each side up', async (name) => {

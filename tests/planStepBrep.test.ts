@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { curvature, matchMesh, normalAt, readBrep, type Brep } from '../src/lib/plan/stepBrep';
+import { curvature, matchMesh, meshBrep, normalAt, readBrep, type Brep } from '../src/lib/plan/stepBrep';
+import { exactFaces } from '../src/lib/cam/faces';
 import type { Vec3 } from '../src/lib/plan/model';
 
 /*
@@ -68,4 +69,59 @@ describe('the STEP text B-rep', () => {
     expect(brep('rnd-pocket-rim-r2').faces.some((f) => f.surface.type === 'TO')).toBe(true);
     expect(brep('feat-pockets-more').faces.some((f) => f.surface.type === 'BS')).toBe(true);
   });
+});
+
+describe('exact faces from the file in place of the fit (faces.ts)', () => {
+  it('reads a narrow chamfer strip as the cone it is where a few triangles fit a tilted cylinder', async () => {
+    const file = 'tests/models/rule-stepped-chamfer.step';
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(file)));
+    const b = meshBrep(new Uint8Array(readFileSync(file)), tris, faces)!;
+    expect(b).toBeDefined();
+    const id = 1;
+    expect(b.faces[id].surface.type).toBe('CO');
+    // Five of the face's triangles only: what a 0.3 mm chamfer round a short arc gives.
+    const own = [...faces.keys()].filter((t) => faces[t] === id).slice(0, 5);
+    const few = Int32Array.from(faces, (v, t) => (v === id && !own.includes(t) ? -1 : v));
+    expect(exactFaces(tris, few).find((f) => f.id === id)!.kind).toBe('cylinder');
+    const f = exactFaces(tris, few, b).find((g) => g.id === id)!;
+    expect(f.kind).toBe('cone');
+    expect(f.half).toBeCloseTo(45, 6);
+    expect(Math.abs(f.n[2])).toBeCloseTo(1, 9);
+    expect(f.lo!).toBeLessThan(f.hi!);
+  });
+
+  it('gives the fit’s values to 0.002 mm and the same kinds on every test part, and moves with the triangles', async () => {
+    for (const name of readdirSync('tests/models').filter((x) => x.endsWith('.step'))) {
+      const bytes = new Uint8Array(readFileSync(`tests/models/${name}`));
+      const { tris, faces } = await stepMesh(bytes);
+      const b = meshBrep(bytes, tris, faces);
+      expect(b, name).toBeDefined();
+      const fit = exactFaces(tris, faces);
+      const ex = exactFaces(tris, faces, b);
+      ex.forEach((e, i) => {
+        const g = fit[i];
+        // A flat B-spline keeps its fit (a plane); a sphere or torus is 'other' either way.
+        expect(e.kind, `${name} face ${e.id}`).toBe(g.kind);
+        if (e.kind === 'cylinder') expect(Math.abs(e.r! - g.r!), `${name} face ${e.id}`).toBeLessThan(0.002);
+        if (e.kind === 'cylinder' || e.kind === 'cone') {
+          expect(e.concave, `${name} face ${e.id}`).toBe(g.concave);
+          // The same extent along the axis (to 0.01 mm each end: a fitted axis leans a little), either way it points.
+          const s = Math.sign(e.n[0] * g.n[0] + e.n[1] * g.n[1] + e.n[2] * g.n[2]);
+          const [lo, hi] = s > 0 ? [g.lo!, g.hi!] : [-g.hi!, -g.lo!];
+          expect(Math.max(Math.abs(e.lo! - lo), Math.abs(e.hi! - hi)), `${name} face ${e.id}`).toBeLessThan(0.01);
+        }
+      });
+      // The planner's centred copy (program.ts planFor): the file's surfaces shifted with it.
+      const t: [number, number, number] = [3, -7, 11];
+      const moved = Float32Array.from(tris, (v, k) => v + t[k % 3]);
+      const shifted = exactFaces(moved, faces, b, t);
+      shifted.forEach((e, i) => {
+        if (e.kind !== 'cylinder') return;
+        const o = ex[i];
+        const d = [0, 1, 2].map((k) => e.at[k] - o.at[k] - t[k]);
+        const along = d[0] * o.n[0] + d[1] * o.n[1] + d[2] * o.n[2];
+        expect(Math.hypot(d[0] - o.n[0] * along, d[1] - o.n[1] * along, d[2] - o.n[2] * along), `${name} face ${e.id}`).toBeLessThan(1e-4);
+      });
+    }
+  }, 300_000);
 });

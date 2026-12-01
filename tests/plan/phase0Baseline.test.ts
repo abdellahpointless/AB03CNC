@@ -6,6 +6,7 @@ import { camProgram, modelShapes } from '../../src/lib/cam/program';
 import { layouts } from '../../src/lib/cam/layouts';
 import { haasTools } from '../../src/lib/defaultTools';
 import { runGates, type GateId } from '../../src/lib/verify/gates';
+import { meshBrep } from '../../src/lib/plan/stepBrep';
 import type { Feature } from '../../src/lib/cam/recognize';
 
 /*
@@ -14,7 +15,7 @@ import type { Feature } from '../../src/lib/cam/recognize';
  * (first layout that fits), the gates I1-I6 run on it, and its shapes are matched to its answer key where it has one.
  * Writes <PLAN_BASELINE>/phase0.json (per part) and phase0.md (the summary with each rate's 95 % upper bound, 3/n at zero).
  *
- *   PLAN_BASELINE=<dir> [DEV_STEP_DIR=<dir>] [ONLY=name,name] npx vitest run tests/plan/phase0Baseline.test.ts
+ *   PLAN_BASELINE=<dir> [DEV_STEP_DIR=<dir>] [ONLY=name,name] [NO_BREP=1] npx vitest run tests/plan/phase0Baseline.test.ts
  */
 const OUT = process.env.PLAN_BASELINE;
 const IDS: GateId[] = ['I1', 'I2', 'I3', 'I4', 'I5', 'I6'];
@@ -25,6 +26,8 @@ interface Row {
   set: 'synthetic' | 'dev';
   material: string;
   error?: string;
+  /** Read with the file's exact surfaces (its B-rep matched the mesh). */
+  exact?: boolean;
   ms?: number;
   minutes?: number;
   setups?: string[];
@@ -69,11 +72,15 @@ describe.skipIf(!OUT)('Phase 0 baseline (today’s planner)', () => {
       // A development part is named by its place in the list, never by its file (customer data).
       const row: Row = { part: p.set === 'dev' ? `dev-${rows.filter((r) => r.set === 'dev').length + 1}` : name, set: p.set, material: p.material };
       try {
-        const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(p.file)));
+        const bytes = new Uint8Array(readFileSync(p.file));
+        const { tris, faces } = await stepMesh(bytes);
+        // The file's exact surfaces where its B-rep matches the mesh, as the page reads a STEP part (NO_BREP: fitted only).
+        const brep = process.env.NO_BREP ? undefined : meshBrep(bytes, tris, faces);
+        row.exact = !!brep;
         const ls = layouts(tris);
         const l = ls[Math.max(0, ls.findIndex((x) => x.fits))];
         const raw = l.size.map((v, k) => Math.round((v + [4, 4, 7][k]) * 10) / 10) as [number, number, number];
-        const input = { tris, faces, material: p.material, tools: haasTools, brand: 'HAAS', raw, orient: { side: l.side, spin: l.spin } };
+        const input = { tris, faces, brep, material: p.material, tools: haasTools, brand: 'HAAS', raw, orient: { side: l.side, spin: l.spin } };
         const t0 = performance.now();
         const r = camProgram(input);
         row.ms = Math.round(performance.now() - t0);

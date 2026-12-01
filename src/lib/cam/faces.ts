@@ -1,5 +1,6 @@
 import type { Vec } from '../toolpath';
 import { apply, type Mat3 } from '../orient';
+import type { Brep, BrepFace } from '../plan/stepBrep';
 
 /*
  * The part's exact faces (step 1 of the shape engine): a STEP file gives, for each triangle, the face of the part it lies
@@ -203,11 +204,44 @@ function fit(P: ArrayLike<number>, id: number, tris: number[]): ExactFace {
   return { ...base, kind: 'other', n: mean, at: pts[0] };
 }
 
-/** The part's exact faces from its triangles and the face each lies on (-1: none). */
-export function exactFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>): ExactFace[] {
+/**
+ * A face as the STEP file gives it (stepBrep.ts), in place of its fit, where the file's surface is a plane, a cylinder or
+ * a cone (a narrow strip of few triangles fits badly: a 0.3 mm chamfer round an arc read as a tilted cylinder); a
+ * sphere or torus is 'other'; a B-spline keeps its fit (a flat one fits a plane). `shift`: the triangles' offset from the
+ * file's frame. The axis point is put where the fit puts it (square to the axis through the origin), so lo/hi read alike.
+ */
+function fromFile(P: ArrayLike<number>, f: ExactFace, b: BrepFace, shift: Vec): ExactFace {
+  const s = b.surface;
+  if (s.type === 'SP' || s.type === 'TO') return { ...f, kind: 'other', r: undefined, half: undefined, concave: undefined, span: undefined, lo: undefined, hi: undefined };
+  if (s.type === 'PL') return { id: f.id, tris: f.tris, area: f.area, kind: 'plane', n: [s.axis[0] * b.sense, s.axis[1] * b.sense, s.axis[2] * b.sense], at: f.at };
+  if (s.type === 'CY' ? !s.radius : s.type !== 'CO') return f;
+  const axis = unit(s.axis);
+  const o: Vec = [s.origin[0] + shift[0], s.origin[1] + shift[1], s.origin[2] + shift[2]];
+  const h = dot(o, axis);
+  const at: Vec = [o[0] - axis[0] * h, o[1] - axis[1] * h, o[2] - axis[2] * h];
+  const u = unit(Math.abs(axis[0]) < 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
+  const w = cross(axis, u);
+  const pts = f.tris.flatMap((t) => [corner(P, t, 0), corner(P, t, 1), corner(P, t, 2)]);
+  const along = pts.map((p) => dot(sub(p, at), axis));
+  const round = { span: spanOf(pts.map((p) => Math.atan2(dot(sub(p, at), w), dot(sub(p, at), u)))), lo: Math.min(...along), hi: Math.max(...along) };
+  // Against the surface's own normal (away from the axis): the material outside it, a hole or a countersink.
+  const concave = b.sense < 0;
+  const base = { id: f.id, tris: f.tris, area: f.area, n: axis, at, concave, ...round };
+  return s.type === 'CY' ? { ...base, kind: 'cylinder', r: s.radius } : { ...base, kind: 'cone', half: ((s.semiAngle ?? 0) * 180) / Math.PI };
+}
+
+/**
+ * The part's exact faces from its triangles and the face each lies on (-1: none); with the STEP file's B-rep (read and
+ * checked against these triangles: stepBrep.ts matchMesh), its exact surfaces where it has them.
+ */
+export function exactFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, brep?: Brep, shift: Vec = [0, 0, 0]): ExactFace[] {
   const by = new Map<number, number[]>();
   for (let t = 0; t < faceOf.length; t++) if (faceOf[t] >= 0) (by.get(faceOf[t]) ?? by.set(faceOf[t], []).get(faceOf[t])!).push(t);
-  return [...by].sort((a, b) => a[0] - b[0]).map(([id, tris]) => fit(P, id, tris));
+  return [...by].sort((a, b) => a[0] - b[0]).map(([id, tris]) => {
+    const f = fit(P, id, tris);
+    const b = brep?.faces[id];
+    return b ? fromFile(P, f, b, shift) : f;
+  });
 }
 
 /** One exact face, fitted (a click on it: exactFaces fits them all). */

@@ -10,8 +10,10 @@ import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
+import { exactFaces } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type FeatureKind } from './recognize';
 import { bounds } from './geom';
+import { meshBrep, type Brep } from '../plan/stepBrep';
 import { pdfInfo } from '../pdfTitle';
 import { partTypeOf, type PartType } from './partType';
 
@@ -205,15 +207,19 @@ function firstHeld(good: (boolean | null | undefined)[]): number | undefined {
 }
 
 /** The last model read, read once: the same file again is the same model (and its shapes' order). */
-let read: { bytes: Uint8Array; mesh: Awaited<ReturnType<typeof readMesh>> } | null = null;
-async function meshOf(bytes: Uint8Array): Promise<Awaited<ReturnType<typeof readMesh>>> {
+type Mesh = Awaited<ReturnType<typeof readMesh>>;
+/** A model as read, with a STEP file's exact B-rep when it matches the mesh (exact faces: faces.ts). */
+type Read = Exclude<Mesh, { error: unknown }> & { brep?: Brep };
+let read: { bytes: Uint8Array; mesh: Read | { error: ModelError } } | null = null;
+async function meshOf(bytes: Uint8Array): Promise<Read | { error: ModelError }> {
   if (read && read.bytes.length === bytes.length && read.bytes.every((b, i) => b === bytes[i])) return read.mesh;
   // Another part: nothing kept for the last one will be asked again.
   forgetPlans();
   last = null;
   held.clear();
   rememberCarves(true);
-  read = { bytes: bytes.slice(), mesh: await readMesh(bytes) };
+  const mesh = await readMesh(bytes);
+  read = { bytes: bytes.slice(), mesh: 'error' in mesh || !mesh.faces ? mesh : { ...mesh, brep: meshBrep(bytes, mesh.tris, mesh.faces) } };
   return read.mesh;
 }
 
@@ -225,7 +231,7 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
       const mesh = await meshOf(e.data.model.bytes);
       rememberCarves(false);
       if ('error' in mesh) return post({ type: 'held', good: null });
-      return post({ type: 'held', good: goodPlan(camProgram({ ...e.data.input, tris: mesh.tris, faces: mesh.faces })) });
+      return post({ type: 'held', good: goodPlan(camProgram({ ...e.data.input, tris: mesh.tris, faces: mesh.faces, brep: mesh.brep })) });
     } catch {
       // Out of memory, say: the main worker plans this side itself.
       return post({ type: 'held', good: null });
@@ -258,10 +264,10 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     // A STEP model's exact faces too (faces.ts): its holes are taken from them.
     const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
-    const { tris, faces } = mesh;
+    const { tris, faces, brep } = mesh;
     post({ type: 'progress', done: 0, of: 3 });
     // The operator's shape edits as the planner takes them (shapeEditsOf), kept so for hand edits' checks too.
-    const asked = shapeEditsOf({ ...input, tris, faces });
+    const asked = shapeEditsOf({ ...input, tris, faces, brep });
     const made = camProgram({ ...asked, noSuggest: true, live: (ev) => post({ type: 'live', e: ev }) }, (done, of) => post({ type: 'progress', done, of }));
     // The hold suggestion (camProgram does it in turn): the sides not planned before for this part, side by side by the page.
     const tries = holdTries(asked, made);
@@ -356,12 +362,12 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
   try {
     const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
-    const { tris, faces } = mesh;
+    const { tris, faces, brep } = mesh;
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
     let features: ShapeRow[] | null = null;
     try {
       if (faces) {
-        const found = recognizeFaces(tris, faces).features;
+        const found = recognizeFaces(tris, faces, exactFaces(tris, faces, brep)).features;
         const box = bounds(tris);
         features = found.map((f, i) => {
           const stack = shapeStack(found, i);

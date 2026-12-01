@@ -11,6 +11,7 @@ import { turnPhrase } from '../fixTurns';
 import { faceText, FONTS, textOk, textStrokes, type FontName } from './strokeFont';
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
 import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
+import type { Brep } from '../plan/stepBrep';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
 import { area, bounds, components, difference, dragged, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
@@ -99,6 +100,9 @@ export interface CamInput {
   /** You (2026-12-01): asked for setupCount even though CAM AI needs fewer (it said so: setupsFewer): it makes that many,
    * the sides it adds taking what they reach better (from the first clamping on: their side's stock). */
   setupForce?: boolean;
+  /** A STEP model's exact B-rep (plan/stepBrep.ts), read from its text and checked face for face against `faces`: its
+   * exact planes, cylinders and cones in place of the ones fitted to the triangles. */
+  brep?: Brep;
   /** The full-coverage planner (the owner's brief, A078): off, today's planner plans; on, the new one, once it passes every gate. */
   fullCoverage?: boolean;
   /** Shapes (recognize.ts order) the user split between clampings on purpose: the wrong-setup gate (I2) lets them. */
@@ -2291,7 +2295,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
 function roundNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[] {
   const shapes = modelShapes(input);
   if (!shapes?.some((f) => f.kind === 'round') || !input.faces) return [];
-  const exact = new Map(exactFaces(input.tris, input.faces).map((e) => [e.id, e]));
+  const exact = new Map(exactFaces(input.tris, input.faces, input.brep).map((e) => [e.id, e]));
   // Made by the corner-rounding mill, or by the ball end mill along it (A054: its faces among the slopes it finished).
   const done = new Set(r.setups.flatMap((s) => [...(s.rounded ?? []), ...(s.sloped ?? [])]));
   // The rim of a shape left as it is (ignored: a pocket never cut) has no edge to round.
@@ -2315,7 +2319,7 @@ const shapesOf = new WeakMap<Int32Array, Feature[]>();
 export function modelShapes(input: CamInput): Feature[] | undefined {
   const f = input.faces;
   if (!f || f.length !== input.tris.length / 9) return undefined;
-  return shapesOf.get(f) ?? shapesOf.set(f, recognizeFaces(input.tris, f).features).get(f)!;
+  return shapesOf.get(f) ?? shapesOf.set(f, recognizeFaces(input.tris, f, exactFaces(input.tris, f, input.brep)).features).get(f)!;
 }
 
 /** A STEP model's shapes' triangles, in their order (step 4: which clampings cut each). */
@@ -2336,7 +2340,7 @@ const trisOf = new WeakMap<Int32Array, number[][]>();
 function modelRooms(input: CamInput): Recognition['rooms'] {
   const f = input.faces;
   if (!f || f.length !== input.tris.length / 9) return undefined;
-  if (!roomsOf.has(f)) roomsOf.set(f, recognizeFaces(input.tris, f, undefined, { rooms: true }).rooms);
+  if (!roomsOf.has(f)) roomsOf.set(f, recognizeFaces(input.tris, f, exactFaces(input.tris, f, input.brep), { rooms: true }).rooms);
   return roomsOf.get(f);
 }
 const roomsOf = new WeakMap<Int32Array, Recognition['rooms']>();
@@ -2785,7 +2789,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
   };
   const spun = (si: number) => (first >= 0 && SIDES[si].d[thin] !== 0 ? !!input.orient?.spin : across(si));
   // A STEP model's exact faces (faces.ts): its holes taken from them, exact.
-  const exact = input.faces && input.faces.length === tris.length / 9 ? exactFaces(tris, input.faces) : undefined;
+  const exact = input.faces && input.faces.length === tris.length / 9 ? exactFaces(tris, input.faces, input.brep, c0) : undefined;
   // Which of them meet in inside corners (a slope next to a wall is left: the ball would cut into the wall).
   const edges = exact && input.faces ? faceEdges(tris, input.faces) : [];
   // Its shapes (recognize.ts): its holes taken from them (phase 3).

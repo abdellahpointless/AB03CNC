@@ -351,3 +351,16 @@ export function distanceTo(s: BrepSurface, p: Vec3): number {
   if (s.type === 'TO') return Math.abs(Math.hypot(radial - (s.major ?? 0), h) - (s.radius ?? 0));
   return 0;
 }
+
+/**
+ * A STEP file's B-rep when it is its mesh's face for face (matchMesh), else undefined: its faces are then fitted to the
+ * triangles as before. Never throws: a file this reader does not follow is only meshed.
+ */
+export function meshBrep(bytes: Uint8Array, tris: ArrayLike<number>, faceOf: ArrayLike<number>): Brep | undefined {
+  try {
+    const b = readBrep(new TextDecoder('latin1').decode(bytes));
+    return b && !matchMesh(b, tris, faceOf).bad.length ? b : undefined;
+  } catch {
+    return undefined;
+  }
+}
