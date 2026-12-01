@@ -617,7 +617,7 @@ const cam = {
       pickStep: 'Pick in the simulation where it rests',
       pickCancel: 'Stop picking',
       pickHint: 'Click the part anywhere in the simulation: the face under that point (a flange’s underside under its top) lights up and the part sits on the parallels by it, its body hanging between them.',
-      pickDown: 'It cannot rest on the parallels by that face: they need a face wider than the body under it on both jaws’ sides, 3 to 43 mm over its bottom.',
+      pickDown: 'It cannot rest on the parallels by that face: they need a face wider than the body under it on two opposite sides, 3 to 43 mm over its bottom.',
       pickHeight: 'No parallels hold it by that face: the jaws need 3 mm of it and its body must stay clear of the vise’s floor.',
       pickRoom: 'No parallel finds room under that face (2 mm wide at the least, 0.5 mm off the body hanging between them).',
       restOn: 'On the face {{mm}} mm under the top',

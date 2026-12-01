@@ -2682,7 +2682,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       const hold: Hold = { cale: made.cales.includes(made.cale) ? made.cale : (made.cales.find((c) => c > 0) ?? made.cale) };
       return later[i] && sameHold(hold, later[i]) ? undefined : askLater(i, hold, laterX[i] ?? {});
     }
-    const d = made.jaws.map((j) => j.depth).sort((p, q) => Math.abs(p - r.depth) - Math.abs(q - r.depth))[0];
+    const d = [...(made.stepLedges ?? made.jaws.map((j) => j.depth))].sort((p, q) => Math.abs(p - r.depth) - Math.abs(q - r.depth))[0];
     if (d === undefined || Math.abs(d - r.depth) > 0.5) return setPickBad(t('camAi.hold.pickDown'));
     if (r.cale === null) return setPickBad(t('camAi.hold.pickHeight'));
     if (!r.room) return setPickBad(t('camAi.hold.pickRoom'));

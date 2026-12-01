@@ -271,6 +271,8 @@ export interface CamSetup {
   onJaw?: number;
   /** The faces it could rest on the jaw tops by here (depth under Z0, mm): wider than the body the jaws grip below them. */
   ledges: number[];
+  /** The faces a step the operator picks may be (stepLedges): those, and those wider across X only. */
+  stepLedges?: number[];
   /** Resting on the parallels by the step this deep under Z0 ("UNTERLAGE IN EP"), its body hanging between them. */
   step?: number;
   /** The steps it could rest on the parallels by here (depth under Z0) and the parallels each takes. */
@@ -1440,8 +1442,9 @@ function extent(r: Region): { lo: P2; hi: P2 } | null {
  * part is gripped below it"), as depths under Z0: a face of the part looking down, 3 to 43 mm over the stock's bottom
  * (its body never reaches the table) and 0.5 mm or more under Z0 (the jaw tops' rule), with what stands just over it
  * wider than the body under it by 1 mm or more on both held sides, and that body's held faces the same from its bottom up.
+ * k: the held sides across Y as the part lies, or across X (a step the parallels take with the part turned a quarter).
  */
-function ledgesOf(P: Float32Array, left: Left, sb: { lo: Vec; hi: Vec }): number[] {
+function ledgesOf(P: Float32Array, left: Left, sb: { lo: Vec; hi: Vec }, k: 0 | 1 = 1): number[] {
   const zs = new Set<number>();
   for (let i = 0; i < P.length; i += 9) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = P.subarray(i, i + 9);
@@ -1457,7 +1460,7 @@ function ledgesOf(P: Float32Array, left: Left, sb: { lo: Vec; hi: Vec }): number
       const gap = Math.max(0.6, 2 * left.skin);
       const below = extent(left.at(z - gap - 0.5, z - gap));
       const above = extent(left.at(z + gap, z + gap + 0.5));
-      return !!below && !!above && Math.abs(below.lo[1] - e3.lo[1]) <= 0.2 && Math.abs(below.hi[1] - e3.hi[1]) <= 0.2 && above.lo[1] <= below.lo[1] - 1 && above.hi[1] >= below.hi[1] + 1;
+      return !!below && !!above && Math.abs(below.lo[k] - e3.lo[k]) <= 0.2 && Math.abs(below.hi[k] - e3.hi[k]) <= 0.2 && above.lo[k] <= below.lo[k] - 1 && above.hi[k] >= below.hi[k] + 1;
     })
     .map((z) => Math.round(-z * 100) / 100)
     .sort((a, b) => a - b);
@@ -1483,7 +1486,8 @@ function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, P: Float32Array, z: numbe
   if (w < 2 || body.lo[k] < over.lo[k] + 0.3 + w + 0.5 || body.hi[k] > over.hi[k] - 0.3 - w - 0.5) return null;
   const strips = [over.lo[k] + 0.3, over.hi[k] - 0.3 - w].map((a) => (k === 1 ? rect(over.lo[0], a, over.hi[0], a + w) : rect(a, over.lo[1], a + w, over.hi[1])));
   // shortcut: 85 % of each parallel under the step bears it (holes and rounded ends of a flange over them); the shop's own figure unknown.
-  if (!strips.every((st) => area(intersection(left.at(z, z + 0.3), st)) >= 0.85 * area(st))) return null;
+  // On a step the operator picked, half (a flange's counterbored holes over them).
+  if (!strips.every((st) => area(intersection(left.at(z, z + 0.3), st)) >= (asked ? 0.5 : 0.85) * area(st))) return null;
   // The deepest this clamping still cuts under the step (stock more than the grid's own edge round the part): the floor
   // 5 mm under it. CAM AI's own choice takes the body's bottom whatever (A066: what is cut, only on a step picked).
   let deepest = -sb.lo[2];
@@ -2958,6 +2962,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const cales = allowedCales(stockH, sb.lo[2], !setups.length ? H : undefined, gap);
     // The faces it could rest on the jaw tops by: never in the first clamping (the raw block has none).
     const ledges = setups.length ? ledgesOf(P, left, sb) : [];
+    // The faces a step the operator picks may be (you, 2026-12-01): those, and those wider only across X (the parallels
+    // then under it with the part turned a quarter: a seal cage's flange ends, its teeth between).
+    const stepLedges = setups.length ? [...new Set([...ledges, ...ledgesOf(P, left, sb, 0)])].sort((p, q) => p - q) : [];
     // The designer's choices for this clamping (choiceIndex).
     const choiceAt = choiceIndex(si);
     const jawAsked = input.jawRests?.[choiceAt] ?? undefined;
@@ -2988,7 +2995,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     let quarterForStep = false;
     if (setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
       if (stepAsked !== undefined) {
-        const d = ledges.find((x) => Math.abs(x - stepAsked) < 0.05);
+        const d = stepLedges.find((x) => Math.abs(x - stepAsked) < 0.05);
         let fit = d !== undefined ? stepFit(left, sb, P, -d, 1, stepCale, true) : null;
         // The parallels asked for do not hold it on that step (its body under the vise's floor, or no grip): on CAM AI's.
         if (!fit && d !== undefined && stepCale !== undefined && (fit = stepFit(left, sb, P, -d, 1, undefined, true))) notes.push({ key: 'stepCaleRefused', setup: setups.length + 1, cale: stepCale, d });
@@ -4306,7 +4313,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     walls.push(...mine.map((w) => ({ R, t, ...w })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
     const viseIn = { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact: contact!, squeeze, left: sb.lo[0] - spacerX, limits, floor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, stepLedges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);

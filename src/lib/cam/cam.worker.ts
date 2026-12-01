@@ -129,6 +129,8 @@ export interface CamSummary {
     /** Resting on the parallels by a step this deep under Z0 ("UNTERLAGE IN EP"), and the steps it could rest by here. */
     step?: number;
     steps: { depth: number; cale: number }[];
+    /** The faces a rest picked on the part may be (depth under Z0): the jaw-top faces and those wider across X only. */
+    stepLedges?: number[];
     /** learned: cutting data from the shop's templates or programs (false: a careful default). */
     ops: {
       /** The operation's name in the program (CamInput.skip removes by it). */
@@ -421,6 +423,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
       jaws: s.vise ? s.ledges.map((d) => ({ depth: d, cale: JAW - (-d - (s.bottom ?? s.vise!.floor + s.cale)) })) : [],
       ...(s.step !== undefined ? { step: s.step } : {}),
       steps: s.steps ?? [],
+      stepLedges: s.stepLedges ?? s.ledges,
       zones: s.zones,
       box: s.box,
       contact: s.contact,

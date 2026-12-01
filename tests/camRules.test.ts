@@ -5,6 +5,7 @@ import { camProgram, gougeOf, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
+import { heightPart } from './heightPart';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
@@ -113,6 +114,22 @@ describe('planner rules (you, 2026-11-30)', () => {
     const no = await plan('step-t-stem', { steps: [null, 6], stepCales: [null, 30] });
     expect(no.notes).toContainEqual(expect.objectContaining({ key: 'stepCaleRefused', setup: 2, cale: 30, d: 6 }));
     expect(no.setups[1].notes.join(' ')).toMatch(/4\d MM UNTERLAGE IN EP 6 MM/);
+  }, 600_000);
+
+  it('rests a later clamping by a flange wider only at its ends when that face is picked: turned a quarter, parallels each end (A064)', async () => {
+    // A plate 60 x 20 x 6 with a body 30 x 20 standing 20 on it across its whole width: turned over, the plate is a
+    // flange 15 mm past the body at each end in X only (a seal cage's, its teeth along the long sides).
+    const tris = heightPart(Array.from({ length: 20 }, () => Array.from({ length: 60 }, (_, i) => (i >= 15 && i < 45 ? 26 : 6))));
+    const base = { tris, material: 'ALU', tools: haasTools, brand: 'HAAS', raw: [64, 24, 33] as [number, number, number], orient: { side: 'Z+', spin: false } };
+    const picked = camProgram({ ...base, steps: [null, 6] });
+    expect(picked.notes.some((n) => n.key === 'stepRefused')).toBe(false);
+    const second = picked.setups[1].notes.join(' ');
+    expect(second).toMatch(/MM UNTERLAGE IN EP 6 MM/);
+    expect(second).toMatch(/90 GRAD UM Z/);
+    expect(picked.check.collisions).toBe(0);
+    expect(gougeOf(picked.check)).toBe(0);
+    // Not picked, CAM AI's own hold is as before: no step only an end has.
+    expect(camProgram(base).setups[1].notes.join(' ')).not.toMatch(/IN EP 6 MM/);
   }, 600_000);
 
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {
