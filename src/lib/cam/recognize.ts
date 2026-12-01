@@ -620,8 +620,6 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       const h = apply(R, f.at)[2];
       if (h < top - 0.005 && !heights.some((x) => Math.abs(x - h) < 0.005)) heights.push(h);
     }
-    heights.sort((a, b) => b - a);
-    const levels = [...heights, bot];
     // The holes along this side's axis, in this frame (their discs, and how high their walls stand).
     const [i0, j0] = others(k);
     const discs = holeDiscs.filter((d) => d.k === k).map((d) => {
@@ -635,7 +633,11 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       const [a, b] = [at(d.lo), at(d.hi)];
       return { c: [a[0], a[1]] as P2, r: d.r, lo: Math.min(a[2], b[2]), hi: Math.max(a[2], b[2]), D: circle([a[0], a[1]], d.r) };
     });
-    const allDiscs = discs.length ? union(discs.flatMap((d) => d.D)) : [];
+    // Where a hole from the other side ends inside the part, a level too: what opens down to it from here (a slot
+    // into its flat end) is a room of its own, not the hole's.
+    for (const d of discs) if (d.hi < top - 0.005 && d.hi > bot + 0.005 && !heights.some((x) => Math.abs(x - d.hi) < 0.005)) heights.push(d.hi);
+    heights.sort((a, b) => b - a);
+    const levels = [...heights, bot];
     // The fillets in this frame: curved faces hollow toward the air, looking up, from their foot (a floor height) up;
     // and a pocket's drafted walls (flat, leaning back, looking up). A slope's foot is on no floor.
     const fillets = faces.filter((f) => (f.kind === 'plane' ? apply(R, f.n)[2] > 1e-3 && apply(R, f.n)[2] <= 0.5 : f.kind === 'other' ? hollow(T, f) : !!f.concave) && f.tris.every((t) => normalZ(T, t) > -1e-3)).map((f) => {
@@ -648,13 +650,22 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       // A drafted wall (30° off upright at most) leans back from its floor however high it runs; a fillet stays under the next floor.
       const skip = new Set(fillets.filter((x) => Math.abs(x.lo - h) < 0.01 && (x.wall || x.hi <= above + 0.01)).flatMap((x) => x.f.tris));
       const A = clean(difference(B, shadow(T, h + EPS, skip)));
-      // A piece all inside holes' discs is those holes'.
-      for (const K of components(A)) if (area(K) > 0.05) pieces.push({ h, K, disc: !!discs.length && area(difference(K, allDiscs)) < 0.05 + 0.01 * area(K), open: A });
+      // A piece all inside holes' discs is those holes', where their walls stand over it.
+      const standing = discs.filter((d) => d.hi > h + 0.01);
+      const allDiscs = standing.length ? union(standing.flatMap((d) => d.D)) : [];
+      for (const K of components(A)) if (area(K) > 0.05) pieces.push({ h, K, disc: !!standing.length && area(difference(K, allDiscs)) < 0.05 + 0.01 * area(K), open: A });
     });
     const mine: Rec[] = [];
     for (const p of pieces) {
       if (p.disc) continue;
-      const deeper = pieces.filter((q) => q.h < p.h - 0.001 && !q.disc).map((q) => q.K);
+      // A deeper piece's room, less the discs of holes that stand on its floor but end under this one (over a hole's
+      // end, what opens to it from here is this piece's, not the deeper one's).
+      const deeper = pieces
+        .filter((q) => q.h < p.h - 0.001 && !q.disc)
+        .map((q) => {
+          const ends = discs.filter((d) => d.hi > q.h + 0.01 && d.lo < q.h + 0.01 && d.hi <= p.h + 0.01);
+          return ends.length ? difference(q.K, union(ends.flatMap((d) => d.D))) : q.K;
+        });
       const walled = discs.filter((d) => d.hi > p.h + 0.01 && d.lo < p.h + 0.01).flatMap((d) => d.D);
       const take = [...deeper.flat(), ...walled];
       const own = clean(take.length ? difference(p.K, union(take)) : p.K);
