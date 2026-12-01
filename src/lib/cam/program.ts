@@ -101,6 +101,8 @@ export interface CamInput {
   setupForce?: boolean;
   /** The full-coverage planner (the owner's brief, A078): off, today's planner plans; on, the new one, once it passes every gate. */
   fullCoverage?: boolean;
+  /** Shapes (recognize.ts order) the user split between clampings on purpose: the wrong-setup gate (I2) lets them. */
+  splitShapes?: number[];
   /** You (A055): text the operator typed, engraved with the 90° graver on the face it was put on. */
   texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */

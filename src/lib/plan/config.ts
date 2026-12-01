@@ -38,7 +38,7 @@ export interface PlannerConfig {
    * reported. The brief's 0.001 mm³ is below what the simulation can see.
    */
   gougeBlockMm: number;
-  /** A drill may go this far past where its hole ends (its tip apart) into material that is removed anyway (mm). */
+  /** A tool may go this far under the part's bottom (a drill: its tip apart): the shop's 1 mm over a parallel (H7). */
   breakthroughMm: number;
 }
 
@@ -64,7 +64,7 @@ export const PLANNER_DEFAULTS: PlannerConfig = {
   voxelMm: { planning: 0.3, verify: 0.08 },
   holderDefault: { diaMm: 40, gaugeMm: 25 },
   gougeBlockMm: 0.02,
-  breakthroughMm: 0.5,
+  breakthroughMm: 1,
 };
 
 type Partial2<T> = { [K in keyof T]?: T[K] extends object ? Partial<T[K]> : T[K] };
