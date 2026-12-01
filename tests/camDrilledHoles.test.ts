@@ -4,8 +4,8 @@ import type { CamSetup } from '../src/lib/cam/program';
 import { plateWithBlindHole, plateWithCounterbore, plateWithHoles } from './heightPart';
 import { haasTools } from '../src/lib/defaultTools';
 
-// You: no end mill in a hole a drill already made (drilled at its own Ø): not to mill it again, not to make its
-// bottom flush. A counterbore is made by an end mill, no drill of its Ø, after its smaller hole is drilled.
+// You: no end mill in a hole a drill already made (drilled at its own Ø): not to mill it again. A flat bottom is
+// flattened after the drill (you, 2026-12-01: the operator removes that operation to leave the point). A counterbore is made by an end mill, no drill of its Ø, after its smaller hole is drilled.
 
 /** The mills' feed points inside a hole (the mill wholly in it), per hole, in clamping `i`. */
 function millsIn(s: CamSetup, holes: { c: [number, number]; d: number }[]) {
@@ -39,12 +39,15 @@ describe('a hole a drill made', () => {
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
   }, 600_000);
 
-  it('leaves the drill\'s point at a flat-bottomed blind hole: no end mill makes its bottom flush', () => {
-    // A Ø1.5 hole 6 deep, drawn flat: the Ø1.5 drill's tip at its bottom, the point left (the engineers' way).
+  it('flattens a flat-bottomed blind hole\'s bottom with an end mill after the drill (you, 2026-12-01), never under it', () => {
+    // A Ø1.5 hole 6 deep, drawn flat: the Ø1.5 drill's tip at its bottom, then a smaller end mill takes the point.
     const tris = plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 1.5, depth: 6, point: false });
     const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z+', spin: false } });
     expect(r.setups[0].ops.some((o) => o.kind === 'drill' && o.purpose === 'drill' && o.tool.diameter === 1.5)).toBe(true);
-    expect(millsIn(r.setups[0], [{ c: [0, 0], d: 1.5 }])).toEqual([[]]);
+    const [inHole] = millsIn(r.setups[0], [{ c: [0, 0], d: 1.5 }]);
+    expect(inHole.length).toBeGreaterThan(0);
+    expect(Math.min(...inHole.map((l) => Number(l.match(/Z(-?[\d.]+)/)![1])))).toBeGreaterThanOrEqual(-6.001);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
   }, 600_000);
 
   it('makes a counterbore with an end mill after its hole is drilled, never with a drill of its Ø', () => {

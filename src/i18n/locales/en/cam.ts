@@ -744,6 +744,7 @@ const cam = {
       round: 'Rounding the edges with a corner-rounding mill',
       engrave: 'Engraving the lettering',
       slope: 'Finishing the slopes with a ball end mill',
+      flatten: 'Flattening the drilled holes’ bottoms (remove it to leave the drill’s point)',
     },
     zone: {
       contour: 'Precise contour',
@@ -804,6 +805,7 @@ const cam = {
       holdOther: 'No good way of holding the part in clamping {{setup}} with this side up first (the vise does not hold it). Put {{side}} up first: every clamping is then held in the vise.',
       shapeLeft: '{{shape}} {{size}} (from {{side}}): {{mm3}} mm³ of it is not cut. Check the plan or the model.',
       shapeNoReach: '{{shape}} {{size}}: no straight tool along an axis reaches it (it needs the part tilted or a 5th axis): {{mm3}} mm³ not cut.',
+      chamferIgnored: '{{shape}} {{size}} ({{count}} of its {{of}} faces): no tool reaches them from any side, so they are ignored: those edges stay as the cuts round them leave them.',
       roundLeft: '{{shape}} {{size}} (from {{side}}): not made by the program (rounded on part of an edge only, or no corner-rounding mill for it): about {{mm3}} mm³ left sharp. Round it by hand.',
       textOff: 'Text {{index}} (on {{side}}): not engraved. The face under it is not flat all along it, something of the part stands over it, or there is no 90° graver. Move it or make it smaller',
       sideEmpty: 'Nothing left to cut with {{side}} up: no clamping made for it, CAM AI chose the side instead',

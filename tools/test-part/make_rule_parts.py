@@ -12,6 +12,9 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-side-slot  40 x 12 x 15. A slot 16 wide, 4 deep in from its Y- face, through its height, its back corners square
                   (no round): from the top or the bottom an end mill leaves its radius there, so a clamping facing that
                   wall makes it. A Ø3.6 hole through the top beside it (a Ø3.5 drill drills it).
+  rule-hidden-chamfer 60 x 30 x 20. A T-slot closed at both ends (neck 6 wide from the top, wings 14 wide, 6 high, 8 over
+                  the bottom); the wings' outer bottom corners filled 1 mm at 45°: chamfers under the lips no straight tool
+                  along any axis reaches (ignored, named); the top's two long outer edges 1 mm too (reached from the top).
   rule-edge-r5    40 x 30 x 20. One top edge (the Y+ one along X) rounded R5: the corner-radius mill makes it from the top.
   rule-lettered   60 x 30 x 8. Block letters "T", "L" and "1" 5 high, strokes 0.6 wide, 0.3 deep on the top; a pocket
                   20 x 10, 3 deep, with "17" 3 high, 0.2 deep on its floor; a seal groove 1.5 wide 1 deep round the
@@ -22,7 +25,7 @@ Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default
 """
 import sys
 from pathlib import Path
-from build123d import Align, Axis, Box, BuildSketch, Circle, Cylinder, Locations, Plane, Pos, Rectangle, export_step, extrude, fillet, Unit
+from build123d import Align, Axis, Box, BuildSketch, Circle, Cylinder, Locations, Plane, Pos, Rectangle, chamfer, export_step, extrude, fillet, Unit
 
 LO = (Align.MIN, Align.MIN, Align.MIN)
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / 'tests' / 'models'
@@ -60,6 +63,14 @@ def side_slot():
     return p
 
 
+def hidden_chamfer():
+    p = Box(60, 30, 20, align=LO) - Pos(10, 12, 8) * Box(40, 6, 13, align=LO) - Pos(10, 8, 8) * Box(40, 14, 6, align=LO)
+    e = [x for x in p.edges().filter_by(Axis.X) if abs(x.center().Z - 8) < 1e-6 and min(abs(x.center().Y - 8), abs(x.center().Y - 22)) < 1e-6]
+    # And the outline's top edges along X, 1 mm too: reached from the top (one chamfer shape with the hidden ones).
+    e += [x for x in p.edges().filter_by(Axis.X) if abs(x.center().Z - 20) < 1e-6 and min(abs(x.center().Y), abs(x.center().Y - 30)) < 1e-6]
+    return chamfer(e, length=1)
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -94,7 +105,7 @@ def lettered():
     return p
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

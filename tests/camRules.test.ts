@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram, gougeOf, type CamInput } from '../src/lib/cam/program';
+import { camProgram, gougeOf, unreachedChamfers, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
@@ -165,6 +165,16 @@ describe('planner rules (you, 2026-11-30)', () => {
         if (x > 12 && x < 28 && y > 7 && y < 11) floor = Math.min(floor, z);
       });
     expect(floor).toBeLessThanOrEqual(-4.9);
+  }, 600_000);
+
+  it('ignores a chamfer no tool reaches from any side and names it; a chamfer a side reaches is not ignored (you, 2026-12-01)', async () => {
+    // Two inside a closed T-slot's wings, under its lips: no straight tool along any axis comes at them. Two more of the
+    // same size on the top's outer edges, which the top reaches: one chamfer shape of 4 faces.
+    const r = await plan('rule-hidden-chamfer');
+    const ignored = r.notes.filter((n) => n.key === 'chamferIgnored');
+    expect(ignored).toEqual([expect.objectContaining({ shape: 'chamfer', count: 2, of: 4 })]);
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-chamfer-slot.step')));
+    expect(unreachedChamfers({ tris, faces, material: 'POM', tools: haasTools, brand: 'HAAS', raw: [1, 1, 1] })).toEqual([]);
   }, 600_000);
 
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {

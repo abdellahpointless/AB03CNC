@@ -747,6 +747,7 @@ const cam: Translation<typeof en> = {
       round: 'Kenarları köşe yuvarlama frezesiyle yuvarlatma',
       engrave: 'Yazının kazınması',
       slope: 'Eğimlerin küresel frezeyle bitirilmesi',
+      flatten: 'Delinmiş deliklerin tabanını düzleme (matkap ucunun izini bırakmak için kaldırın)',
     },
     zone: {
       contour: 'Hassas kontur',
@@ -807,6 +808,7 @@ const cam: Translation<typeof en> = {
       holdOther: 'Bu taraf önce yukarıdayken {{setup}}. bağlamada parçayı tutmanın iyi bir yolu yok (mengene tutamıyor). Önce {{side}} yukarı gelsin: o zaman her bağlama mengenede tutulur.',
       shapeLeft: '{{shape}} {{size}} ({{side}} tarafından): {{mm3}} mm³ kesilmedi. Planı ya da modeli kontrol edin.',
       shapeNoReach: '{{shape}} {{size}}: hiçbir eksende düz bir takım ona ulaşamıyor (parça eğik bağlanmalı ya da 5. eksen gerekir): {{mm3}} mm³ kesilmedi.',
+      chamferIgnored: '{{shape}} {{size}} ({{of}} yüzünden {{count}} tanesi): hiçbir taraftan bir takım onlara ulaşamıyor, bu yüzden yok sayıldı: o kenarlar çevresindeki kesimlerin bıraktığı gibi kalır.',
       roundLeft: '{{shape}} {{size}} ({{side}} tarafından): program bunu yapmıyor (kenarın yalnızca bir kısmı yuvarlatılmış ya da ona uygun köşe radyüslü freze yok): yaklaşık {{mm3}} mm³ keskin kalıyor. Elle yuvarlatın.',
       textOff: 'Yazı {{index}} ({{side}} üzerinde): kazınmadı. Altındaki yüzey boyunca düz değil, parçanın bir kısmı üstünde duruyor ya da 90° gravür takımı yok. Yerini değiştirin ya da küçültün',
       sideEmpty: '{{side}} yukarıdayken kesilecek bir şey kalmadı: onun için bağlama yapılmadı, tarafı CAM AI seçti',

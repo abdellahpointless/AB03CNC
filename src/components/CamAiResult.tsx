@@ -288,7 +288,7 @@ export function SetupPanel({ setup }: { setup: Setup }) {
   );
 }
 
-const MILL_PURPOSES = new Set(['face', 'outline', 'rough', 'rest', 'finish', 'contour', 'thinWalls', 'chamfer', 'engrave']);
+const MILL_PURPOSES = new Set(['face', 'outline', 'rough', 'rest', 'finish', 'contour', 'thinWalls', 'chamfer', 'engrave', 'flatten']);
 
 /**
  * A tool in a setup: what it is, what it does there (from its operations), its cutting values to

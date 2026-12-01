@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readTris } from '../src/lib/model';
 import { forMachine } from '../src/lib/cam/export';
-import { camProgram, cutTris, oneClamping, RESERVE, zigzag, type CamSetup } from '../src/lib/cam/program';
+import { camProgram, cutTris, gougeOf, oneClamping, RESERVE, zigzag, type CamSetup } from '../src/lib/cam/program';
 import { area, simplify, type P2 } from '../src/lib/cam/geom';
 import { LIBRARY } from '../src/lib/cam/tools';
 import { parseToolpath, speedsFor } from '../src/lib/toolpath';
@@ -308,17 +308,27 @@ describe('blind holes', () => {
   it('stops a flat-bottomed hole where its wall ends', () => {
     expect(drillZ(false)).toBeCloseTo(-8, 2);
   }, 300_000);
-  // You (Beta 2, 9 and 17): a drilled hole needs no milling. The engineers drill a plain flat-bottomed blind hole with
-  // the drill's tip at its bottom and leave the point (Pb361ad9d: Ø4, 2.5 deep; Pfae5765f: Ø2, 7.5 deep).
-  it('leaves the drill\'s point at the flat bottom of a plain blind hole: no mill goes in', () => {
+  // You (2026-12-01): a plain flat-bottomed blind hole is drilled with the drill's tip at its bottom, then an end mill
+  // flattens the point (the operator removes that operation to leave it, as the engineers did in Pb361ad9d, Pfae5765f).
+  it('flattens the drill\'s point at the flat bottom of a plain blind hole: the mill cuts only from where the drill\'s full Ø ends', () => {
     const tris = plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 5, depth: 8, point: false });
     const r = camProgram({ ...base, tris, raw: [44, 34, 17] });
     expect(r.check.collisions).toBe(0);
-    const inHole = r.setups[0].ops
-      .filter((o) => o.kind === 'pocket')
-      .flatMap((o) => feeds(o.lines))
-      .filter(([, b]) => b[2] < -0.2 && Math.hypot(b[0], b[1]) < 2.5);
-    expect(inHole).toEqual([]);
+    expect(gougeOf(r.check)).toBe(0);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.kind === 'drill' && o.purpose === 'drill');
+    // An operation of its own, after the drill.
+    const mill = ops.findIndex((o) => o.purpose === 'flatten');
+    expect(mill).toBeGreaterThan(drill);
+    const inHole = feeds(ops[mill].lines).filter(([, b]) => b[2] < -0.2 && Math.hypot(b[0], b[1]) < 2.5);
+    // Down to the bottom, never under it; its arcs (the cutting) all where the Ø5 drill's point was (8 - 0.3 x 5 = 6.5 deep).
+    expect(Math.min(...inHole.map(([, b]) => b[2]))).toBeCloseTo(-8, 2);
+    const arcs = ops[mill].lines.filter((l) => /^G0?[23]\b/.test(l) && /Z-?[\d.]+/.test(l)).map((l) => Number(l.match(/Z(-?[\d.]+)/)![1]));
+    expect(Math.max(...arcs)).toBeLessThanOrEqual(-6.5 + 1e-6);
+    // Removed, the point stays and nothing else changes: every other operation as it was.
+    const without = camProgram({ ...base, tris, raw: [44, 34, 17], skip: [ops[mill].key!] });
+    expect(without.setups[0].ops.map((o) => o.lines.join('\n'))).toEqual(ops.filter((_, i) => i !== mill).map((o) => o.lines.join('\n')));
   }, 300_000);
   // You: a counterbore is made by an end mill after its smaller hole is drilled, never by a drill of its Ø (whose point
   // a mill then flattened): its passes from the top down to its flat floor (Z-5), a flat seat for the screw head.

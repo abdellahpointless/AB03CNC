@@ -220,7 +220,7 @@ export function opSegments(lines: string[]): number[] {
 }
 
 /** What an operation is for, in plain words (camAi.purpose.* on the page). */
-export type Purpose = 'face' | 'centre' | 'drill' | 'pinHoles' | 'outline' | 'rough' | 'rest' | 'finish' | 'contour' | 'thinWalls' | 'chamfer' | 'round' | 'engrave' | 'slope';
+export type Purpose = 'face' | 'centre' | 'drill' | 'pinHoles' | 'outline' | 'rough' | 'rest' | 'finish' | 'contour' | 'thinWalls' | 'chamfer' | 'round' | 'engrave' | 'slope' | 'flatten';
 
 export interface CamOp {
   /** Stable name of the operation in the program (its setup's side, its name, its tool, which one of those): what the operator removes by. */
@@ -836,6 +836,8 @@ interface Work {
   finish?: boolean;
   /** Where its walls are finished, seen from the top: along the picked walls and a seal cage's thin ones. */
   zone?: Region;
+  /** Only a drill's point under a flat-bottomed blind hole (you, 2026-12-01): an operation of its own, to remove alone. */
+  point?: boolean;
 }
 
 /** The spacer the shop puts in the moving jaw (mm; docs/knowledge: 15 mm at Y- in 4 programs, 20 in 1). */
@@ -2001,7 +2003,7 @@ function frameAt(input: CamInput, k: number): Mat3 | undefined {
 }
 
 /** Milling made for what the mills before it left: their order is the plan's own (a rest or finish mill first would cut full stock). */
-const MILLING: Purpose[] = ['outline', 'rough', 'rest', 'finish', 'contour', 'thinWalls', 'chamfer', 'engrave'];
+const MILLING: Purpose[] = ['outline', 'rough', 'rest', 'finish', 'contour', 'thinWalls', 'chamfer', 'engrave', 'flatten'];
 
 /**
  * A clamping's operations in the operator's order (you: tools dragged in the list), `want` their keys: those listed run
@@ -2244,7 +2246,10 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const named = new Set(shapes.map((n) => n.i!));
   const rounds = roundNotes(input, r, named);
   const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
-  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds], code, check };
+  // The chamfers no straight tool reaches: ignored (the check accepts them, above), named.
+  const all = modelShapes(input) ?? [];
+  const chamfers = [...(chamferReach(input)?.faces ?? [])].map(([i, f]): CamNote => ({ key: 'chamferIgnored', shape: all[i].kind, size: shapeSize(all[i]), i, count: f.off.length, of: f.of }));
+  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...chamfers], code, check };
 }
 
 /**
@@ -2378,13 +2383,94 @@ function keptRooms(input: CamInput, kept: number[], frame: (p: Vec) => Vec): ((z
   };
 }
 
+/**
+ * You (2026-12-01: "if there is a chamfer that the app cant ever reach from any direction then it can be ignored but
+ * mentioned"): a STEP model's chamfer faces no straight tool along any axis reaches (one inside an undercut), by chamfer
+ * shape (the recognizer groups chamfers of one size: a part's 23 are one shape), and the room round them the check
+ * accepts (their own faces' only: no neighbour's uncut material). A face is reached when the removal grid's cell just
+ * off it (1.5 cells, either way: inside is never reached) is reached from some side. The recognizer's `from` cannot tell:
+ * it says which way a face looks, not what stands in front of it.
+ */
+function chamferReach(input: CamInput): { faces: Map<number, { off: number[]; of: number }>; at: (p: Vec) => boolean } | null {
+  const shapes = modelShapes(input);
+  const faces = input.faces;
+  if (!faces || !shapes?.some((f) => f.kind === 'chamfer')) return null;
+  const was = chamfersOf.get(faces);
+  if (was !== undefined) return was;
+  const b = bounds(input.tris);
+  const { reach, grid } = reachable(input.tris, b.min.map((v) => v - 2) as Vec, b.max.map((v) => v + 2) as Vec);
+  const [gx, gy] = [grid.n[0], grid.n[1]];
+  const T = input.tris;
+  const cellOf = (q: number[]) => {
+    const c = [0, 1, 2].map((k) => Math.floor((q[k] - grid.origin[k]) / grid.step[k]));
+    return c.some((x, k) => x < 0 || x >= grid.n[k]) ? -1 : c[2] * gx * gy + c[1] * gx + c[0];
+  };
+  const normal = (t: number) => {
+    const a = [0, 1, 2].map((k) => T[t * 9 + k]);
+    const u = [0, 1, 2].map((k) => T[t * 9 + 3 + k] - a[k]);
+    const v = [0, 1, 2].map((k) => T[t * 9 + 6 + k] - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = Math.hypot(n[0], n[1], n[2]);
+    return len < 1e-12 ? null : n.map((x) => x / len);
+  };
+  const mid = (t: number) => [0, 1, 2].map((k) => (T[t * 9 + k] + T[t * 9 + 3 + k] + T[t * 9 + 6 + k]) / 3);
+  const reached = (t: number) => {
+    const n = normal(t);
+    if (!n) return false;
+    const m = mid(t);
+    return [1, -1].some((sign) => {
+      const i = cellOf([0, 1, 2].map((k) => m[k] + sign * n[k] * 1.5 * grid.step[k]));
+      return i >= 0 && reach.some((r) => r[i] === 1);
+    });
+  };
+  const byFace = new Map<number, number[]>();
+  for (let t = 0; t < faces.length; t++) (byFace.get(faces[t]) ?? byFace.set(faces[t], []).get(faces[t])!).push(t);
+  const out = new Map<number, { off: number[]; of: number }>();
+  const mask = new Uint8Array(reach[0].length);
+  shapes.forEach((f, i) => {
+    if (f.kind !== 'chamfer') return;
+    const off = f.faces.filter((id) => !(byFace.get(id) ?? []).some(reached));
+    if (!off.length) return;
+    out.set(i, { off, of: f.faces.length });
+    // Its room: within its size and a cell and a half of each such face, either side.
+    const depth = ((f as { size?: number }).size ?? 1) + 1.5 * Math.max(...grid.step);
+    for (const id of off)
+      for (const t of byFace.get(id) ?? []) {
+        const n = normal(t);
+        if (!n) continue;
+        const pts = [mid(t), ...[0, 1, 2].map((c) => [0, 1, 2].map((k) => T[t * 9 + c * 3 + k]))];
+        for (const q of pts)
+          for (let d = -depth; d <= depth; d += Math.min(...grid.step) / 2) {
+            const i2 = cellOf([0, 1, 2].map((k) => q[k] + n[k] * d));
+            if (i2 >= 0) mask[i2] = 1;
+          }
+      }
+  });
+  const res = out.size ? { faces: out, at: (p: Vec) => { const i = cellOf(p); return i >= 0 && mask[i] === 1; } } : null;
+  chamfersOf.set(faces, res);
+  return res;
+}
+const chamfersOf = new WeakMap<Int32Array, ReturnType<typeof chamferReach>>();
+
+/** The chamfer shapes with faces no straight tool reaches (chamferReach). */
+export const unreachedChamfers = (input: CamInput): number[] => [...(chamferReach(input)?.faces.keys() ?? [])];
+
 /** Step 4: whether a point of the model's frame lies in an ignored shape's room (a cell of it, or next to one). */
 function ignoredAt(input: CamInput): ((p: Vec) => boolean) | undefined {
-  const rooms = input.ignoreShapes?.length ? modelRooms(input) : undefined;
+  // And the chamfer faces no straight tool reaches (you, 2026-12-01: "ignored but mentioned").
+  const chamfers = chamferReach(input);
+  const own = operatorIgnored(input);
+  return own && chamfers ? (p) => own(p) || chamfers.at(p) : (own ?? chamfers?.at);
+}
+
+/** The operator's ignored shapes' rooms (a cell of one, or next to one). */
+function operatorIgnored(input: CamInput): ((p: Vec) => boolean) | undefined {
+  const ids = input.ignoreShapes ?? [];
+  const rooms = ids.length ? modelRooms(input) : undefined;
   if (!rooms) return undefined;
   const { min, st, off, n } = rooms;
   const mask = new Uint8Array(n[0] * n[1] * n[2]);
-  for (const i of input.ignoreShapes!)
+  for (const i of ids)
     for (const id of rooms.cells[i] ?? []) {
       const [a, b, c] = [id % n[0], Math.floor(id / n[0]) % n[1], Math.floor(id / (n[0] * n[1]))];
       for (let dk = -1; dk <= 1; dk++)
@@ -2434,7 +2520,7 @@ export function shapeNotes(input: CamInput, pose: CamResult['pose'], pieces: Pie
   }
   const r1 = (v: number) => Math.round(v * 10) / 10;
   return [...left]
-    .filter(([i, mm3]) => mm3 >= 1 && !input.ignoreShapes?.includes(i))
+    .filter(([i, mm3]) => mm3 >= 1 && !input.ignoreShapes?.includes(i) && !(chamferReach(input)?.faces.get(i)?.off.length === shapes[i].faces.length))
     .map(([i, mm3]) => {
       const f = shapes[i];
       const b = boxes[i]!;
@@ -3225,9 +3311,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const D = h.r * 2;
       return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + 0.12).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
-    // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (you, Beta 2: the
-    // engineers leave the point at a flat bottom, Pb361ad9d, Pfae5765f); else to where its full Ø ends.
-    const toDrill: { h: Hole; tool: CamTool; z: number; pin?: boolean; done: number }[] = [];
+    // done: down to where the hole is finished by the drill: where its full Ø ends, an end mill then flattening a flat
+    // bottom (you, 2026-12-01: the operator removes that operation if he wants the point left, as the engineers did in
+    // Pb361ad9d, Pfae5765f); a hole drawn with a drill point to the drill's tip.
+    const toDrill: { h: Hole; tool: CamTool; z: number; pin?: boolean; done: number; flat?: boolean }[] = [];
     let drillAtJaws = false;
     // The parallels stand under the held Y faces, 0.3 mm in, as wide as the app's reader puts them
     // (setups.ts placeCales), where the underside lies flat on them; else the reader may move them in.
@@ -3353,7 +3440,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
         }
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter });
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat && pointed ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed ? { flat: true } : {}) });
         keepHoles.push(h);
         drilled.set(k, rest);
       } else {
@@ -3546,7 +3633,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       for (const [z, tris] of byZ) if (teeth(offset(offset(union(tris), -0.05), 0.05)).some((r) => area([r]) >= 0.5)) undersides.push(z);
     }
-    const stops = [...new Set([...floors, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
+    // A flat-bottomed blind hole's bottom too (a hole open on into a cavity has no floor there): its point is flattened there.
+    const flatBottoms = toDrill.filter((d) => d.flat && d.z < -0.005 && d.z > -H - 0.01).map((d) => d.z);
+    const stops = [...new Set([...floors, ...flatBottoms, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
     let from = Math.min(0, sb.hi[2]);
@@ -3847,7 +3936,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
             const d = pointOf(g);
             return d ? { ...g, from: d.z + 0.3 * d.tool.diameter } : g;
           });
-        if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
+        // A flat-bottomed blind hole's point: its own operation (the operator removes it to leave the point).
+        // At its bottom's level or over it: under it is a cavity's work, not the point.
+        const flatPoint = (g: Ring) => {
+          const d = pointOf(g);
+          return !!d?.flat && z >= d.z - 1e-6;
+        };
+        const own = rings.filter((g) => !flatPoint(g));
+        const flats = rings.filter(flatPoint);
+        const list = perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!;
+        if (own.length) list.push({ z, above: levelTop, rings: own, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
+        if (flats.length) list.push({ z, above: levelTop, rings: flats, keep: off, inside, point: true });
         level.took.push({ dia: pick.tool.diameter, gone: pick.gone });
         todo = opened(difference(todo, pick.gone));
         if (pick.tool.diameter / 2 <= CORNER_R + 1e-6) {
@@ -3887,7 +3986,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     for (const tool of mills) {
       const same = byDia.get(tool.diameter);
       if (!same?.includes(tool) || same.some((o) => o.length > tool.length)) continue;
-      const work = same.flatMap((o) => perTool.get(o)!).sort((p, q) => q.z - p.z);
+      const all = same.flatMap((o) => perTool.get(o)!).sort((p, q) => q.z - p.z);
+      const work = all.filter((w) => !w.point);
+      const points = all.filter((w) => w.point);
       // What is still there when this Ø comes: each level's ground less what this Ø and the larger
       // ones took (highest level first). A ring under some of it starts from that level's top.
       const still = ground
@@ -3929,7 +4030,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
       }
       if (early.length) ops.splice(drillAt, 0, milling(tool, early, mat, limits, millTop, plane, left.at, 'outline', upTo, raised, !input.holes?.legacy));
-      if (!early.length || late.length) ops.push(milling(tool, early.length ? late : work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
+      if (work.length && (!early.length || late.length)) ops.push(milling(tool, early.length ? late : work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
+      if (points.length) ops.push(milling(tool, points, mat, limits, millTop, plane, left.at, 'flatten', upTo, raised, !input.holes?.legacy));
     }
     // 3b. The walls are finished from the side out of their roughing: one pass (shop rule: more cost
     // too much time); a top plate's or contour insert's pockets only. A seal cage's
