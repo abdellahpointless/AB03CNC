@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-11-30T21:00:00Z",
-  "next_id": 64,
+  "last_updated": "2026-12-01T12:00:00Z",
+  "next_id": 68,
   "assumptions": [
     {
       "id": "A001",
@@ -1499,6 +1499,86 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner's request and answers, 2026-11-30"
+        }
+      ]
+    },
+    {
+      "id": "A064",
+      "title": "A later clamping's rest picked inside the simulation",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A button in the simulation; a click anywhere on the part lights the face under that point (a flange's underside under its top) and places the part on the parallels by it, live, without leaving the simulation. CAM AI picks the parallels that hold it clear of the vise's floor and the toolpaths; their height can still be changed with the preview. Like the seal cage: one parallel each side under its flange, its body hanging between them. Replaces A063's picking on the part view.",
+      "source": "Owner, 2026-12-01",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01"
+        }
+      ]
+    },
+    {
+      "id": "A065",
+      "title": "A hanging tooth: drills first, then the mill, stopping at the tooth",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Round a small tooth the clamping from its top mills only down to the tooth, never on down beside its shadow. Where the part is under the tooth (a flange), the clamping that comes at it from the side takes the shadow. Its relief holes (Ø1) are drilled first, pecking as the shop does, and the smallest mill finishes round the tooth.",
+      "source": "Owner, 2026-11-30 and 2026-12-01; the shop's own seal cage program (two Ø1 holes drilled, then the Ø1 mill)",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-11-30 and 2026-12-01; the shop's own seal cage program (two Ø1 holes drilled, then the Ø1 mill)"
+        }
+      ]
+    },
+    {
+      "id": "A066",
+      "title": "Parallels under a narrow step",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. CAM AI's own choice of step is unchanged (usual parallels, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.",
+      "source": "CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)",
+      "validated": "",
+      "context": "CAM AI",
+      "created": "2026-12-01T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)"
+        }
+      ]
+    },
+    {
+      "id": "A067",
+      "title": "Which clamping takes a tooth's shadow over a flange",
+      "type": "uncertain",
+      "tier": "OPEN",
+      "assumption": "CAM AI takes the side that reaches the most: on the seal cage the part stands on its end, gripped by its flange's thickness, its mills reaching most of its length. The two sides facing the teeth would cut only as deep as the teeth stand out, with short mills, in one clamping more. Which does the shop want?",
+      "source": "CAM AI, 2026-12-01; owner's call",
+      "validated": "",
+      "context": "CAM AI",
+      "created": "2026-12-01T12:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T12:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "OPEN",
+          "reason": "CAM AI, 2026-12-01; owner's call"
         }
       ]
     }

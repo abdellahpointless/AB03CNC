@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-11-30T21:00:00Z
+**Last Updated:** 2026-12-01T12:00:00Z
 
 ---
 
@@ -476,9 +476,33 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-11-30
 - **Context:** CAM AI
 
+### A064: A later clamping's rest picked inside the simulation
+
+- **Type:** stated
+- **Assumption:** A button in the simulation; a click anywhere on the part lights the face under that point (a flange's underside under its top) and places the part on the parallels by it, live, without leaving the simulation. CAM AI picks the parallels that hold it clear of the vise's floor and the toolpaths; their height can still be changed with the preview. Like the seal cage: one parallel each side under its flange, its body hanging between them. Replaces A063's picking on the part view.
+- **Source:** Owner, 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A065: A hanging tooth: drills first, then the mill, stopping at the tooth
+
+- **Type:** stated
+- **Assumption:** Round a small tooth the clamping from its top mills only down to the tooth, never on down beside its shadow. Where the part is under the tooth (a flange), the clamping that comes at it from the side takes the shadow. Its relief holes (Ø1) are drilled first, pecking as the shop does, and the smallest mill finishes round the tooth.
+- **Source:** Owner, 2026-11-30 and 2026-12-01; the shop's own seal cage program (two Ø1 holes drilled, then the Ø1 mill)
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
+
+### A066: Parallels under a narrow step
+
+- **Type:** inferred
+- **Assumption:** On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. CAM AI's own choice of step is unchanged (usual parallels, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.
+- **Source:** CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)
+- **Validated:** not yet (the owner to confirm)
+- **Context:** CAM AI
 
 ### A052: Shorter G-code, the same moves (night of 2026-11-28)
 
@@ -549,6 +573,13 @@ Medium confidence. Use but flag if contradicted.
 ## OPEN
 
 Low confidence. Ask before assuming.
+
+### A067: Which clamping takes a tooth's shadow over a flange
+
+- **Type:** uncertain
+- **Question:** CAM AI takes the side that reaches the most: on the seal cage the part stands on its end, gripped by its flange's thickness, its mills reaching most of its length. The two sides facing the teeth would cut only as deep as the teeth stand out, with short mills, in one clamping more. Which does the shop want?
+- **Source:** CAM AI, 2026-12-01; owner's call
+- **Context:** CAM AI
 
 Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 
@@ -647,3 +678,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-30: A057 confirmed by the owner (keep the ball end mill in plastics): ESTABLISHED.
 - 2026-11-30: A058-A063 from the owner: arcs as arcs, a realistic hold (grip, parallels), the shortest safe tool, no cut into what stays, engravings dragged with handles, parallels placed by picking the part.
 - 2026-12-01: A058-A063 built. A059 in part: a later clamping's jaws go past a rounded or chamfered bottom edge to the full faces (a step still stops them); where the parallels sit under openings is not changed yet (an example part asked for). A060 makes the machine's Ø20 x 65 the roughing mill where a 20 x 55 not in the machine was taken (about 10 % slower on the POM test parts).
+- 2026-12-01: A064-A067. From the owner: the rest picked inside the simulation (A064), a hanging tooth drilled first and stopped at (A065). CAM AI's: on a picked step, thin parallels and the floor 1 mm under the body, 5 mm under the deepest cut (A066, to confirm); which clamping takes a tooth's shadow over a flange (A067, asked).
