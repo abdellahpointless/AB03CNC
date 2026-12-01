@@ -423,12 +423,15 @@ const CORNER_R = 4;
  * the model in it: a vertex of its outline (keep) turning 40° or more. A corner the model draws with a radius turns in
  * small steps (its facets): a smaller mill makes it (you, "unless the drawing asks for less").
  */
-function pastCorners(left: Region, gone: Region, r: number, keep: Region): Region {
+function pastCorners(left: Region, gone: Region, r: number, keep: Region, drawn?: (p: P2) => boolean): Region {
   const far = difference(left, offset(gone, 0.42 * r + 0.02));
   const sliver = 0.215 * r * r;
   const sharp: P2[] = [];
   for (const loop of keep)
     loop.forEach((p, i) => {
+      // On an arc the model draws (a STEP model's exact faces): its radius, however coarse its facets (you, 2026-12-01:
+      // a small arc drawn in a few facets read as a sharp corner, left at a bigger mill's radius).
+      if (drawn?.(p)) return;
       const a = loop[(i + loop.length - 1) % loop.length];
       const b = loop[(i + 1) % loop.length];
       const [ux, uy, vx, vy] = [p[0] - a[0], p[1] - a[1], b[0] - p[0], b[1] - p[1]];
@@ -3704,6 +3707,52 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // The operator's side stock: the walls are left that much out.
       return input.sideStock ? offset(k, input.sideStock) : k;
     };
+    // The arcs a STEP model draws upright in this clamping (its concave cylinders along Z): a corner on one is its radius,
+    // never a sharp corner left at a mill's (pastCorners).
+    const arcs = (exact ?? [])
+      .filter((e) => e.kind === 'cylinder' && e.concave && e.r !== undefined && Math.abs(apply(R, e.n)[2]) > 0.999)
+      .map((e) => {
+        const a = apply(R, e.n);
+        const c = apply(R, e.at).map((v, k) => v + t[k]);
+        const [z1, z2] = [c[2] + a[2] * (e.lo ?? -1e9), c[2] + a[2] * (e.hi ?? 1e9)];
+        // The angles it spans round its axis: all but the widest gap between its corners' (a pocket's 90° corner is not
+        // its whole circle).
+        const angs = e.tris.flatMap((i) => [0, 1, 2].map((j) => {
+          const q = apply(R, [tris[i * 9 + j * 3], tris[i * 9 + j * 3 + 1], tris[i * 9 + j * 3 + 2]]);
+          return Math.atan2(q[1] + t[1] - c[1], q[0] + t[0] - c[0]);
+        })).sort((p, q) => p - q);
+        let gap = angs[0] + 2 * Math.PI - angs[angs.length - 1];
+        let from = angs[angs.length - 1];
+        for (let i = 1; i < angs.length; i++) if (angs[i] - angs[i - 1] > gap) [gap, from] = [angs[i] - angs[i - 1], angs[i - 1]];
+        return { c: [c[0], c[1]] as P2, r: e.r!, lo: Math.min(z1, z2), hi: Math.max(z1, z2), a0: from + gap, sweep: 2 * Math.PI - gap };
+      });
+    // Its sector, out to `out` from its axis and in to `inner` (2° more each end).
+    const sector = (a: (typeof arcs)[number], out: number, inner = 0): Region => {
+      const sweep = a.sweep + 0.07;
+      let disc: Region;
+      if (sweep >= 2 * Math.PI - 0.01) disc = [circle(a.c, out)];
+      else {
+        const n = Math.max(4, Math.ceil(sweep / 0.05));
+        disc = [[a.c, ...Array.from({ length: n + 1 }, (_, i): P2 => [a.c[0] + out * Math.cos(a.a0 - 0.035 + (sweep * i) / n), a.c[1] + out * Math.sin(a.a0 - 0.035 + (sweep * i) / n)])]];
+      }
+      return inner > 0 ? difference(disc, [circle(a.c, inner)]) : disc;
+    };
+    const drawnAt = (z: number) => {
+      const here = arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1);
+      return here.length ? (p: P2) => here.some((a) => Math.abs(Math.hypot(p[0] - a.c[0], p[1] - a.c[1]) - a.r) < 0.05) : undefined;
+    };
+    // What is left at a level along such an arc (inside it, in the angles it spans): however small, a mill of its
+    // radius makes it (you, 2026-12-01: a notch's arc left at a bigger mill's radius, a sliver under the levels' 0.5 mm²,
+    // then cut from the side in steps by a later clamping).
+    // Only the arcs tighter than `r` (the mill just used could not follow them): what it left there is real however thin,
+    // not the grid's skin that `opened` takes off.
+    // Under 0.04 mm thick is no stock: a drilled hole's own circle against its arc's, or a mill within 0.03 of the arc.
+    const onArcs = (todo: Region, z: number, r = Infinity): Region => {
+      const here = arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1 && a.r < r - 0.03);
+      if (!here.length || !todo.length) return [];
+      return offset(offset(intersection(todo, union(here.flatMap((a) => sector(a, a.r + 0.01)))), -0.02), 0.02);
+    };
+
     const perTool = new Map<CamTool, Work[]>();
     // The mills that took enough of some level to be worth their tool change.
     const worth = new Set<CamTool>();
@@ -3831,9 +3880,23 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const early = forFace(todo, [], z, levelTop, !setups.length);
         if (area(early) > 0.05) todo = opened(difference(todo, early));
       }
+      // You (2026-12-01, a notch's arc made by a bigger mill in the turned-over clamping, 0.2 mm left and then cut from
+      // the side in steps): a later clamping's todo stops `skin` short of the part (the grid's own skin), and so short of
+      // the drawn arcs a bigger mill leaves stock in. Where this level really cuts inside such an arc's circle, the band
+      // along it is its work too, out to the arc (onArcs then has a mill of its radius take what the bigger ones leave).
+      if (left.skin && todo.length) {
+        // Its own band only: within the skin of the arc, in the angles it spans (not a neighbouring wall's).
+        const near = union(arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1 && area(intersection(todo, sector(a, a.r + 0.01))) > 0.05).flatMap((a) => sector(a, a.r + 0.01, a.r - left.skin - 0.05)));
+        if (near.length) {
+          const band = difference(intersection(difference(left.at(z, levelTop), keep), intersection(near, offset(todo, left.skin + 0.05))), union([...strip, ...resv, ...drilledOut, ...(off !== keep ? jaws : [])]));
+          if (area(band) > 0.005) todo = union(todo, band);
+        }
+      }
       let cands = mills.filter((m) => m.length >= Math.max(0, sb.hi[2]) - z + 2);
       let mainR = 0;
-      for (let round = 0; round < 6 && cands.length && area(todo) > 0.5; round++) {
+      // The last mill's radius: what it left along an arc tighter than it is what onArcs keeps (not any sliver in a round).
+      let lastR = Infinity;
+      for (let round = 0; round < 6 && cands.length && (area(todo) > 0.5 || (round > 0 && area(onArcs(todo, z, lastR)) > 0.005)); round++) {
         // You (2026-11-30): what the main mill left only because the part stands over it (a tooth over a slot), where
         // nothing of the part is under it, is the turned-over clamping's: its bigger mills come at it from below, as the
         // engineers leave it. A small mill would only chase the tooth's shadow all the way down.
@@ -3859,8 +3922,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
             }
           }
           later = union(later, forFace(todo, later, z, levelTop));
-          if (area(later) > 0.05) todo = opened(difference(todo, later));
-          if (area(todo) <= 0.5) break;
+          // What the main mill left along a drawn arc tighter than it stays, however thin (onArcs).
+          if (area(later) > 0.05) todo = union(opened(difference(todo, later)), onArcs(difference(todo, later), z, mainR));
+          if (area(todo) <= 0.5 && area(onArcs(todo, z, mainR)) <= 0.005) break;
         }
         const all = area(todo);
         const attempt = (tool: CamTool) => {
@@ -3930,8 +3994,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
             for (const tool of list) {
               const a = attempt(tool);
               if (!a) continue;
-              const rest = opened(difference(todo, a.gone));
-              const left = area(tool.diameter / 2 <= CORNER_R + 1e-6 ? pastCorners(rest, a.gone, tool.diameter / 2, keep) : rest);
+              const raw = difference(todo, a.gone);
+              const rest = opened(raw);
+              // What it leaves along a drawn arc tighter than it counts whole (a mill that cannot follow it is no rest mill
+              // for that level, however thin the sliver).
+              const left = area(tool.diameter / 2 <= CORNER_R + 1e-6 ? pastCorners(rest, a.gone, tool.diameter / 2, keep, drawnAt(z)) : rest) + (area(onArcs(raw, z, tool.diameter / 2)) > 0.005 ? 1 : 0);
               if (left > least + 0.5) break;
               least = Math.min(least, left);
               tries.push({ a, left });
@@ -3962,7 +4029,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // Smaller tools only from here on (a bigger one cannot do better on what is left).
         cands = cands.filter((m) => m.diameter < pick!.tool.diameter);
         // A tool not used yet in this setup must take enough to be worth its tool change.
-        if (!worth.has(pick.tool) && pick.share * all < 0.5) continue;
+        if (!worth.has(pick.tool) && pick.share * all < 0.5 && area(intersection(onArcs(todo, z, lastR), pick.gone)) < 0.005) continue;
         worth.add(pick.tool);
         if (finisher) restDias.add(pick.tool.diameter);
         if (round > 0) restUsed.add(pick.tool.diameter);
@@ -3979,9 +4046,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
           });
         if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
         level.took.push({ dia: pick.tool.diameter, gone: pick.gone });
-        todo = opened(difference(todo, pick.gone));
+        const rest = difference(todo, pick.gone);
+        todo = union(opened(rest), onArcs(rest, z, pick.tool.diameter / 2));
+        lastR = pick.tool.diameter / 2;
         if (pick.tool.diameter / 2 <= CORNER_R + 1e-6) {
-          const past = pastCorners(todo, pick.gone, pick.tool.diameter / 2, keep);
+          const past = pastCorners(todo, pick.gone, pick.tool.diameter / 2, keep, drawnAt(z));
           const dropped = difference(todo, past);
           if (area(dropped) > 0.01) myCorners.push({ z, above: levelTop, region: dropped });
           todo = past;

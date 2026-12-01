@@ -20,6 +20,8 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   20 x 10, 3 deep, with "17" 3 high, 0.2 deep on its floor; a seal groove 1.5 wide 1 deep round the
                   pocket, and on the top a slot 10 x 1.5 and a ring groove Ø6 1 wide, both 0.5 deep: no lettering (an
                   end mill's).
+  rule-notch-arc  40 x 30 x 15. A half hole R1.4 in its Y+ face at the bottom, 5 high (axis X 20, Y 30). The turned-over
+                  clamping makes it: a Ø3 only reaches into it 0.4 mm short of its bottom, so a mill under Ø2.8 takes it.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
@@ -71,6 +73,10 @@ def hidden_chamfer():
     return chamfer(e, length=1)
 
 
+def notch_arc():
+    return Box(40, 30, 15, align=LO) - Pos(20, 30, 0) * Cylinder(1.4, 5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -105,7 +111,7 @@ def lettered():
     return p
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

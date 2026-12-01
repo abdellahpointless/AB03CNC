@@ -167,6 +167,28 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(floor).toBeLessThanOrEqual(-4.9);
   }, 600_000);
 
+  it('follows a drawn R1.4 arc in the turned-over clamping with a mill of its radius: a bigger one leaves stock along it (you, 2026-12-01)', async () => {
+    // A half hole R1.4 in the Y+ face at the bottom, 5 high, round X 20, Y 30 (its bottom at Y 28.6): a Ø3 stops 0.4 short of it.
+    const r = await plan('rule-notch-arc', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    const s = r.setups[1];
+    const { tris } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-notch-arc.step')));
+    const b = bounds(tris);
+    // The model's points in the clamping's frame (the planner's model is the STEP less its centre).
+    const at = (p: number[]) => [0, 1, 2].map((k) => s.R[k * 3] * (p[0] - (b.min[0] + b.max[0]) / 2) + s.R[k * 3 + 1] * (p[1] - (b.min[1] + b.max[1]) / 2) + s.R[k * 3 + 2] * (p[2] - (b.min[2] + b.max[2]) / 2) + s.t[k]);
+    {
+      const apex = at([20, 28.6, 2.5]);
+      // How close the edge of a mill comes to the arc's apex, over the notch's height.
+      let gap = Infinity;
+      for (const o of s.ops.filter((x) => ['outline', 'rough', 'rest', 'finish'].includes(x.purpose)))
+        feedPoints(o.lines, (x, py, z) => {
+          if (z < apex[2] + 2.5 && z > apex[2] - 2.5) gap = Math.min(gap, Math.hypot(x - apex[0], py - apex[1]) - o.tool.diameter / 2);
+        });
+      expect(gap).toBeLessThan(0.05);
+    }
+  }, 600_000);
+
   it('makes exactly the clampings asked: fewer needed, it says so (the same program as asking those); asked again, it makes them (you, 2026-12-01)', async () => {
     // The keyhole plate needs two. Asked for three: two, and it says so; its program is the one asked for two (Keep 2
     // makes nothing again).
