@@ -99,6 +99,8 @@ export interface CamInput {
   /** You (2026-12-01): asked for setupCount even though CAM AI needs fewer (it said so: setupsFewer): it makes that many,
    * the sides it adds taking what they reach better (from the first clamping on: their side's stock). */
   setupForce?: boolean;
+  /** The full-coverage planner (the owner's brief, A078): off, today's planner plans; on, the new one, once it passes every gate. */
+  fullCoverage?: boolean;
   /** You (A055): text the operator typed, engraved with the 90° graver on the face it was put on. */
   texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */
