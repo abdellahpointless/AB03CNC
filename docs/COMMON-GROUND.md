@@ -646,3 +646,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-30: A054 corrected by the owner ("for ball end mill i mean corner radius mill"); CAM AI's fallback with no such mill split off as A057 (inferred, to be confirmed).
 - 2026-11-30: A057 confirmed by the owner (keep the ball end mill in plastics): ESTABLISHED.
 - 2026-11-30: A058-A063 from the owner: arcs as arcs, a realistic hold (grip, parallels), the shortest safe tool, no cut into what stays, engravings dragged with handles, parallels placed by picking the part.
+- 2026-12-01: A058-A063 built. A059 in part: a later clamping's jaws go past a rounded or chamfered bottom edge to the full faces (a step still stops them); where the parallels sit under openings is not changed yet (an example part asked for). A060 makes the machine's Ø20 x 65 the roughing mill where a 20 x 55 not in the machine was taken (about 10 % slower on the POM test parts).
