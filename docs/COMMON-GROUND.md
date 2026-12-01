@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T23:30:00Z
+**Last Updated:** 2026-12-01T23:59:00Z
 
 ---
 
@@ -532,9 +532,97 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
+### A075: Full-coverage planner in TypeScript in the browser
+
+- **Type:** stated
+- **Assumption:** The full-coverage planner of the owner's brief runs where CAM AI runs today: TypeScript in the browser's worker, no server-side geometry (the app is one Cloudflare Worker, free plan). No OpenCascade booleans, OR-Tools, libarea or OpenCAMLib at runtime: their jobs are written in TypeScript. Python/build123d stays for making the synthetic test parts only.
+- **Source:** Owner, 2026-12-01 (runtime question: "TypeScript in the browser")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A076: 3-axis machines only
+
+- **Type:** stated
+- **Assumption:** The shop's machines are 3-axis (no 4th/5th axis, no rotary table). No 3+2 output: an angled hole or face no straight setup reaches is flagged NEEDS_SETUP(dir) or NEEDS_3+2(dir), never cut.
+- **Source:** Owner, 2026-12-01 ("No, 3-axis only")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A077: Phase 0 first, test-first
+
+- **Type:** stated
+- **Assumption:** The brief's phases in order, Phase 0 (harness: a generator per catalogue row and the pairwise set, the gates run on today's planner, baseline numbers) before any new planning code; each phase stops and reports. Every rule starts as a failing test; a phase is done only when its acceptance commands pass.
+- **Source:** Owner's brief "Full-coverage, provably safe feature recognition and planning", 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A078: New planner behind a flag beside the current one
+
+- **Type:** stated
+- **Assumption:** The new pipeline sits behind a flag (fullCoverage, the brief's USE_FULL_COVERAGE_PLANNER); the current planner stays the default, and both run side by side in the tests until the new one passes every gate.
+- **Source:** Owner's brief "Full-coverage, provably safe feature recognition and planning", 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A079: One config for every threshold; a report per stage
+
+- **Type:** stated
+- **Assumption:** All thresholds of the new planner live in one shop-tunable config with the brief's defaults (planner.yaml's values); no magic numbers in its code. Every stage writes a JSON report (faces, cells, access, ownership, features, ops, IPW, residuals, gates).
+- **Source:** Owner's brief "Full-coverage, provably safe feature recognition and planning", 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A080: Development set and held-out set
+
+- **Type:** stated
+- **Assumption:** The customer STEP files already uploaded (CUST-A, CUST-B, CUST-C) are the development set: they were tuned on, so they prove nothing as held-out. The STEP parts the owner uploads next are the held-out set and are never tuned on. The reference library's 3D PDF models only show which shapes the shop's parts have; they are never test bases (too coarse, small shapes lost).
+- **Source:** Owner, 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A081: Setups: Auto or the user's
+
+- **Type:** stated
+- **Assumption:** When the user picks the setups, the planner only assigns work to them and suggests any setup more as a flag. On Auto, CAM AI first picks the sides as today, then plans them by the same rules.
+- **Source:** Owner, 2026-12-01 ("Keep Auto + your choice")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A082: The gates block the download, at the simulation's limit
+
+- **Type:** stated
+- **Assumption:** Blocked like a collision today: a cut into the part deeper than 0.02 mm (measured on a finer grid where it is), any wrong-setup cut, over-depth, jaw or holder intrusion, and any leftover neither machined nor flagged with a reason. Smaller differences are reported, not blocked (the grid cannot see the brief's 0.001 mm³).
+- **Source:** Owner, 2026-12-01 ("Every gate, at the grid's limit")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
+
+### A083: Ownership solved by a hand-written exact solver
+
+- **Type:** inferred
+- **Assumption:** Regions are assigned to setups by a small exact solver written in TypeScript (branch and bound over regions x setups, greedy start), not OR-Tools CP-SAT, which does not run in the browser. Valid while instances stay small (hundreds of regions, a handful of setups).
+- **Source:** CAM AI, 2026-12-01, from A075; to be proven in Phase 2
+- **Validated:** not yet (Phase 0-2 to prove)
+- **Context:** CAM AI
+
+### A084: Cells as stacked 2D slices, not 3D solids
+
+- **Type:** inferred
+- **Assumption:** The removal volume (stock - part) is cut into cells per access direction as Z slabs of 2D regions (clipper), with their adjacency; freeform-bounded remainders are 3D cells. No B-rep booleans (A075).
+- **Source:** CAM AI, 2026-12-01, from A075; to be proven in Phase 2
+- **Validated:** not yet (Phase 0-2 to prove)
+- **Context:** CAM AI
+
+### A085: Today's voxel simulation is the verifier
+
+- **Type:** inferred
+- **Assumption:** The gates use the existing voxel simulation (0.12 mm, finer locally where a gate needs it) as the in-process workpiece; a tri-dexel or height-field version only if the gates need more than it gives.
+- **Source:** CAM AI, 2026-12-01; to be proven in Phase 0
+- **Validated:** not yet (Phase 0-2 to prove)
+- **Context:** CAM AI
 
 ### A069: A clamping more for faces that must face the tool
 
@@ -739,3 +827,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: from the owner: A023 relaxed (a flat-bottomed blind hole's point flattened, in an operation of its own), A071 made exact (more than needed: asked N anyway or M, then adapted), A072 (chamfers no side reaches ignored, named).
 - 2026-12-01: A073 from the owner's test part: drawn arcs followed in every clamping (its notches' arcs were left 0.2 mm by a bigger mill from below, then cut from the side in steps).
 - 2026-12-01: A074 from the same part: its 45° face at a slot's mouth, beside a step, chamfered by the side clamping's graver along its whole length (it had been stepped by that clamping's end mills where the Ø8's usual pass would have cut the step).
+- 2026-12-01: A075-A085 for the owner's full-coverage brief: the owner's answers (runtime in TypeScript, 3-axis only, setups Auto or theirs, blocking gates, development vs held-out parts) ESTABLISHED, with the brief's own rules (Phase 0 first, a flag, one config); CAM AI's design choices (solver, slice cells, voxel verifier) WORKING until Phases 0-2 prove them.
