@@ -4,6 +4,7 @@ import { stepMesh } from '../src/lib/step';
 import { camProgram, gougeOf, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
+import { feedPoints } from '../src/lib/cam/depthCheck';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
@@ -45,6 +46,32 @@ describe('planner rules (you, 2026-11-30)', () => {
     const zs = slot.flatMap((o) => o.lines.map((l) => /^G0?1 .*Z(-?[\d.]+)/.exec(l)).filter(Boolean).map((m) => Number(m![1])));
     expect(zs.length).toBeGreaterThan(0);
     expect(Math.min(...zs)).toBeGreaterThanOrEqual(-3.001);
+  }, 600_000);
+
+  it('drills a tooth’s Ø1 reliefs first and stops at the tooth when a flange is under it; a side clamping takes its shadow', async () => {
+    const r = await plan('rule-tooth-flange', { material: 'ALU' });
+    sound(r);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    const ops = r.setups[0].ops;
+    // The tooth (centred: X-6..-4, Y8..9.5) 7 to 11 mm under the top; its shadow down to the flange, 22 under it.
+    const under = (o: (typeof ops)[number]) => {
+      let deep = Infinity;
+      feedPoints(o.lines, (x, y, z) => {
+        if (x > -8.5 && x < -1.5 && y > 7.9 && y < 11.5) deep = Math.min(deep, z);
+      });
+      return deep;
+    };
+    // Both reliefs drilled Ø1 to the tooth's underside, pecking as the shop does in aluminium, before any small mill.
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 1);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    expect(r.code.match(/G83 Z-11\. R[\d.]+ Q\.3 /g)).toHaveLength(2);
+    const small = ops.filter((o) => (o.tool.type === 'SF' || o.tool.type === 'SFH') && o.tool.diameter < 6);
+    expect(small.length).toBeGreaterThan(0);
+    expect(ops.indexOf(small[0])).toBeGreaterThan(drill);
+    // Clamping 1's small mills stop at the tooth: none beside its shadow under it (they ran down to the flange).
+    for (const o of small) expect(under(o)).toBeGreaterThanOrEqual(-11.05);
+    // The shadow is a later clamping's, one turned a quarter (from below the flange covers it).
+    expect(r.setups.slice(1).some((s) => !['Z+', 'Z-'].includes(s.side))).toBe(true);
   }, 600_000);
 
   it('rounds an R5 top edge with the corner-radius mill from the top: no clamping more for it (A054)', async () => {

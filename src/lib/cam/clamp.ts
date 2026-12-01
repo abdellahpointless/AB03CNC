@@ -109,6 +109,19 @@ export function firstPick(stockH: number, lo: number, H: number, gap = JAW_GAP):
   );
 }
 
+/**
+ * A later clamping on the parallels by a face `depth` under Z0, its body hanging down to `bottom` (mm under Z0): the lowest
+ * parallels (or `want` alone, when asked) with the jaw tops 1.3 mm or more under Z0 (the face mill's and the graver's room),
+ * 3 mm of grip or more, the vise's floor 1 mm or more under the body and 5 mm under the deepest cut (`deepest`: a drill's
+ * point; the body's bottom when not known, as CAM AI picks its own). You, 2026-12-01: the seal cage's flange on parallels,
+ * one each side, its body between them. The planner (stepFit) and the page's preview share it. Null: none holds it so.
+ */
+export function stepHeight(depth: number, bottom: number, deepest = bottom, want?: number): { cale: number; grip: number } | null {
+  const floor = Math.max(bottom + 1, deepest + 5);
+  const cale = (want !== undefined ? [want] : [...CALE_HEIGHTS].sort((p, q) => p - q)).find((c) => depth + c >= floor && JAW - c <= depth - 1.3 && JAW - c >= GRIP_MIN);
+  return cale === undefined ? null : { cale, grip: JAW - cale };
+}
+
 /** The parallels a step up (taller: the part higher) or down gives, from none (0) through every one the shop has; null: no further that way. */
 export function stepCale(now: number | null, dir: 1 | -1): number | null {
   if (now === null) return null;

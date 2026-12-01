@@ -633,6 +633,7 @@ function withLedges(tp: Toolpath, opts: SetupOptions, chosen: Map<number, Mat3>,
         if (s.grip) s.jawX = jawsFrom(s.grip.stop - spacerAt(s, 'X-'));
       }
       reachers.set(out, (s, from) => jawReach(s, input, g, from));
+      placers.set(out, (s) => placeCales(s, input, g, markedHeader(tp.header), true));
       return out;
     }
     boxes = nextBoxes;
@@ -719,7 +720,7 @@ export function stopHits(tp: Toolpath, s: SetupInfo): Collision[] {
  * rest height and nothing hangs lower over its width. The front one as far forward and the back
  * one as far back as that allows; one cale when there is only room for one.
  */
-function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): SetupInfo['cales'] {
+function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false, strict = false): SetupInfo['cales'] {
   if (!s.stock || !s.clampBox || !s.moves || s.restZ === null || s.floorZ === null || s.restZ - s.floorZ < 0.5) return null;
   const rest = s.restZ;
   const floor = s.floorZ;
@@ -728,7 +729,7 @@ function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): Setu
   const R = s.orient;
   const t = s.offset;
   const before = s.moves[0];
-  const w = parallelWidth(cb.max[1] - cb.min[1]);
+  let w = parallelWidth(cb.max[1] - cb.min[1]);
   // Underside profile across Y (bins of 0.5 mm), from the coarse cut.
   const bw = 0.5;
   const nb = Math.max(1, Math.ceil((cb.max[1] - cb.min[1]) / bw));
@@ -764,11 +765,23 @@ function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): Setu
     return touch;
   };
   const lo = cb.min[1] + 0.3;
-  const hi = cb.max[1] - 0.3 - w;
+  let hi = cb.max[1] - 0.3 - w;
   let front: number | null = null;
   let back: number | null = null;
-  for (let y = lo; y <= hi + 1e-9; y += bw) if (fits(y)) { front = y; break; }
-  for (let y = hi; y >= lo - 1e-9; y -= bw) if (fits(y)) { back = y; break; }
+  // Thinner parallels where a narrow step leaves no room for the usual ones (2 mm at the least, as the planner: stepFit).
+  for (const width of [w, 4.5, 4, 3.5, 3, 2.5, 2].filter((x) => x <= w)) {
+    w = width;
+    hi = cb.max[1] - 0.3 - w;
+    front = back = null;
+    for (let y = lo; y <= hi + 1e-9; y += bw) if (fits(y)) { front = y; break; }
+    for (let y = hi; y >= lo - 1e-9; y -= bw) if (fits(y)) { back = y; break; }
+    if (front !== null && back !== null) break;
+  }
+  if ((front === null || back === null) && strict) return null;
+  if (front === null || back === null) {
+    w = parallelWidth(cb.max[1] - cb.min[1]);
+    hi = cb.max[1] - 0.3 - w;
+  }
   // Nowhere it touches at the rest height: the cales at the jaws, up to the underside above them.
   const ys = front === null || back === null ? [lo, hi] : back - front < w + 1 ? [front] : [front, back];
   const free = front === null || back === null;
@@ -789,8 +802,18 @@ function placeCales(s: SetupInfo, input: SimInput, g: Grid, exact = false): Setu
   });
 }
 
-// Each analysis's own stock grid, kept for what the views ask of it later (reachAt).
+// Each analysis's own stock grid, kept for what the views ask of it later (reachAt, calesAt).
 const reachers = new WeakMap<ProgramSetups, (s: SetupInfo, from: number) => ReturnType<typeof jawReach>>();
+const placers = new WeakMap<ProgramSetups, (s: SetupInfo) => SetupInfo['cales']>();
+
+/**
+ * Where the parallels stand under the part held as s says (its rest and floor asked, not made yet: a preview), on the grid
+ * the program was analysed with: null when nothing of the part touches them at that rest (no face there over open ground
+ * wide enough for one), undefined when the analysis kept no grid.
+ */
+export function calesAt(program: ProgramSetups, s: SetupInfo): SetupInfo['cales'] | undefined {
+  return placers.get(program)?.(s);
+}
 
 /**
  * How far the part reaches (stop side, far side, front, back) between `from` and s.jawTopZ at the start of setup s, on

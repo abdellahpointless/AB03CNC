@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedCales, blankTop, firstPick, firstWant, jawGap, jawMove, refusedHold, stepCale, underNeed, underStock, whyNot } from '../src/lib/cam/clamp';
+import { allowedCales, blankTop, firstPick, firstWant, jawGap, jawMove, refusedHold, stepCale, underNeed, underStock, stepHeight, whyNot } from '../src/lib/cam/clamp';
 
 describe('a later clamping\'s hold the program made refused (its note says so)', () => {
   it('matches the note of its kind for the value asked, a step within 0.05 mm', () => {
@@ -110,5 +110,22 @@ describe('the 0.5 mm method (you): the outline and holes whole in clamping 1, 0.
     expect(firstPick(30, -29.4999999, 25)).toEqual({ cale: 42, grip: 3 });
     // Never under 1 mm, whatever is asked.
     expect(allowedCales(20.5, -18.5, 12, 0.5)).toEqual([42, 41, 40]);
+  });
+});
+
+describe('a later clamping on the parallels by a step, its body hanging between them (you, 2026-12-01)', () => {
+  it('a flange 6 mm under the top, the body down to 44, nothing cut under it: 41 mm parallels, 4 mm gripped, the body 1 mm over the floor', () => {
+    expect(stepHeight(6, 44, 6)).toEqual({ cale: 41, grip: 4 });
+  });
+  it('the floor 5 mm under the deepest cut: as CAM AI picks its own (the body\'s bottom), none tall enough for that body', () => {
+    expect(stepHeight(6, 44, 40)).toEqual({ cale: 41, grip: 4 });
+    expect(stepHeight(6, 44, 43)).toEqual({ cale: 42, grip: 3 });
+    expect(stepHeight(6, 44)).toBeNull();
+    expect(stepHeight(6, 30)).toEqual({ cale: 41, grip: 4 });
+  });
+  it('the parallels asked when they hold it, else none; never the jaws over Z0 less 1.3 mm, nor under 3 mm of grip', () => {
+    expect(stepHeight(6, 44, 6, 43)).toBeNull();
+    expect(stepHeight(6, 44, 6, 42)).toEqual({ cale: 42, grip: 3 });
+    expect(stepHeight(3, 20, 3)).toBeNull();
   });
 });

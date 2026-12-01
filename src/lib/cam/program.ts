@@ -13,7 +13,7 @@ import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeat
 import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
-import { area, bounds, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
+import { area, bounds, components, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
@@ -24,7 +24,7 @@ import type { OpKind } from './learn';
 import type { PartType } from './partType';
 import { checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, millForce, PARALLEL_LENGTH, PEAK, SQUEEZE, type Contact, type OpLoad, type SetupCheck } from './physics';
 import { PROGRAM_MARK } from '../programMark';
-import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, TOP_MIN, underNeed, underStock } from './clamp';
+import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, stepHeight, TOP_MIN, underNeed, underStock } from './clamp';
 import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from './opEdit';
 
 /*
@@ -1466,24 +1466,37 @@ function ledgesOf(P: Float32Array, left: Left, sb: { lo: Vec; hi: Vec }): number
 /**
  * On the parallels by the step whose underside is at z, the part's narrower body hanging between them: the parallels
  * that hold it so, or null. They stand under the Y faces of the band over the step, 0.3 mm in (as the reader puts them),
- * each wholly under the step; the body clear of them by 0.5 mm and 5 mm or more over the vise floor (a drill's point
- * past it); the jaws 3 mm or more up the band and 1.3 mm or more under Z0 (the face mill's and the graver's room).
+ * each wholly under the step, as wide as the reader draws them or as the step leaves room for (2 mm at the least); the
+ * body clear of them by 0.5 mm and over the vise floor (stepHeight: 5 mm where this clamping still cuts under the step,
+ * else 1); the jaws 3 mm or more up the band and 1.3 mm or more under Z0 (the face mill's and the graver's room).
  */
-function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, z: number, k: 0 | 1 = 1, want?: number): { cale: number; grip: number } | null {
+function stepFit(left: Left, sb: { lo: Vec; hi: Vec }, P: Float32Array, z: number, k: 0 | 1 = 1, want?: number, asked = false): { cale: number; grip: number } | null {
   const gap = Math.max(0.6, 2 * left.skin);
   const over = extent(left.at(z + gap, Math.min(z + gap + 3, -1.3)));
   const body = extent(left.at(sb.lo[2], z - gap));
   if (!over || !body) return null;
   // k: the axis across the jaws (Y as the part lies; X: as it would lie turned a quarter in the vise).
-  const w = parallelWidth(over.hi[k] - over.lo[k]);
-  // shortcut: 0.5 mm between the body and a parallel as wide as the reader draws it (the shop's own widths unknown).
-  if (body.lo[k] < over.lo[k] + 0.3 + w + 0.5 || body.hi[k] > over.hi[k] - 0.3 - w - 0.5) return null;
+  // shortcut: 0.5 mm between the body and a parallel as wide as the reader draws it; on a step the operator picked
+  // (you, 2026-12-01: a seal cage's narrow flange, one each side) as thin as 2 mm. The shop's own widths unknown (A066).
+  const usual = parallelWidth(over.hi[k] - over.lo[k]);
+  const w = asked ? Math.min(usual, body.lo[k] - over.lo[k] - 0.8, over.hi[k] - body.hi[k] - 0.8) : usual;
+  if (w < 2 || body.lo[k] < over.lo[k] + 0.3 + w + 0.5 || body.hi[k] > over.hi[k] - 0.3 - w - 0.5) return null;
   const strips = [over.lo[k] + 0.3, over.hi[k] - 0.3 - w].map((a) => (k === 1 ? rect(over.lo[0], a, over.hi[0], a + w) : rect(a, over.lo[1], a + w, over.hi[1])));
   // shortcut: 85 % of each parallel under the step bears it (holes and rounded ends of a flange over them); the shop's own figure unknown.
   if (!strips.every((st) => area(intersection(left.at(z, z + 0.3), st)) >= 0.85 * area(st))) return null;
+  // The deepest this clamping still cuts under the step (stock more than the grid's own edge round the part): the floor
+  // 5 mm under it. CAM AI's own choice takes the body's bottom whatever (A066: what is cut, only on a step picked).
+  let deepest = -sb.lo[2];
+  if (asked) {
+    deepest = -z;
+    for (let at = sb.lo[2] + 0.5; at < z - 1; at += 1)
+      if (area(difference(left.at(at - 0.25, at + 0.25), offset(slice(P, at), left.skin + left.grow + 0.2))) > 1) {
+        deepest = -at + 0.25;
+        break;
+      }
+  }
   // The parallels asked for (you, A063), else the lowest: the body clear of the vise's floor, the jaws under the step.
-  const cale = (want !== undefined ? [want] : [...CALE_HEIGHTS].sort((p, q) => p - q)).find((c) => z - c <= sb.lo[2] - 5 && JAW - c <= -1.3 - z && JAW - c >= GRIP_MIN);
-  return cale === undefined ? null : { cale, grip: JAW - cale };
+  return stepHeight(-z, -sb.lo[2], deepest, want);
 }
 
 /**
@@ -2976,15 +2989,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
       if (stepAsked !== undefined) {
         const d = ledges.find((x) => Math.abs(x - stepAsked) < 0.05);
-        let fit = d !== undefined ? stepFit(left, sb, -d, 1, stepCale) : null;
+        let fit = d !== undefined ? stepFit(left, sb, P, -d, 1, stepCale, true) : null;
         // The parallels asked for do not hold it on that step (its body under the vise's floor, or no grip): on CAM AI's.
-        if (!fit && d !== undefined && stepCale !== undefined && (fit = stepFit(left, sb, -d))) notes.push({ key: 'stepCaleRefused', setup: setups.length + 1, cale: stepCale, d });
+        if (!fit && d !== undefined && stepCale !== undefined && (fit = stepFit(left, sb, P, -d, 1, undefined, true))) notes.push({ key: 'stepCaleRefused', setup: setups.length + 1, cale: stepCale, d });
         if (fit) step = { d: d!, ...fit };
-        else if (d !== undefined && mayQuarter && stepFit(left, sb, -d, 0, stepCale)) quarterForStep = true;
+        else if (d !== undefined && mayQuarter && stepFit(left, sb, P, -d, 0, stepCale, true)) quarterForStep = true;
         else notes.push({ key: 'stepRefused', setup: setups.length + 1, cale: stepAsked });
       } else if (!theirs)
         for (const d of [...ledges].sort((p, q) => q - p)) {
-          const fit = stepFit(left, sb, -d);
+          const fit = stepFit(left, sb, P, -d);
           if (fit) {
             step = { d, ...fit };
             break;
@@ -2994,7 +3007,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // A step the parallels only fit under with the part turned a quarter (its overhang along the jaws): turned so, once,
     // the jaws then on its other pair of faces. Also a side of the operator's pair (you: never on the narrow body; the
     // operator picked which face is up, the turn note says the quarter turn), never one the operator turned by hand.
-    if (quarterForStep || (!step && stepAsked === undefined && !theirs && setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si) && mayQuarter && ledges.some((d) => stepFit(left, sb, -d, 0)))) {
+    if (quarterForStep || (!step && stepAsked === undefined && !theirs && setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si) && mayQuarter && ledges.some((d) => stepFit(left, sb, P, -d, 0)))) {
       quartered.add(si);
       turnedForStep.add(si);
       feats[si] = featuresOf(side, false, mul(SPIN, feats[si].R));
@@ -3387,6 +3400,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // so no level's band reaches from beside it to under it.
     const oppName = SIDES.find((x) => x.d.every((v, k) => v === -side.d[k]))!.name;
     const laterBelow = chosen.some((ci) => SIDES[ci].name === oppName) && !setups.some((st) => st.side === oppName);
+    // The clampings still to come turned a quarter from this one: their tools come along this one's levels (as P2 here).
+    const laterAcross = chosen
+      .filter((ci) => ci !== si && !setups.some((st) => st.side === SIDES[ci].name))
+      .map((ci) => apply(R, SIDES[ci].d))
+      .filter((d) => Math.abs(d[2]) < 0.01)
+      .map((d): P2 => [Math.round(d[0]), Math.round(d[1])]);
     // A tooth is small (you: "this small tooth"): 6 mm across at most. A tab, a body over its foot or a T-slot's lip is
     // cut as before (their clamping already reaches round them).
     const teeth = (region: Region): Region => region.filter((ring) => signedArea(ring) > 0 && across(ring) <= 6);
@@ -3562,13 +3581,27 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // You (2026-11-30): what the main mill left only because the part stands over it (a tooth over a slot), where
         // nothing of the part is under it, is the turned-over clamping's: its bigger mills come at it from below, as the
         // engineers leave it. A small mill would only chase the tooth's shadow all the way down.
-        if (round === 1 && laterBelow) {
+        if (round === 1 && (laterBelow || laterAcross.length)) {
           // The part itself over this level (keepAt's `above`: no hole kept solid, no lettering, no side stock), less
           // the facets' slivers (a cone's or a hole's, under 0.1 mm thick): only what really stands over it.
           // A level under the part's bottom (a through cut's) is measured at the part's lowest: the whole part is not over it.
           const zIn = Math.max(z, -H + 0.01);
           const over = teeth(offset(offset(difference(above, slice(P, zIn + 0.001)), -0.05), 0.05));
-          const later = area(over) > 0.01 ? intersection(todo, difference(offset(over, mainR + 0.5), belowOf(zIn))) : [];
+          const near = area(over) > 0.01 ? intersection(todo, offset(over, mainR + 0.5)) : [];
+          let later = laterBelow && near.length ? difference(near, belowOf(zIn)) : [];
+          // You (2026-12-01, the seal cage: "fix how the app makes it extend all the way down"): a flange under the
+          // teeth, nothing from below reaches their shadow, and the rest mills ran beside it down to the flange. A
+          // clamping still to come that comes along this level from outside takes it (nothing of the part this level
+          // between it and there): its tools reach under the tooth, so this one's stop at it.
+          if (laterAcross.length && near.length) {
+            const part = slice(P, z);
+            for (const piece of components(intersection(near, belowOf(zIn)))) {
+              const e = extent(piece);
+              const L = 1000;
+              const reach = e && laterAcross.some(([dx, dy]) => area(intersection(rect(e.lo[0] + Math.min(0, dx) * L, e.lo[1] + Math.min(0, dy) * L, e.hi[0] + Math.max(0, dx) * L, e.hi[1] + Math.max(0, dy) * L), part)) < 0.01);
+              if (reach) later = union(later, piece);
+            }
+          }
           if (area(later) > 0.05) todo = opened(difference(todo, later));
           if (area(todo) <= 0.5) break;
         }
@@ -4273,7 +4306,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     walls.push(...mine.map((w) => ({ R, t, ...w })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
     const viseIn = { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact: contact!, squeeze, left: sb.lo[0] - spacerX, limits, floor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);
