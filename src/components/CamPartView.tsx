@@ -325,6 +325,7 @@ export default function CamPartView({
   texts,
   textEdit,
   marked,
+  shapePick = null,
   paths = [],
   measure = null,
   ghosts = [],
@@ -363,6 +364,8 @@ export default function CamPartView({
   textEdit?: { on: boolean; items: TextBox[]; onChange: (i: number, next: Partial<Pick<TextBox, 'at' | 'side' | 'turn' | 'height'>>) => void };
   /** A shape's triangles to show (the shapes list), pink. */
   marked?: number[];
+  /** Naming shapes (the Shape button): a click on the part gives the triangle under it (its exact face, its shape). */
+  shapePick?: { onPick: (tri: number) => void } | null;
   paths?: LivePath[];
   /**
    * Measuring on the model, as in a CAD program (lib/measure3d.ts): what a click picks, and what it measured. `faceOf`: a STEP
@@ -385,8 +388,8 @@ export default function CamPartView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
-  const pickRef = useRef({ picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure });
-  pickRef.current = { picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure };
+  const pickRef = useRef({ picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure, shapePick });
+  pickRef.current = { picking, onPick, finish, white, place, textEdit, onPathMenu, measuring: !!measure, shapePick };
   const measureRef = useRef(measure);
   measureRef.current = measure;
   const measureSession = useRef<ReturnType<typeof attachMeasure> | null>(null);
@@ -626,8 +629,13 @@ export default function CamPartView({
         }
         return;
       }
-      const { picking: p, onPick: cb, finish: fin, white: wh, place: pl, measuring } = pickRef.current;
+      const { picking: p, onPick: cb, finish: fin, white: wh, place: pl, measuring, shapePick: sp } = pickRef.current;
       if (!d || measuring || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+      if (sp) {
+        const hit = hitAt(e);
+        if (hit?.faceIndex != null) sp.onPick(hit.faceIndex);
+        return;
+      }
       const key = faceAt(e);
       if (!key) return;
       if (walling()) fin!.onToggle(trisOf(key));
@@ -1059,7 +1067,7 @@ export default function CamPartView({
             }
           : undefined
       }
-      className={`relative overflow-hidden rounded-[var(--radius-md)] bg-[rgba(var(--ov),0.04)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${className}`}
+      className={`relative overflow-hidden rounded-[var(--radius-md)] bg-[rgba(var(--ov),0.04)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${shapePick ? 'cursor-crosshair' : ''} ${className}`}
     />
   );
 }

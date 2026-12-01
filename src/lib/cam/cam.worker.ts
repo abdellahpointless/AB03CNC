@@ -11,6 +11,7 @@ import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
 import { exactFaces } from './faces';
+import { toolFor, type ToolNeed } from './shapeTool';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type FeatureKind } from './recognize';
 import { bounds } from './geom';
 import { meshBrep, type Brep } from '../plan/stepBrep';
@@ -19,7 +20,7 @@ import { partTypeOf, type PartType } from './partType';
 
 /*
  * CAM AI away from the screen (a part takes from seconds to a few minutes):
- *   { type: 'prepare', model } -> { type: 'prepared', title, sap, partType, size, layouts, tris, shapes, features, faceOf }
+ *   { type: 'prepare', model } -> { type: 'step', step } ..., then { type: 'prepared', title, sap, partType, size, layouts, tris, shapes, features, faceOf }
  *     (the model read, the name and family from its PDF, the ways it can lie in the vise), or
  *   CamRequest -> { type: 'progress', done, of } ..., then { type: 'done', result, lesson }
  *   or { type: 'error', error }.
@@ -75,6 +76,8 @@ export interface ShapeRow {
   editable: boolean;
   /** A hole's line (recognize.ts: shapeStack, this one too): ignored or moved together. */
   stack: number[];
+  /** The tool it needs, from its sizes (shapeTool.ts): the shape picker says it. */
+  tool: ToolNeed;
 }
 
 /** What the page shows of the result (the program and its proof, without the paths). */
@@ -173,6 +176,8 @@ export interface CamSummary {
 
 export type CamMessage =
   | ({ type: 'prepared' } & Prepared)
+  /** Reading a model: the step it is at (the page's loading screen), the shapes found once found. */
+  | { type: 'step'; step: 'model' | 'shapes' | 'layouts'; shapes?: number }
   | { type: 'progress'; done: number; of: number }
   | { type: 'live'; e: LiveEvent }
   | { type: 'done'; result: CamSummary; lesson: unknown }
@@ -360,6 +365,7 @@ function deepest(lines: string[]): number {
 
 async function prepare(model: { name: string; bytes: Uint8Array }) {
   try {
+    post({ type: 'step', step: 'model' });
     const mesh = await meshOf(model.bytes);
     if ('error' in mesh) return post({ type: 'error', error: mesh.error });
     const { tris, faces, brep } = mesh;
@@ -367,16 +373,18 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     let features: ShapeRow[] | null = null;
     try {
       if (faces) {
+        post({ type: 'step', step: 'shapes' });
         const found = recognizeFaces(tris, faces, exactFaces(tris, faces, brep)).features;
         const box = bounds(tris);
         features = found.map((f, i) => {
           const stack = shapeStack(found, i);
-          return { kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces, editable: stack.every((j) => shapeEditable(found[j], box)), stack };
+          return { kind: f.kind, size: shapeSize(f), from: f.from, through: !!f.through, count: f.count ?? 1, faces: f.faces, editable: stack.every((j) => shapeEditable(found[j], box)), stack, tool: toolFor(f) };
         });
       }
     } catch (err) {
       console.error(err);
     }
+    post({ type: 'step', step: 'layouts', shapes: features?.length });
     const faceOf = features && faces ? new Int32Array(faces) : null;
     const info = /\.pdf$/i.test(model.name) ? await pdfInfo(model.bytes).catch(() => null) : null;
     const b = bounds(tris);

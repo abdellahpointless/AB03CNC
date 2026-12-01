@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit } from '@tabler/icons-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit, IconShape as ShapeIcon } from '@tabler/icons-react';
 import { Dialog, Popover } from 'radix-ui';
 import { useSync } from '../contexts/SyncContext';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,8 @@ import { forMachine } from '../lib/cam/export';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
-import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, TryRequest } from '../lib/cam/cam.worker';
+import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, ShapeRow, TryRequest } from '../lib/cam/cam.worker';
+import type { ToolNeed } from '../lib/cam/shapeTool';
 import type { CamText, Purpose } from '../lib/cam/program';
 import { faceText, FONTS, textOk, textStrokes, type FontName } from '../lib/cam/strokeFont';
 import { CALE_HEIGHTS } from '../lib/cales';
@@ -146,6 +147,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const toolMachines = useMemo(() => allMachines.filter((m) => !isLockedMachine(m)), [allMachines]);
   const [model, setModel] = useState<Model | null>(null);
   const [prep, setPrep] = useState<Prepared | null>(null);
+  // Reading a model: the step the worker is at (the loading screen), and whether it is a STEP file (its shapes are found).
+  const [prepStep, setPrepStep] = useState<{ step: 'model' | 'shapes' | 'layouts'; shapes?: number; isStep: boolean } | null>(null);
   const [views, setViews] = useState<string[]>([]);
   const [partType, setPartType] = useState<PartType | ''>('');
   const [layout, setLayout] = useState(0);
@@ -541,6 +544,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     carry.current = null;
     plain.current = null;
     setPrep(null);
+    setPrepStep(null);
+    setShapePicking(false);
+    setShapeAt(null);
     setViews([]);
     setFace1(undefined);
     setFinishWalls([]);
@@ -583,7 +589,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         worker.current = null;
         return setRun({ state: 'error', error: msg.error });
       }
+      if (msg.type === 'step') return setPrepStep({ step: msg.step, shapes: msg.shapes, isStep: /\.(step|stp)$/i.test(m.name) });
       if (msg.type !== 'prepared') return;
+      setPrepStep(null);
       setPrep(msg);
       setPartType(msg.partType ?? '');
       const first = Math.max(0, msg.layouts.findIndex((l) => l.fits));
@@ -759,7 +767,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     w.onmessage = (e: MessageEvent<CamMessage>) => {
       const m = e.data;
       if (m.type === 'progress') return setRun({ state: 'busy', done: m.done, of: m.of });
-      if (m.type === 'prepared') return;
+      if (m.type === 'prepared' || m.type === 'step') return;
       if (m.type === 'live') return setLive((l) => liveStep(l, m.e));
       // The hold suggestion's sides, planned side by side.
       if (m.type === 'tries') return tryHolds(w, model, m.tries, m.known);
@@ -990,6 +998,24 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [swapAsk, setSwapAsk] = useState<string | null>(null);
   // Measuring the model in the view, as in a CAD program (before or after a program is made).
   const [measuring, setMeasuring] = useState(false);
+  // Naming shapes (the Shape button): a click on a surface picks its exact face and the shape it belongs to (null: none).
+  const [shapePicking, setShapePicking] = useState(false);
+  const [shapeAt, setShapeAt] = useState<{ face: number; i: number | null } | null>(null);
+  const pickShapeAt = (tri: number) => {
+    const face = prep?.faceOf?.[tri] ?? -1;
+    if (face < 0) return setShapeAt(null);
+    const i = prep?.features?.findIndex((f) => f.faces.includes(face)) ?? -1;
+    setShapeAt({ face, i: i >= 0 ? i : null });
+  };
+  // The picked shape's triangles (or the face's alone), shown pink as the shapes list shows a row.
+  const pickedTris = useMemo(() => {
+    const faceOf = prep?.faceOf;
+    if (!shapePicking || !shapeAt || !faceOf) return undefined;
+    const ids = new Set(shapeAt.i !== null ? prep!.features![shapeAt.i].faces : [shapeAt.face]);
+    const out: number[] = [];
+    for (let k = 0; k < faceOf.length; k++) if (ids.has(faceOf[k])) out.push(k);
+    return out;
+  }, [shapePicking, shapeAt, prep]);
   const [fitKey, setFitKey] = useState(0);
   // A tool picked in a made program: the simulation at its first move in that clamping (a new pick asks again).
   const focusSeq = useRef(0);
@@ -2403,11 +2429,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 picking={result ? null : picking}
                 onPick={pickFace}
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
-                marked={shapeTris}
+                marked={pickedTris ?? shapeTris}
+                shapePick={shapePicking && !busy ? { onPick: pickShapeAt } : null}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
                 place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
                 texts={textLines}
-                textEdit={{ on: texts.length > 0 && !placing && !pickWalls && !pickWhite && !result && !busy && !measuring, items: textBoxes, onChange: editText }}
+                textEdit={{ on: texts.length > 0 && !placing && !pickWalls && !pickWhite && !result && !busy && !measuring && !shapePicking, items: textBoxes, onChange: editText }}
                 measure={measuring ? { mode: measureMode, onMeasure: setMeasured, faceOf: prep.faceOf } : null}
                 paths={paths.filter((p) => !p.key || !skipDraft.includes(p.key))}
                 ghosts={result ? [...ghosts, ...live.paths].filter((p) => p.key && skipDraft.includes(p.key)) : []}
@@ -2432,6 +2459,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 </div>
                 )}
               </>
+            ) : run.state === 'preparing' ? (
+            <div className="absolute inset-0 grid place-items-center p-6">
+              <div className="w-full max-w-sm">
+                <PrepareSteps at={prepStep} />
+              </div>
+            </div>
             ) : (
             <div className="absolute inset-0 grid place-items-center p-6">
               <button
@@ -2449,12 +2482,29 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 className="no-glass w-full max-w-md aspect-[16/9] border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--blue-500)]/60 rounded-[var(--radius-lg)] flex flex-col items-center justify-center gap-2 text-xs text-[var(--text-secondary)] transition-colors"
               >
                 <Upload size={22} className="text-[var(--blue-text)]" />
-                <span className="text-sm font-medium text-[var(--text-primary)]">{run.state === 'preparing' ? t('camAi.reading') : t('camAi.drop')}</span>
+                <span className="text-sm font-medium text-[var(--text-primary)]">{t('camAi.drop')}</span>
                 <span className="text-[var(--text-secondary)]">{t('camAi.dropHint')}</span>
               </button>
             </div>
             )}
-            {prep && chosen && <MeasurePanel on={measuring} onToggle={() => { setMeasuring((x) => !x); setMeasured(null); }} mode={measureMode} onMode={setMeasureMode} measured={measured} inSim={!!result && !clampMode} fit={{ label: t('camAi.sim.fit'), onFit: () => setFitKey((k) => k + 1) }} />}
+            {prep && chosen && (
+              <MeasurePanel
+                on={measuring}
+                onToggle={() => { setMeasuring((x) => !x); setMeasured(null); setShapePicking(false); setShapeAt(null); }}
+                mode={measureMode}
+                onMode={setMeasureMode}
+                measured={measured}
+                inSim={!!result && !clampMode}
+                fit={{ label: t('camAi.sim.fit'), onFit: () => setFitKey((k) => k + 1) }}
+                shape={{
+                  on: shapePicking,
+                  onToggle: () => { setShapePicking((x) => !x); setShapeAt(null); setMeasuring(false); setMeasured(null); },
+                  label: t('camAi.pick.button'),
+                  help: t('camAi.pick.help'),
+                  card: <ShapeCard features={prep.features} at={shapeAt} />,
+                }}
+              />
+            )}
           {/* What the view is doing, top centre. */}
           {prep && !result && !busy && pickWhite && (
             <p className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 rounded-full px-3 py-1.5 text-xs bg-[var(--bg-panel)]/90 backdrop-blur border border-[var(--border-subtle)] text-[var(--text-primary)] shadow">
@@ -2980,6 +3030,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           >
             <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t('camAi.ws.newTitle')}</Dialog.Title>
             <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t('camAi.intro')}</Dialog.Description>
+            {run.state === 'preparing' ? (
+              <PrepareSteps at={prepStep} />
+            ) : (
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -2989,9 +3042,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               className="no-glass w-full h-24 border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--blue-500)]/60 rounded-[var(--radius-md)] flex flex-col items-center justify-center gap-1 text-xs text-[var(--text-secondary)]"
             >
               <Upload size={18} className="text-[var(--blue-text)]" />
-              <span className="font-medium text-[var(--text-primary)]">{run.state === 'preparing' ? t('camAi.reading') : model ? model.name : t('camAi.drop')}</span>
+              <span className="font-medium text-[var(--text-primary)]">{model ? model.name : t('camAi.drop')}</span>
               <span className="text-[var(--text-secondary)]">{model ? `${model.bytes.length < 1048576 ? `${fmt(model.bytes.length / 1024, 0)} kB` : `${fmt(model.bytes.length / 1048576, 1)} MB`} · ${t('camAi.change')}` : t('camAi.dropHint')}</span>
             </button>
+            )}
             {/* A file that is not a model: said here, where it was chosen (the inspector is behind the dialog). */}
             {run.state === 'error' && run.error !== 'failed' && run.error !== 'thinBlank' && run.error !== 'toolDb' && (
               <p className="badge-danger text-xs py-1.5 px-3" role="alert">{t(`camAi.modelErrors.${run.error}`)}</p>
@@ -3336,7 +3390,7 @@ function LiveConsole({ live, done, excess }: { live: Live; done: boolean; excess
 }
 
 /** Measuring the model in CAM AI's view: on or off, what a click picks, what it measured (the simulator's words). */
-function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit }: { on: boolean; onToggle: () => void; mode: MeasureMode; onMode: (m: MeasureMode) => void; measured: Measurement; inSim?: boolean; fit?: { label: string; onFit: () => void } }) {
+function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit, shape }: { on: boolean; onToggle: () => void; mode: MeasureMode; onMode: (m: MeasureMode) => void; measured: Measurement; inSim?: boolean; fit?: { label: string; onFit: () => void }; shape?: { on: boolean; onToggle: () => void; label: string; help: string; card: ReactNode } }) {
   const { t } = useTranslation(['remapper']);
   const mm = (x: number) => x.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
@@ -3345,6 +3399,17 @@ function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit
         {fit && (
           <button type="button" onClick={fit.onFit} className="inline-flex items-center gap-1.5 rounded-full border px-3 h-8 text-xs font-semibold border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
             <Fit size={14} aria-hidden /> {fit.label}
+          </button>
+        )}
+        {shape && (
+          <button
+            type="button"
+            onClick={shape.onToggle}
+            aria-pressed={shape.on}
+            title={shape.help}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 h-8 text-xs font-semibold ${shape.on ? 'border-[#ec4899] bg-[#ec4899] text-white' : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 text-[var(--text-secondary)]'}`}
+          >
+            <ShapeIcon size={14} aria-hidden /> {shape.label}
           </button>
         )}
         <button
@@ -3357,6 +3422,7 @@ function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit
         <Ruler size={14} aria-hidden /> {t('toolpath.measure')}
       </button>
       </span>}
+      {!inSim && shape?.on && shape.card}
       {on && (
         <div className="w-64 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 p-3 space-y-2 text-xs" aria-live="polite">
           <div className="inline-flex rounded-full border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={t('toolpath.measure')}>
@@ -3384,6 +3450,115 @@ function MeasurePanel({ on, onToggle, mode, onMode, measured, inSim = false, fit
       )}
     </div>
   );
+}
+
+/**
+ * Reading an uploaded model, step by step (the worker's 'step' messages): the 3D model, then (a STEP file) its shapes
+ * recognised, then how it can lie in the vise. Busy for assistive tech; each step ticked once passed.
+ */
+function PrepareSteps({ at }: { at: { step: 'model' | 'shapes' | 'layouts'; shapes?: number; isStep: boolean } | null }) {
+  const { t } = useTranslation('cam');
+  const steps = (['model', 'shapes', 'layouts'] as const).filter((s) => s !== 'shapes' || at?.isStep);
+  const now = steps.indexOf(at?.step ?? 'model');
+  return (
+    <div role="status" aria-busy="true" aria-live="polite" className="w-full rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 p-5 shadow">
+      <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+        <Loader2 size={18} className="animate-spin motion-reduce:animate-none text-[var(--blue-text)]" aria-hidden />
+        {t('camAi.prepareSteps.title')}
+      </div>
+      <ol className="mt-4 space-y-2.5 text-sm">
+        {steps.map((s, i) => (
+          <li key={s} className="flex items-center gap-2.5">
+            {i < now ? (
+              <CheckCircle2 size={18} className="text-[var(--green-text)] shrink-0" aria-hidden />
+            ) : i === now ? (
+              <Loader2 size={18} className="animate-spin motion-reduce:animate-none text-[var(--blue-text)] shrink-0" aria-hidden />
+            ) : (
+              <Circle size={18} className="text-[var(--text-secondary)] opacity-50 shrink-0" aria-hidden />
+            )}
+            <span className={i <= now ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}>
+              {t(`camAi.prepareSteps.${s}`)}
+              {s === 'shapes' && i < now && at?.shapes !== undefined && <span className="text-[var(--text-secondary)]"> · {t('camAi.prepareSteps.found', { count: at.shapes })}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** The shape a click picked (the Shape button): its kind and sizes, the sides that reach it, the tool that makes it. */
+function ShapeCard({ features, at }: { features: ShapeRow[] | null; at: { face: number; i: number | null } | null }) {
+  const { t } = useTranslation('cam');
+  const f = at?.i != null && features ? features[at.i] : null;
+  return (
+    <div className="w-72 rounded-[var(--radius-md)] border border-[#ec4899]/60 bg-[var(--bg-panel)]/95 p-3 space-y-2 text-xs" aria-live="polite">
+      {!features ? (
+        <p className="text-[var(--text-secondary)]">{t('camAi.pick.noShapes')}</p>
+      ) : !at ? (
+        <p className="text-[var(--text-secondary)]">{t('camAi.pick.hint')}</p>
+      ) : !f ? (
+        <p className="text-[var(--text-secondary)]">{t('camAi.pick.none')}</p>
+      ) : (
+        <>
+          <div className="text-sm font-bold text-[var(--text-primary)]">
+            {t(`camAi.kind.${f.kind}`)} <span className="tabular-nums">{f.size}</span>
+            {f.through && ` ${t('camAi.shape.through')}`}
+            {f.count > 1 && <span className="font-normal text-[var(--text-secondary)]"> · {t('camAi.shape.count', { n: f.count })}</span>}
+          </div>
+          <div className="text-[var(--text-secondary)]">{f.from.length ? t('camAi.pick.from', { sides: f.from.join(' ') }) : t('camAi.pick.noSide')}</div>
+          <div className="rounded-[8px] bg-[#ec4899]/10 px-2 py-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{t('camAi.pick.tool')}</div>
+            {toolLines(t, f.tool).map((line) => (
+              <div key={line} className="text-[var(--text-primary)]">{line}</div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A shape's tool as the page says it (shapeTool.ts's need, in words; a drafted pocket's walls a line of their own). */
+function toolLines(t: ReturnType<typeof useTranslation<'cam'>>['t'], n: ToolNeed): string[] {
+  switch (n.key) {
+    case 'drill':
+      return [n.through ? t('camAi.pickTool.drillThrough', { d: n.d, depth: n.depth }) : n.flat ? t('camAi.pickTool.drillFlat', { d: n.d, depth: n.depth }) : t('camAi.pickTool.drillBlind', { d: n.d, depth: n.depth })];
+    case 'drillAngled':
+      return [t('camAi.pickTool.drillAngled', { d: n.d })];
+    case 'bore':
+      return [t('camAi.pickTool.bore', { d: n.d, depth: n.depth })];
+    case 'counterbore':
+      return [t('camAi.pickTool.counterbore', { d: n.d, depth: n.depth })];
+    case 'graver':
+      return [n.d !== undefined ? t('camAi.pickTool.graverSink', { d: n.d }) : n.size !== undefined ? t('camAi.pickTool.graverSize', { size: n.size }) : t('camAi.pickTool.graver')];
+    case 'chamferAngle':
+      return [n.size !== undefined ? t('camAi.pickTool.chamferAngle', { angle: n.angle, size: n.size }) : t('camAi.pickTool.chamferAngleOnly', { angle: n.angle })];
+    case 'taper':
+      return [t('camAi.pickTool.taper', { angle: n.angle })];
+    case 'groove':
+      return [n.width !== undefined ? t('camAi.pickTool.groove', { width: n.width }) : t('camAi.pickTool.grooveAny')];
+    case 'mill': {
+      const main = n.max !== undefined && n.depth !== undefined ? t('camAi.pickTool.mill', { max: n.max, depth: n.depth }) : n.max !== undefined ? t('camAi.pickTool.millMax', { max: n.max }) : n.depth !== undefined ? t('camAi.pickTool.millDepth', { depth: n.depth }) : t('camAi.pickTool.millAny');
+      return n.draft !== undefined ? [main, t('camAi.pickTool.draft', { draft: n.draft })] : [main];
+    }
+    case 'around':
+      return [n.depth !== undefined ? t('camAi.pickTool.around', { depth: n.depth }) : t('camAi.pickTool.aroundAny')];
+    case 'tslot':
+      return [n.width !== undefined && n.wide !== undefined ? t('camAi.pickTool.tslot', { width: n.width, wide: n.wide }) : t('camAi.pickTool.tslotAny')];
+    case 'dovetail':
+      return [n.angle !== undefined ? t('camAi.pickTool.dovetail', { angle: n.angle }) : t('camAi.pickTool.dovetailAny')];
+    case 'undercut':
+      return [t('camAi.pickTool.undercut')];
+    case 'cornerRound':
+      return [t('camAi.pickTool.cornerRound', { r: n.r })];
+    case 'fillet':
+      return [t('camAi.pickTool.fillet', { r: n.r, d: Math.round(n.r * 200) / 100 })];
+    case 'slope':
+      return [n.angle !== undefined ? t('camAi.pickTool.slope', { angle: n.angle }) : t('camAi.pickTool.slopeAny')];
+    case 'ball':
+      return [n.d !== undefined ? t('camAi.pickTool.ball', { d: n.d }) : t('camAi.pickTool.ballAny')];
+  }
 }
 
 /** A panel's open or closed, remembered in this browser (a private window: until the page closes). */
