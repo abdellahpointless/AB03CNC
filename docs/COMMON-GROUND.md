@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T12:00:00Z
+**Last Updated:** 2026-12-01T18:00:00Z
 
 ---
 
@@ -492,14 +492,46 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
+### A068: Holes of Ø2 and up: a drill up to 0.1 mm under
+
+- **Type:** stated
+- **Assumption:** A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled.
+- **Source:** Owner, 2026-12-01 (an uploaded part whose holes were milled)
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
+### A071: The number of clampings: Auto or chosen
+
+- **Type:** stated
+- **Assumption:** The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI plans at most that many: it adds sides up to it only while one makes more of the part, and what the number leaves uncut is named on its shape.
+- **Source:** Owner, 2026-12-01
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
 
+### A069: A clamping more for faces that must face the tool
+
+- **Type:** inferred
+- **Assumption:** Two flat walls standing along the top and bottom clampings' axis that meet in a square inside corner (no round, 1 mm long or more) cannot be made from above or below: every end mill leaves its radius there. A wall between two such corners (a slot's back), open to the side it faces, gets a clamping facing it, its corners then square. Only when no clamping already faces it and the number of clampings asked (A071) leaves room.
+- **Source:** Owner, 2026-12-01 ("those surfaces must face the tool to be produced"); the rule that finds them is CAM AI's
+- **Validated:** not yet (the owner to confirm)
+- **Context:** CAM AI
+
+### A070: What a later clamping cuts is left to it
+
+- **Type:** inferred
+- **Assumption:** What stands in front of such a wall (A069), as wide and as tall as it, with nothing of the part between it and that side, is left by the clampings before to the clamping facing it when that one reaches the wall shallower than they reach its foot (a slot's back 4 mm in from a side and 15 down from the top; not a keyway 20 long and 5 deep, whose end's clamping only squares its corners); that one takes it down to the wall with a bigger mill: the first clamping still makes its whole outline with its main mill and leaves only what that leaves there; a later one leaves all of it. No small mill chases it down from above or below.
+- **Source:** Owner, 2026-12-01 ("it can be skipped until the next operation"); how far it reaches is CAM AI's
+- **Validated:** not yet (the owner to confirm)
+- **Context:** CAM AI
+
 ### A066: Parallels under a narrow step
 
 - **Type:** inferred
-- **Assumption:** On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. CAM AI's own choice of step is unchanged (usual parallels, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.
+- **Assumption:** On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, bearing on the step over half their length, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. A step wider than the body only at its ends (a flange along the long sides only) holds too: the part turned a quarter about Z, the parallels under its ends. CAM AI's own choice of step is unchanged (usual parallels, 85 % bearing, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.
 - **Source:** CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)
 - **Validated:** not yet (the owner to confirm)
 - **Context:** CAM AI
@@ -679,3 +711,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-11-30: A058-A063 from the owner: arcs as arcs, a realistic hold (grip, parallels), the shortest safe tool, no cut into what stays, engravings dragged with handles, parallels placed by picking the part.
 - 2026-12-01: A058-A063 built. A059 in part: a later clamping's jaws go past a rounded or chamfered bottom edge to the full faces (a step still stops them); where the parallels sit under openings is not changed yet (an example part asked for). A060 makes the machine's Ø20 x 65 the roughing mill where a 20 x 55 not in the machine was taken (about 10 % slower on the POM test parts).
 - 2026-12-01: A064-A067. From the owner: the rest picked inside the simulation (A064), a hanging tooth drilled first and stopped at (A065). CAM AI's: on a picked step, thin parallels and the floor 1 mm under the body, 5 mm under the deepest cut (A066, to confirm); which clamping takes a tooth's shadow over a flange (A067, asked).
+- 2026-12-01: A068-A071 from the owner's test part: holes of Ø2 and up drilled up to 0.1 mm under (A068), a clamping more for square inside corners (A069, the rule CAM AI's), what a later clamping cuts left to it (A070, how far CAM AI's), the number of clampings chosen (A071). A066 updated: half the length on the step, a step wider only at its ends.

@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-01T12:00:00Z",
-  "next_id": 68,
+  "last_updated": "2026-12-01T18:00:00Z",
+  "next_id": 72,
   "assumptions": [
     {
       "id": "A001",
@@ -1547,7 +1547,7 @@
       "title": "Parallels under a narrow step",
       "type": "inferred",
       "tier": "WORKING",
-      "assumption": "On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. CAM AI's own choice of step is unchanged (usual parallels, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.",
+      "assumption": "On a step the operator picks, the parallels under it may be as thin as 2 mm, 0.5 mm off the body hanging between them, bearing on the step over half their length, and the vise's floor stands 1 mm or more under that body and 5 mm under the deepest cut of the clamping. A step wider than the body only at its ends (a flange along the long sides only) holds too: the part turned a quarter about Z, the parallels under its ends. CAM AI's own choice of step is unchanged (usual parallels, 85 % bearing, the floor 5 mm under the body). A seal cage's flange can then rest on parallels one each side, its tall body hanging between them.",
       "source": "CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)",
       "validated": "",
       "context": "CAM AI",
@@ -1559,6 +1559,13 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "CAM AI, 2026-12-01 (the shop's thinnest parallels and its floor margin are not known)"
+        },
+        {
+          "date": "2026-12-01T18:00:00Z",
+          "action": "updated",
+          "from_tier": "WORKING",
+          "to_tier": "WORKING",
+          "reason": "Half the parallels' length on the step, and a step wider only at its ends, the part turned a quarter (the seal cage built)"
         }
       ]
     },
@@ -1579,6 +1586,86 @@
           "from_tier": null,
           "to_tier": "OPEN",
           "reason": "CAM AI, 2026-12-01; owner's call"
+        }
+      ]
+    },
+    {
+      "id": "A068",
+      "title": "Holes of Ø2 and up: a drill up to 0.1 mm under",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled.",
+      "source": "Owner, 2026-12-01 (an uploaded part whose holes were milled)",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T18:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T18:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01 (an uploaded part whose holes were milled)"
+        }
+      ]
+    },
+    {
+      "id": "A069",
+      "title": "A clamping more for faces that must face the tool",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "Two flat walls standing along the top and bottom clampings' axis that meet in a square inside corner (no round, 1 mm long or more) cannot be made from above or below: every end mill leaves its radius there. A wall between two such corners (a slot's back), open to the side it faces, gets a clamping facing it, its corners then square. Only when no clamping already faces it and the number of clampings asked (A071) leaves room.",
+      "source": "Owner, 2026-12-01 (\"those surfaces must face the tool to be produced\"); the rule that finds them is CAM AI's",
+      "validated": "",
+      "context": "CAM AI",
+      "created": "2026-12-01T18:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T18:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "Owner, 2026-12-01 (\"those surfaces must face the tool to be produced\"); the rule that finds them is CAM AI's"
+        }
+      ]
+    },
+    {
+      "id": "A070",
+      "title": "What a later clamping cuts is left to it",
+      "type": "inferred",
+      "tier": "WORKING",
+      "assumption": "What stands in front of such a wall (A069), as wide and as tall as it, with nothing of the part between it and that side, is left by the clampings before to the clamping facing it when that one reaches the wall shallower than they reach its foot (a slot's back 4 mm in from a side and 15 down from the top; not a keyway 20 long and 5 deep, whose end's clamping only squares its corners); that one takes it down to the wall with a bigger mill: the first clamping still makes its whole outline with its main mill and leaves only what that leaves there; a later one leaves all of it. No small mill chases it down from above or below.",
+      "source": "Owner, 2026-12-01 (\"it can be skipped until the next operation\"); how far it reaches is CAM AI's",
+      "validated": "",
+      "context": "CAM AI",
+      "created": "2026-12-01T18:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T18:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "WORKING",
+          "reason": "Owner, 2026-12-01 (\"it can be skipped until the next operation\"); how far it reaches is CAM AI's"
+        }
+      ]
+    },
+    {
+      "id": "A071",
+      "title": "The number of clampings: Auto or chosen",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "The operator chooses Auto (CAM AI decides, as before) or 2 to 6 clampings. Asked for a number, CAM AI plans at most that many: it adds sides up to it only while one makes more of the part, and what the number leaves uncut is named on its shape.",
+      "source": "Owner, 2026-12-01",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T18:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T18:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01"
         }
       ]
     }
