@@ -2296,10 +2296,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 {/* The simulation stays alive under the clamping 1 editor: its cut part and the part built ahead are kept
                     (coming back must not cut the program again). */}
                 {result && (
-                  <div className={clampMode ? 'invisible pointer-events-none absolute inset-0' : 'contents'} aria-hidden={clampMode || undefined}>
+                  <div className={clampMode || parallelPick !== null ? 'invisible pointer-events-none absolute inset-0' : 'contents'} aria-hidden={clampMode || parallelPick !== null || undefined}>
                 <Suspense fallback={null}>
                   <CamSim
-                    hidden={clampMode}
+                    hidden={clampMode || parallelPick !== null}
                     code={result.code}
                     brand={machine?.brand}
                     model={model}
@@ -2323,7 +2323,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 </Suspense>
                   </div>
                 )}
-                {(!result || clampMode) && (
+                {/* You (A063): picking where a later clamping's parallels touch shows the part itself, its faces to click. */}
+                {(!result || clampMode || parallelPick !== null) && (
                 <div className="absolute inset-0">
             <Suspense fallback={null}>
               <CamPartView
