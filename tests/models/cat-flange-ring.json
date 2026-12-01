@@ -20,7 +20,8 @@
     8
    ],
    "d": 60,
-   "expect": "typed"
+   "expect": "typed",
+   "through": true
   },
   {
    "kind": "step",

@@ -154,7 +154,7 @@ def letters(text, size):
 def flange_ring():
     part = add(Pos(30, 30, 0) * Cylinder(30, 8, align=HOLE), Pos(30, 30, 8) * Cylinder(18, 12, align=HOLE))
     return part, [
-        {"kind": "outline", "from": ["Z+", "Z-"], "box": [0, 0, 0, 60, 60, 8], "d": 60, "expect": "typed"},
+        {"kind": "outline", "from": ["Z+", "Z-"], "box": [0, 0, 0, 60, 60, 8], "d": 60, "through": True, "expect": "typed"},
         {"kind": "step", "from": ["Z+"], "box": [0, 0, 8, 60, 60, 20], "depth": 12, "expect": "typed"},
         {"kind": "boss", "from": ["Z+"], "box": [12, 12, 8, 48, 48, 20], "height": 12, "d": 36, "expect": "typed"},
     ]

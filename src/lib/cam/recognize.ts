@@ -1049,6 +1049,29 @@ export function recognizeFaces(P: ArrayLike<number>, faceOf: ArrayLike<number>, 
       ...(e.kind === 'chamfer' || e.kind === 'round' || e.kind === 'fillet' ? { count: surfaces.size } : {}),
     });
 
+  // The outline round a profile through the part comes in pieces where the box's corners stand off it (a round flange
+  // in its square blank: four): one outline, one contour, its box and faces theirs together; round all the way (convex
+  // cylinders on one axis and radius going round together), its Ø.
+  for (let a = 0; a < features.length; a++) {
+    const f = features[a];
+    if (f.kind !== 'outline' || !f.box) continue;
+    for (let b = features.length - 1; b > a; b--) {
+      const g = features[b];
+      if (g.kind !== 'outline' || !g.box || g.from.join() !== f.from.join()) continue;
+      f.box = f.box.map((v, i) => (i < 3 ? Math.min(v, g.box![i]) : Math.max(v, g.box![i]))) as Box6;
+      f.faces = [...new Set([...f.faces, ...g.faces])].sort((x, y) => x - y);
+      const [m, n] = [cellsOf.get(f), cellsOf.get(g)];
+      if (m && n) cellsOf.set(f, m.map((v, i) => v | n[i]));
+      cellsOf.delete(g);
+      recOf.delete(g);
+      features.splice(b, 1);
+    }
+    const walls = f.faces.map((id) => byId.get(id)).filter((x): x is ExactFace => !!x && x.kind === 'cylinder');
+    const w0 = walls[0];
+    if (w0 && !w0.concave && walls.every((w) => !w.concave && Math.abs(w.r! - w0.r!) < 0.005 && Math.abs(Math.abs(dot(w.n, w0.n)) - 1) < 1e-4 && lineGap(w, w0) < 0.01) && walls.reduce((t, w) => t + (w.span ?? 0), 0) >= 355)
+      f.d = r3(2 * w0.r!);
+  }
+
   // 7. The check: the material between the part and its box, every bit of it explained by a shape (a test leaves some
   // out to see the check name them).
   const kept = features.filter((f) => !opts.leaveOut?.includes(f.kind));
