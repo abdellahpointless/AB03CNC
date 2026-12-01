@@ -238,6 +238,9 @@ export interface CamOp {
   orderLocked?: number;
   /** A drill's holes that are not its own Ø (you: said in yellow on its tool): the Ø drawn and the drill's (mm). */
   sizes?: { d: number; used: number }[];
+  /** An extra pass the program is whole without (the smaller graver after the first): left out where, lifted, it would
+   * still cut into the part (clearOfPart), as the program was before it was added. */
+  spare?: boolean;
 }
 
 export interface CamSetup {
@@ -2192,8 +2195,16 @@ function clearOfPart<T extends CamResult & { check: CamCheck }>(input: CamInput,
       return q[2] > c.z - 0.1 && q[2] < c.above + 0.1 && inside(c.region, [q[0], q[1]]) !== 0;
     });
   const setups = clearOps(input.tris, r.setups, accepted);
-  const out = (setups ? checked(input, { ...r, setups, code: post(input, setups, r.size, r.raw) }) : r) as T;
-  const left = cutsInto(input.tris, out.setups, accepted).map((c): CamNote => ({ key: 'cutInto', setup: c.setup + 1, d: Math.round(c.depth * 100) / 100, used: out.setups[c.setup].ops[c.op].tool.diameter }));
+  let out = (setups ? checked(input, { ...r, setups, code: post(input, setups, r.size, r.raw) }) : r) as T;
+  let cuts = cutsInto(input.tris, out.setups, accepted);
+  // A spare pass still cutting in once lifted: left out (its chamfers then show as left, as before it was added).
+  const spare = new Set(cuts.filter((c) => out.setups[c.setup].ops[c.op].spare).map((c) => `${c.setup}:${c.op}`));
+  if (spare.size) {
+    const kept = out.setups.map((s, si) => (s.ops.some((_, oi) => spare.has(`${si}:${oi}`)) ? { ...s, ops: s.ops.filter((_, oi) => !spare.has(`${si}:${oi}`)) } : s));
+    out = checked(input, { ...out, setups: kept, code: post(input, kept, r.size, r.raw) }) as T;
+    cuts = cutsInto(input.tris, out.setups, accepted);
+  }
+  const left = cuts.map((c): CamNote => ({ key: 'cutInto', setup: c.setup + 1, d: Math.round(c.depth * 100) / 100, used: out.setups[c.setup].ops[c.op].tool.diameter }));
   return { ...out, notes: [...out.notes.filter((n) => n.key !== 'cutInto'), ...left] };
 }
 
@@ -4486,7 +4497,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (!ok.some(Boolean)) continue;
         const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])), stockTop + 2 - g.length);
         if (more.paths.length) {
-          ops.push(chamfering(g, more.paths, mat, limits, plane));
+          ops.push({ ...chamfering(g, more.paths, mat, limits, plane), spare: true });
           chamfered = [...(chamfered ?? []), ...cutTris(P, reachable.filter((_, i) => ok[i]).flatMap((c) => c.tris), more.paths, g.diameter / 2 + 0.5)];
         }
         missed = more.missed.map((m, i) => (ok[i] ? m : missed[i]));
