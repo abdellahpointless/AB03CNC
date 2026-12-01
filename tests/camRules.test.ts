@@ -167,6 +167,32 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(floor).toBeLessThanOrEqual(-4.9);
   }, 600_000);
 
+  it('makes exactly the clampings asked: fewer needed, it says so (the same program as asking those); asked again, it makes them (you, 2026-12-01)', async () => {
+    // The keyhole plate needs two. Asked for three: two, and it says so; its program is the one asked for two (Keep 2
+    // makes nothing again).
+    const three = await plan('rule-keyhole', { setupCount: 3 });
+    expect(three.setups.length).toBe(2);
+    expect(three.notes).toContainEqual(expect.objectContaining({ key: 'setupsFewer', count: 3, used: 2 }));
+    expect((await plan('rule-keyhole', { setupCount: 2 })).code).toBe(three.code);
+    // Asked again for three: three, the one added facing its side's stock, every clamping held, nothing hit.
+    const forced = await plan('rule-keyhole', { setupCount: 3, setupForce: true });
+    sound(forced);
+    expect(forced.setups.length).toBe(3);
+    expect(forced.setups.every((st) => st.physics.ok)).toBe(true);
+    expect(forced.check.misplaced).toBe(0);
+    expect(forced.check.stops).toBe(0);
+    expect(forced.check.holders).toBe(0);
+    const added = forced.setups[2];
+    expect(forced.notes).toContainEqual(expect.objectContaining({ key: 'sideForced', side: added.side }));
+    expect(added.ops.length).toBeGreaterThan(0);
+    // A blank with no stock on that side: nothing left for it, said so (no clamping said to be made for it).
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-keyhole.step')));
+    const b = bounds(tris);
+    const tight = camProgram({ material: 'POM', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw: [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] + 7], setupCount: 3, setupForce: true });
+    expect(tight.notes).toContainEqual(expect.objectContaining({ key: 'setupsShort', count: 3, used: tight.setups.length }));
+    expect(tight.notes.some((n) => n.key === 'sideForced' && !tight.setups.some((st) => st.side === n.side))).toBe(false);
+  }, 900_000);
+
   it('ignores a chamfer no tool reaches from any side and names it; a chamfer a side reaches is not ignored (you, 2026-12-01)', async () => {
     // Two inside a closed T-slot's wings, under its lips: no straight tool along any axis comes at them. Two more of the
     // same size on the top's outer edges, which the top reaches: one chamfer shape of 4 faces.

@@ -162,6 +162,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [fast, setFast] = useState(false);
   // You (2026-12-01): how many clampings at most (undefined: CAM AI decides, as before).
   const [setupCount, setSetupCount] = useState<number | undefined>(undefined);
+  // You (2026-12-01): that many even though CAM AI needs fewer (asked when it said so).
+  const [setupForce, setSetupForce] = useState(false);
   const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
   // You (A063): picking on the part where a later clamping's parallels touch (its index), and a pick that does not rest on them.
   // You (2026-12-01): the later clamping whose rest is being picked in the simulation, a pick refused (its words), and the
@@ -545,6 +547,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setPickWalls(false);
     setTexts([]);
     setSetupCount(undefined);
+    setSetupForce(false);
     setPlacing(false);
     setShapeOn(null);
     setShapeHover(null);
@@ -658,7 +661,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setGhosts(was.ghosts);
   };
 
-  const generate = async (with_ = swap, edits = cuts, skips = skip) => {
+  const generate = async (with_ = swap, edits = cuts, skips = skip, force = setupForce) => {
     // Every clamping choice this program is made with, as typed (no reading of what CAM AI would have chosen).
     const holdAsked = holdKey;
     // The hand edits Make again carries (this make only), and the program they were made on.
@@ -748,6 +751,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       texts: texts.length ? texts : undefined,
       fast: fast || undefined,
       setupCount,
+      setupForce: (setupCount !== undefined && force) || undefined,
       white: partType === 'topPlate' ? white : undefined,
       limits: { maxRpm: machine.maxRpm ?? DEFAULT_LIMITS.maxRpm, maxFeed: machine.maxFeed ?? DEFAULT_LIMITS.maxFeed },
       speeds: { rapid: machine.rapid ?? speeds.rapid, toolChange: machine.toolChange ?? speeds.toolChange },
@@ -1076,6 +1080,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const handEdited = Object.keys(opEdits).length > 0 || Object.values(opOrder).some((c) => c.length > 0);
   // Shapes the last make with no operation removed cut whole, now keeping material (an operation removed or deleted):
   // not like the model until accepted (hunt B1-1). CAM AI's own leftovers (ignored, a ball too big...) were left then too.
+  // You (2026-12-01): CAM AI needs fewer clampings than asked (still asked: the select says so).
+  const fewer = result?.notes.find((n) => n.key === 'setupsFewer' && n.count === setupCount) as { count: number; used: number } | undefined;
   const lostShapes = result && madeLeft.current?.model === model ? result.notes.filter((n) => n.key === 'shapeLeft' && n.i !== undefined && !madeLeft.current!.left.has(n.i)).length : 0;
   // An operation moved by hand (X, Y, Z or deeper): a cut under about 1 mm into the part is below what the check sees.
   const handMoved = Object.values(opEdits).some((e) => !!(e.dx || e.dy || e.dz || e.deeper));
@@ -1856,6 +1862,29 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 )}
               </section>
             )}
+            {/* You (2026-12-01): asked for more clampings than CAM AI needs: that many anyway, or as many as it needs. */}
+            {fewer && (
+              <section className="space-y-2 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/40 p-2.5" aria-live="polite">
+                <p className="text-[var(--text-primary)]">{t('camAi.setupCount.ask', { count: fewer.count, used: fewer.used })}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn-primary text-xs min-h-9 px-3"
+                    disabled={busy}
+                    onClick={() => {
+                      setSetupForce(true);
+                      generate(swap, cuts, skip, true);
+                    }}
+                  >
+                    {t('camAi.setupCount.makeN', { count: fewer.count })}
+                  </button>
+                  {/* Asked for those, CAM AI plans the same program (camRules): nothing to make again. */}
+                  <button type="button" className="btn-secondary text-xs min-h-9 px-3" disabled={busy} onClick={() => setSetupCount(fewer.used)}>
+                    {t('camAi.setupCount.keep', { used: fewer.used })}
+                  </button>
+                </div>
+              </section>
+            )}
             {editsDropped && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.opEdit.dropped')}</p>}
             {editRefused && <p className="text-[var(--orange-text)]" role="alert">{t('camAi.opEdit.refused')}</p>}
             {prep && chosen && sel.kind === 'stock' && (
@@ -2137,7 +2166,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             disabled={busy}
             onChange={(e) => {
               const v = e.target.value ? Number(e.target.value) : undefined;
-              choose(() => setSetupCount(v));
+              choose(() => {
+                setSetupCount(v);
+                setSetupForce(false);
+              });
             }}
           >
             <option value="" className="bg-[var(--bg-panel)]">{t('camAi.setupCount.auto')}</option>

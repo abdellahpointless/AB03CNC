@@ -96,6 +96,9 @@ export interface CamInput {
   /** You (2026-12-01): how many clampings at most (2 or more): CAM AI's own sides stop there, the ones it would add for
    * what is left or for sharp corners too (fewer when another would cut nothing); none: CAM AI decides (today's way). */
   setupCount?: number;
+  /** You (2026-12-01): asked for setupCount even though CAM AI needs fewer (it said so: setupsFewer): it makes that many,
+   * the sides it adds taking what they reach better (from the first clamping on: their side's stock). */
+  setupForce?: boolean;
   /** You (A055): text the operator typed, engraved with the 90° graver on the face it was put on. */
   texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */
@@ -836,8 +839,6 @@ interface Work {
   finish?: boolean;
   /** Where its walls are finished, seen from the top: along the picked walls and a seal cage's thin ones. */
   zone?: Region;
-  /** Only a drill's point under a flat-bottomed blind hole (you, 2026-12-01): an operation of its own, to remove alone. */
-  point?: boolean;
 }
 
 /** The spacer the shop puts in the moving jaw (mm; docs/knowledge: 15 mm at Y- in 4 programs, 20 in 1). */
@@ -2812,9 +2813,33 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // Each such side's walls, their boxes (model frame): what stands right in front of one is that side's clamping's. All of
   // them (a slot's back a groove splits in two is two walls).
   const faceWalls = new Map<number, { lo: Vec; hi: Vec }[]>();
+  const dotv = (u: Vec, v: Vec) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  // Nothing of the part in front of a face: the cells just off it seen from that side (the side's reach).
+  const [gx, gy] = [grid.n[0], grid.n[1]];
+  const open = (f: ExactFace, si: number) => {
+    let yes = 0;
+    let all = 0;
+    for (const t of f.tris) {
+      const m = [0, 1, 2].map((k) => (tris[t * 9 + k] + tris[t * 9 + 3 + k] + tris[t * 9 + 6 + k]) / 3 + f.n[k] * 1.5 * grid.step[k]);
+      const c = [0, 1, 2].map((k) => Math.floor((m[k] - grid.origin[k]) / grid.step[k]));
+      if (c.some((v, k) => v < 0 || v >= grid.n[k])) continue;
+      all++;
+      if (reach[si][c[2] * gx * gy + c[1] * gx + c[0]]) yes++;
+    }
+    return all > 0 && yes >= 0.7 * all;
+  };
+  const boxOf = (f: ExactFace) => {
+    const lo: Vec = [Infinity, Infinity, Infinity];
+    const hi: Vec = [-Infinity, -Infinity, -Infinity];
+    for (const t of f.tris)
+      for (let c = 0; c < 9; c++) {
+        lo[c % 3] = Math.min(lo[c % 3], tris[t * 9 + c]);
+        hi[c % 3] = Math.max(hi[c % 3], tris[t * 9 + c]);
+      }
+    return { lo, hi };
+  };
   if (exact && (!count || chosen.length < count)) {
     const axis = SIDES[pair[0]].d;
-    const dotv = (u: Vec, v: Vec) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     const byId = new Map(exact.map((e) => [e.id, e]));
     const along = (f: ExactFace) => {
       let lo = Infinity;
@@ -2835,34 +2860,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
       if (Math.min(along(A), along(B)) < 1) continue;
       for (const id of [A.id, B.id]) corners.set(id, (corners.get(id) ?? 0) + 1);
     }
-    // Nothing of the part in front of the wall: the cells just off it seen from that side (the side's reach).
-    const [gx, gy] = [grid.n[0], grid.n[1]];
-    const open = (f: ExactFace, si: number) => {
-      let yes = 0;
-      let all = 0;
-      for (const t of f.tris) {
-        const m = [0, 1, 2].map((k) => (tris[t * 9 + k] + tris[t * 9 + 3 + k] + tris[t * 9 + 6 + k]) / 3 + f.n[k] * 1.5 * grid.step[k]);
-        const c = [0, 1, 2].map((k) => Math.floor((m[k] - grid.origin[k]) / grid.step[k]));
-        if (c.some((v, k) => v < 0 || v >= grid.n[k])) continue;
-        all++;
-        if (reach[si][c[2] * gx * gy + c[1] * gx + c[0]]) yes++;
-      }
-      return all > 0 && yes >= 0.7 * all;
-    };
     const want = new Map<number, number>();
     for (const [id, k] of corners) {
       const f = byId.get(id)!;
       const si = SIDES.findIndex((x) => dotv(x.d, f.n) > 0.999);
       if (k < 2 || si < 0 || chosen.includes(si) || !open(f, si)) continue;
       want.set(si, (want.get(si) ?? 0) + f.area);
-      const lo: Vec = [Infinity, Infinity, Infinity];
-      const hi: Vec = [-Infinity, -Infinity, -Infinity];
-      for (const t of f.tris)
-        for (let c = 0; c < 9; c++) {
-          lo[c % 3] = Math.min(lo[c % 3], tris[t * 9 + c]);
-          hi[c % 3] = Math.max(hi[c % 3], tris[t * 9 + c]);
-        }
-      (faceWalls.get(si) ?? faceWalls.set(si, []).get(si)!).push({ lo, hi });
+      (faceWalls.get(si) ?? faceWalls.set(si, []).get(si)!).push(boxOf(f));
     }
     for (const [si] of [...want].sort((p, q) => q[1] - p[1])) {
       if (count && chosen.length >= count) break;
@@ -2890,6 +2894,42 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (count ? chosen.length >= count || most === 0 : most * cell < 2) break;
     const near = gains.map((g, si) => ({ si, g, w: whole(si) })).filter((x) => x.g >= 0.9 * most);
     take(near.sort((p, q) => q.w - p.w || q.g - p.g)[0].si);
+  }
+  // You (2026-12-01: "if he asks for 4 and the app already found 3 it asks the user if he wants 4 or 3, he can choose and
+  // the app must adapt to what he picked"). Asked again for them (setupForce), the sides still missing are taken: the one
+  // that looks at most of the part, its inner walls first. Each takes what stands in front of every face it looks at, from
+  // the first clamping on (that one leaves it its side's stock to face), where it reaches it shallower (addSetup).
+  const forced = new Set<number>();
+  if (count && input.setupForce && chosen.length < count) {
+    const mb = bounds(tris);
+    const wallsOf = (si: number) => {
+      const d = SIDES[si].d;
+      const a = d.findIndex((v) => v !== 0);
+      const edge = d[a] > 0 ? mb.max[a] : mb.min[a];
+      const faces = (exact ?? []).filter((f) => f.kind === 'plane' && dotv(f.n, d) > 0.999 && open(f, si));
+      const walls = faces.map((f) => ({ ...boxOf(f), inner: Math.abs(f.at[a] - edge) > 0.05, area: f.area }));
+      // No exact faces (a mesh): the part's own face that side.
+      if (!walls.length) {
+        const lo = [...mb.min] as Vec;
+        const hi = [...mb.max] as Vec;
+        lo[a] = hi[a] = edge;
+        walls.push({ lo, hi, inner: false, area: [0, 1, 2].filter((k) => k !== a).reduce((p, k) => p * (mb.max[k] - mb.min[k]), 1) });
+      }
+      return walls;
+    };
+    while (chosen.length < count) {
+      const scored = SIDES.map((_, si) => ({ si, walls: chosen.includes(si) ? [] : wallsOf(si) }))
+        .filter((x) => x.walls.length)
+        .map((x) => ({ ...x, score: x.walls.reduce((p, w) => p + w.area * (w.inner ? 10 : 1), 0) }))
+        .sort((p, q) => q.score - p.score);
+      if (!scored.length) break;
+      const { si, walls } = scored[0];
+      take(si);
+      forced.add(si);
+      faceSides.push(si);
+      faceWalls.set(si, [...(faceWalls.get(si) ?? []), ...walls.map(({ lo, hi }) => ({ lo, hi }))]);
+      notes.push({ key: 'sideForced', side: SIDES[si].name });
+    }
   }
   let left = 0;
   for (let i = 0; i < occ.length; i++) if (!occ[i] && !covered[i]) left++;
@@ -3311,9 +3351,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const D = h.r * 2;
       return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + 0.12).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
-    // done: down to where the hole is finished by the drill: where its full Ø ends, an end mill then flattening a flat
-    // bottom (you, 2026-12-01: the operator removes that operation if he wants the point left, as the engineers did in
-    // Pb361ad9d, Pfae5765f); a hole drawn with a drill point to the drill's tip.
+    // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
+    // flattened apart, below: flat); else to where its full Ø ends.
     const toDrill: { h: Hole; tool: CamTool; z: number; pin?: boolean; done: number; flat?: boolean }[] = [];
     let drillAtJaws = false;
     // The parallels stand under the held Y faces, 0.3 mm in, as wide as the app's reader puts them
@@ -3440,7 +3479,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
         }
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat && pointed ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed ? { flat: true } : {}) });
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed ? { flat: true } : {}) });
         keepHoles.push(h);
         drilled.set(k, rest);
       } else {
@@ -3585,11 +3624,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const cs = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => apply(R, [m & 1 ? f.hi[0] : f.lo[0], m & 2 ? f.hi[1] : f.lo[1], m & 4 ? f.hi[2] : f.lo[2]]).map((v, k) => v + t[k]));
           const lo = [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k])));
           const hi = [0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])));
-          return { d: apply(R, SIDES[ci].d), lo, hi };
+          return { d: apply(R, SIDES[ci].d), lo, hi, forced: forced.has(ci) };
         }),
       )
       .filter(({ d }) => Math.abs(d[2]) < 0.01)
-      .map(({ d, lo, hi }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi }))
+      .map(({ d, lo, hi, forced: f }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi, forced: f }))
       // Only where that clamping reaches the wall shallower than this one reaches its foot (a slot's back 4 mm in from a
       // side, 15 down from the top): a square-ended keyway 20 long and 5 deep is still this one's, the end's clamping
       // then only squaring its corners.
@@ -3600,13 +3639,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // it down here. Right in front of the wall only, as wide and as tall as it (a groove in it behind, a rounded notch
     // beside it are still this clamping's); a level whose band (z up to `above`) reaches the wall counts, the one under
     // the part's bottom too (measured at the part's lowest).
-    const forFace = (todo: Region, later: Region, z: number, above: number): Region => {
+    const forFace = (todo: Region, later: Region, z: number, above: number, onlyForced = false): Region => {
       let out: Region = [];
       if (!laterFace.length) return out;
       const part = slice(P, Math.max(z, -H + 0.01));
       const L = 1000;
-      for (const { d: [dx, dy], lo, hi } of laterFace) {
-        if (above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
+      for (const { d: [dx, dy], lo, hi, forced: f } of laterFace) {
+        if ((onlyForced && !f) || above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
         const half = dx < 0 ? rect(-L, lo[1], hi[0] - 0.05, hi[1]) : dx > 0 ? rect(lo[0] + 0.05, lo[1], L, hi[1]) : dy < 0 ? rect(lo[0], -L, hi[0], hi[1] - 0.05) : rect(lo[0], lo[1] + 0.05, hi[0], L);
         const reached = difference(intersection(difference(todo, union(later, out)), half), dragged(part, [-dx, -dy], L));
         for (const piece of components(reached)) if (area(piece) > 0.05) out = union(out, piece);
@@ -3633,9 +3672,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       for (const [z, tris] of byZ) if (teeth(offset(offset(union(tris), -0.05), 0.05)).some((r) => area([r]) >= 0.5)) undersides.push(z);
     }
-    // A flat-bottomed blind hole's bottom too (a hole open on into a cavity has no floor there): its point is flattened there.
-    const flatBottoms = toDrill.filter((d) => d.flat && d.z < -0.005 && d.z > -H - 0.01).map((d) => d.z);
-    const stops = [...new Set([...floors, ...flatBottoms, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
+    const stops = [...new Set([...floors, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
     let from = Math.min(0, sb.hi[2]);
@@ -3786,8 +3823,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // (0) never goes down: its holder could not be checked.
       // A later clamping (its outline made in the first): that, before even its main mill (the leftovers it has are often
       // only what a Ø3 reaches, all down the wall's corners).
-      if (setups.length) {
-        const early = forFace(todo, [], z, levelTop);
+      // The first clamping too for a side the operator asked for (forced): its main mill leaves that side to it.
+      {
+        const early = forFace(todo, [], z, levelTop, !setups.length);
         if (area(early) > 0.05) todo = opened(difference(todo, early));
       }
       let cands = mills.filter((m) => m.length >= Math.max(0, sb.hi[2]) - z + 2);
@@ -3936,17 +3974,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
             const d = pointOf(g);
             return d ? { ...g, from: d.z + 0.3 * d.tool.diameter } : g;
           });
-        // A flat-bottomed blind hole's point: its own operation (the operator removes it to leave the point).
-        // At its bottom's level or over it: under it is a cavity's work, not the point.
-        const flatPoint = (g: Ring) => {
-          const d = pointOf(g);
-          return !!d?.flat && z >= d.z - 1e-6;
-        };
-        const own = rings.filter((g) => !flatPoint(g));
-        const flats = rings.filter(flatPoint);
-        const list = perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!;
-        if (own.length) list.push({ z, above: levelTop, rings: own, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
-        if (flats.length) list.push({ z, above: levelTop, rings: flats, keep: off, inside, point: true });
+        if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
         level.took.push({ dia: pick.tool.diameter, gone: pick.gone });
         todo = opened(difference(todo, pick.gone));
         if (pick.tool.diameter / 2 <= CORNER_R + 1e-6) {
@@ -3986,9 +4014,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     for (const tool of mills) {
       const same = byDia.get(tool.diameter);
       if (!same?.includes(tool) || same.some((o) => o.length > tool.length)) continue;
-      const all = same.flatMap((o) => perTool.get(o)!).sort((p, q) => q.z - p.z);
-      const work = all.filter((w) => !w.point);
-      const points = all.filter((w) => w.point);
+      const work = same.flatMap((o) => perTool.get(o)!).sort((p, q) => q.z - p.z);
       // What is still there when this Ø comes: each level's ground less what this Ø and the larger
       // ones took (highest level first). A ring under some of it starts from that level's top.
       const still = ground
@@ -4030,9 +4056,25 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
       }
       if (early.length) ops.splice(drillAt, 0, milling(tool, early, mat, limits, millTop, plane, left.at, 'outline', upTo, raised, !input.holes?.legacy));
-      if (work.length && (!early.length || late.length)) ops.push(milling(tool, early.length ? late : work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
-      if (points.length) ops.push(milling(tool, points, mat, limits, millTop, plane, left.at, 'flatten', upTo, raised, !input.holes?.legacy));
+      if (!early.length || late.length) ops.push(milling(tool, early.length ? late : work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
     }
+    // You (2026-12-01: "the app can add the mill to flatten the bottom since the user can still just remove that
+    // operation"): a plain flat-bottomed blind hole's drill point, flattened after its drill by the largest end mill under
+    // its Ø that reaches its bottom, from where the drill's full Ø ends, in an operation of its own (removed alone, the
+    // point stays). Apart from the levels: their one rest mill (A053) is never chosen for a small hole's point. None that
+    // fits (a Ø1 hole): the point stays.
+    const flats = new Map<CamTool, Work[]>();
+    for (const d of drilledHere.filter((x) => x.flat && x.z > -H + 0.01)) {
+      const D = d.h.r * 2;
+      const tool = mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
+      if (!tool) continue;
+      const full = d.z + 0.3 * d.tool.diameter;
+      // The part just over its bottom (keepAt keeps a drilled hole solid, and walks the levels top down only).
+      const keepHere = slice(P, d.z + 0.01);
+      const rings = clearLevel(keepHere, [circle(d.h.c, d.h.r)], tool.diameter / 2, cutData(tool, 'pocket', mat, limits).ae, true).map((g) => ({ ...g, from: full }));
+      if (rings.length) (flats.get(tool) ?? flats.set(tool, []).get(tool)!).push({ z: d.z, above: full, rings, keep: keepHere, inside: true });
+    }
+    for (const [tool, work] of flats) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, 'flatten', undefined, undefined, !input.holes?.legacy));
     // 3b. The walls are finished from the side out of their roughing: one pass (shop rule: more cost
     // too much time); a top plate's or contour insert's pockets only. A seal cage's
     // walls, gently: semi-finish (0.05 left all round), finish, a spring pass (what the tool's bending
@@ -4589,6 +4631,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (!best || best.v * cell < 5) break;
     if (!addSetup(best.si)) break;
   }
+  // You (2026-12-01): the clampings asked are made, or the operator is asked (fewer needed: N anyway, or those?) or told
+  // (asked again for N, a side had nothing left to cut: the blank has no stock that side).
+  if (count && setups.length < count) notes.push({ key: input.setupForce ? 'setupsShort' : 'setupsFewer', count, used: setups.length });
+  // A side taken for the count that had nothing to cut after all: not said to be made.
+  for (let i = notes.length - 1; i >= 0; i--) if (notes[i].key === 'sideForced' && !setups.some((st) => st.side === notes[i].side)) notes.splice(i, 1);
 
   // The model as planned: centred, turned as setup 1, its top at Z0.
   const pose = setups.length ? { R: setups[0].R, t: [0, 1, 2].map((k) => apply(setups[0].R, c0)[k] + setups[0].t[k]) as Vec } : null;

@@ -323,7 +323,10 @@ const cam = {
     setupCount: {
       label: 'Setups',
       auto: 'Auto',
-      help: 'How many clampings: Auto lets CAM AI decide, as before; a number makes it plan that many at most (it adds a side only while one cuts more of the part, and stops there even with material left, which it then names).',
+      help: 'How many clampings: Auto lets CAM AI decide, as before; a number makes it plan exactly that many (when CAM AI needs fewer, it asks first).',
+      ask: 'You asked for {{count}} clampings; CAM AI needs only {{used}}. Make {{count}} anyway (the extra clampings take what they reach better, their own side’s stock faced), or keep {{used}}?',
+      makeN: 'Make {{count}}',
+      keep: 'Keep {{used}}',
     },
     fast: {
       changed: 'Fast cutting conditions imported',
@@ -816,6 +819,9 @@ const cam = {
       jawRefused: 'Clamping {{setup}}: the part has no face {{cale}} mm under its top to rest on the jaw tops by (wider than what the jaws grip below it): CAM AI held it its own way',
       stepCaleRefused: 'Clamping {{setup}}: {{cale}} mm parallels do not hold it on its step {{d}} mm under Z0 (its narrower body would go under the vise’s floor, or the jaws would grip too little): on CAM AI’s parallels there instead',
       sideForCorners: 'A clamping with {{side}} up: walls meeting in sharp inside corners there are made facing the tool, so their corners come out sharp (from above or below an end mill leaves its radius in them)',
+      sideForced: 'A clamping with {{side}} up, as you asked for that many: it takes what it reaches better than the clampings before, its own side’s stock faced',
+      setupsFewer: 'You asked for {{count}} clampings; CAM AI needs only {{used}}.',
+      setupsShort: 'You asked for {{count}} clampings: only {{used}} could be made. The others had nothing left to cut (the blank has no stock on their side).',
       stepRefused: 'Clamping {{setup}}: the part has no step {{cale}} mm under Z0 for the parallels to stand under (a step beside a narrower body that hangs 5 mm over the vise floor): CAM AI held it another way, as its clamping now says',
       stepHold: 'Clamping {{setup}}: on the step {{cale}} mm under Z0 the jaws would not hold the part at full feed: CAM AI held it on its bottom',
     },

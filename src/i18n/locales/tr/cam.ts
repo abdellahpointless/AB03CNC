@@ -326,7 +326,10 @@ const cam: Translation<typeof en> = {
     setupCount: {
       label: 'Bağlama',
       auto: 'Otomatik',
-      help: 'Kaç bağlama: Otomatik’te CAM AI karar verir, eskisi gibi; bir sayı seçilirse en fazla o kadar planlar (yalnız parçadan daha fazlasını kesen bir taraf ekler ve o sayıda durur, malzeme kalsa bile; kalanı adıyla belirtir).',
+      help: 'Kaç bağlama: Otomatik’te CAM AI karar verir, eskisi gibi; bir sayı seçilirse tam o kadar planlar (CAM AI için daha azı yeterliyse önce sorar).',
+      ask: '{{count}} bağlama istediniz; CAM AI için {{used}} yeterli. Yine de {{count}} yapılsın mı (fazla bağlamalar daha iyi ulaştıkları işi alır, kendi taraflarındaki fazlalık yüzeylenir), yoksa {{used}} mı kalsın?',
+      makeN: '{{count}} yap',
+      keep: '{{used}} kalsın',
     },
     fast: {
       changed: 'Hızlı kesme koşulları içe aktarıldı',
@@ -819,6 +822,9 @@ const cam: Translation<typeof en> = {
       jawRefused: '{{setup}}. bağlama: parçanın üstünden {{cale}} mm aşağıda çene üstlerine oturacak bir yüzü yok (çenelerin altta tuttuğundan geniş): CAM AI kendi yoluyla tuttu',
       stepCaleRefused: '{{setup}}. bağlama: {{cale}} mm paraleller onu Z0’ın {{d}} mm altındaki basamağında tutmuyor (dar gövdesi mengene tabanının altına iner ya da çeneler çok az tutar): orada CAM AI’nin paralellerine oturtuldu',
       sideForCorners: '{{side}} yukarıda bir bağlama: orada keskin iç köşelerde birleşen duvarlar takıma bakarak işlenir, köşeleri keskin çıkar (üstten ya da alttan parmak freze köşede kendi yarıçapını bırakır)',
+      sideForced: '{{side}} yukarıda bir bağlama, istediğiniz sayı için: önceki bağlamalardan daha iyi ulaştığı işi alır, kendi tarafındaki fazlalık yüzeylenir',
+      setupsFewer: '{{count}} bağlama istediniz; CAM AI için {{used}} bağlama yeterli.',
+      setupsShort: '{{count}} bağlama istediniz: yalnızca {{used}} yapılabildi. Diğerlerinin kesecek bir şeyi kalmadı (ham parçanın o tarafta fazlalığı yok).',
       stepRefused: '{{setup}}. bağlama: parçanın Z0’ın {{cale}} mm altında, paralellerin altına girebileceği bir basamağı yok (mengene tabanından 5 mm yukarıda duran dar bir gövdenin yanında bir basamak): CAM AI onu başka bir şekilde tuttu, bağlaması şimdi bunu söylüyor',
       stepHold: '{{setup}}. bağlama: Z0’ın {{cale}} mm altındaki basamakta çeneler parçayı tam ilerlemede tutamazdı: CAM AI onu tabanından tuttu',
     },

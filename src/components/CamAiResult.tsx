@@ -235,8 +235,8 @@ export function ProgramPanel({
         </div>
       )}
       {(() => {
-        // The notes, but the one the verdict at the top already says.
-        const notes = result.notes.map(({ key, ...v }) => t(`camAi.note.${key}`, { ...v, ...(v.shape ? { shape: t(`camAi.kind.${v.shape as FeatureKind}`) } : {}) })).filter((n) => n !== text);
+        // The notes, but the one the verdict at the top already says (and the clampings question: the page asks it).
+        const notes = result.notes.filter((n) => n.key !== 'setupsFewer').map(({ key, ...v }) => t(`camAi.note.${key}`, { ...v, ...(v.shape ? { shape: t(`camAi.kind.${v.shape as FeatureKind}`) } : {}) })).filter((n) => n !== text);
         return (
           notes.length > 0 && (
             <ul className="text-xs text-[var(--text-secondary)] list-disc pl-4 space-y-0.5">
