@@ -28,6 +28,15 @@ function clip(type: number, a: Region, b: Region, fill = ClipperLib.PolyFillType
 export const union = (a: Region, b: Region = []) => clip(ClipperLib.ClipType.ctUnion, a, b);
 export const difference = (a: Region, b: Region) => clip(ClipperLib.ClipType.ctDifference, a, b);
 export const intersection = (a: Region, b: Region) => clip(ClipperLib.ClipType.ctIntersection, a, b);
+/** A region dragged `len` mm along (dx, dy) (unit): everything it passes over, itself included (its shadow that way). */
+export function dragged(r: Region, [dx, dy]: P2, len: number): Region {
+  const seg: Path = [{ X: 0, Y: 0 }, { X: Math.round(dx * len * SCALE), Y: Math.round(dy * len * SCALE) }];
+  const out: Paths = [];
+  // Clipper's own (its typings leave it out).
+  const sum = (ClipperLib.Clipper as unknown as { MinkowskiSum: (pattern: Path, path: Path, closed: boolean) => Paths }).MinkowskiSum;
+  for (const loop of toPaths(r)) out.push(...sum(seg, loop, true));
+  return union(r, fromPaths(out));
+}
 /** Loops that may overlap or nest, read even-odd (a slice of a mesh), as clean outlines. */
 export const evenOdd = (a: Region) => clip(ClipperLib.ClipType.ctUnion, a, [], ClipperLib.PolyFillType.pftEvenOdd);
 

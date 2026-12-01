@@ -13,7 +13,7 @@ import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeat
 import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
-import { area, bounds, components, difference, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
+import { area, bounds, components, difference, dragged, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
@@ -93,6 +93,9 @@ export interface CamInput {
   /** The designer's sides for clampings 3 and on, in order (item 8): each taken after the first two, a side already
    * used or unknown left out; what is still left after them, CAM AI's as before. */
   sides?: string[];
+  /** You (2026-12-01): how many clampings at most (2 or more): CAM AI's own sides stop there, the ones it would add for
+   * what is left or for sharp corners too (fewer when another would cut nothing); none: CAM AI decides (today's way). */
+  setupCount?: number;
   /** You (A055): text the operator typed, engraved with the 90° graver on the face it was put on. */
   texts?: CamText[];
   /** The operator's cutting values per tool code (the tool inspector). */
@@ -642,6 +645,9 @@ export const peckOf = (q: number, d: number, mat: string) => (PLASTICS.has(mat) 
 export const DRILL_UNDER = 0.05;
 /** How far a hole's Ø read from the model's facets can be off (a drawn Ø2 reads Ø2.01): within it, the drill's own Ø. */
 export const HOLE_READ = 0.015;
+/** You (2026-12-01): a hole of Ø2 or more takes a drill up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5)
+ * before any end mill; a smaller hole DRILL_UNDER. */
+export const drillUnder = (d: number) => (d >= 2 - HOLE_READ ? 0.1 : DRILL_UNDER);
 /** The cycle for a hole `deep` mm from where its material starts, by a drill of Ø `d`. */
 export function holeCycle(deep: number, d: number, mat: string, o: Required<HoleOpts> = HOLE_DEFAULTS): { cycle: 'G81' | 'G73' | 'G83'; why: string } {
   const xd = `${mm(Math.round((deep / d) * 10) / 10)} X D`;
@@ -2710,6 +2716,79 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const si = SIDES.findIndex((x) => x.name === name);
     if (si >= 0 && !chosen.includes(si)) take(si);
   }
+  // You (2026-12-01, a test part: "those surfaces must face the tool to be produced"): two flat walls standing along the
+  // first clampings' axis that meet in a sharp inside corner (square, no round between them) 1 mm long or more: from above
+  // or below any end mill leaves its radius there. A wall between two such corners (a slot's back) with nothing of the
+  // part in front of it is a floor seen from the side it faces: that side is taken, its corners then sharp; and what its
+  // clamping reaches much shallower the clampings before leave it (faceSides, addSetup).
+  const count = input.setupCount && input.setupCount >= 2 ? Math.round(input.setupCount) : undefined;
+  const faceSides: number[] = [];
+  // Each such side's wall: a point on it and its box (model frame); what stands right in front of it is that side's
+  // clamping's.
+  const faceWalls = new Map<number, { at: Vec; lo: Vec; hi: Vec }>();
+  if (exact && (!count || chosen.length < count)) {
+    const axis = SIDES[pair[0]].d;
+    const dotv = (u: Vec, v: Vec) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const byId = new Map(exact.map((e) => [e.id, e]));
+    const along = (f: ExactFace) => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const t of f.tris)
+        for (let c = 0; c < 3; c++) {
+          const v = dotv([tris[t * 9 + c * 3], tris[t * 9 + c * 3 + 1], tris[t * 9 + c * 3 + 2]], axis);
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+        }
+      return hi - lo;
+    };
+    const corners = new Map<number, number>();
+    for (const e of edges) {
+      const [A, B] = [byId.get(e.a), byId.get(e.b)];
+      if (!e.concave || A?.kind !== 'plane' || B?.kind !== 'plane') continue;
+      if (Math.abs(dotv(A.n, axis)) > 0.01 || Math.abs(dotv(B.n, axis)) > 0.01 || Math.abs(dotv(A.n, B.n)) > 0.05) continue;
+      if (Math.min(along(A), along(B)) < 1) continue;
+      for (const id of [A.id, B.id]) corners.set(id, (corners.get(id) ?? 0) + 1);
+    }
+    // Nothing of the part in front of the wall: the cells just off it seen from that side (the side's reach).
+    const [gx, gy] = [grid.n[0], grid.n[1]];
+    const open = (f: ExactFace, si: number) => {
+      let yes = 0;
+      let all = 0;
+      for (const t of f.tris) {
+        const m = [0, 1, 2].map((k) => (tris[t * 9 + k] + tris[t * 9 + 3 + k] + tris[t * 9 + 6 + k]) / 3 + f.n[k] * 1.5 * grid.step[k]);
+        const c = [0, 1, 2].map((k) => Math.floor((m[k] - grid.origin[k]) / grid.step[k]));
+        if (c.some((v, k) => v < 0 || v >= grid.n[k])) continue;
+        all++;
+        if (reach[si][c[2] * gx * gy + c[1] * gx + c[0]]) yes++;
+      }
+      return all > 0 && yes >= 0.7 * all;
+    };
+    const want = new Map<number, number>();
+    for (const [id, k] of corners) {
+      const f = byId.get(id)!;
+      const si = SIDES.findIndex((x) => dotv(x.d, f.n) > 0.999);
+      if (k < 2 || si < 0 || chosen.includes(si) || !open(f, si)) continue;
+      want.set(si, (want.get(si) ?? 0) + f.area);
+      // The deepest such wall seen from that side.
+      const was = faceWalls.get(si);
+      if (!was || dotv(f.at, f.n) < dotv(was.at, f.n)) {
+        const lo: Vec = [Infinity, Infinity, Infinity];
+        const hi: Vec = [-Infinity, -Infinity, -Infinity];
+        for (const t of f.tris)
+          for (let c = 0; c < 9; c++) {
+            lo[c % 3] = Math.min(lo[c % 3], tris[t * 9 + c]);
+            hi[c % 3] = Math.max(hi[c % 3], tris[t * 9 + c]);
+          }
+        faceWalls.set(si, { at: f.at, lo, hi });
+      }
+    }
+    for (const [si] of [...want].sort((p, q) => q[1] - p[1])) {
+      if (count && chosen.length >= count) break;
+      take(si);
+      faceSides.push(si);
+      notes.push({ key: 'sideForCorners', side: SIDES[si].name });
+    }
+  }
   // Turned over about the machine's X, as the shop mostly does (docs/knowledge: X180 in 63 of 100
   // second clampings, Y180 in 31): the second side is the first one turned 180° about X.
   const [s1, s2] = chosen;
@@ -2725,7 +2804,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       return g;
     });
     const most = Math.max(...gains);
-    if (most * cell < 2) break;
+    // The clampings asked (setupCount): as many, no more; else while one reaches 2 mm³ or more.
+    if (count ? chosen.length >= count || most === 0 : most * cell < 2) break;
     const near = gains.map((g, si) => ({ si, g, w: whole(si) })).filter((x) => x.g >= 0.9 * most);
     take(near.sort((p, q) => q.w - p.w || q.g - p.g)[0].si);
   }
@@ -3136,7 +3216,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       return { to: m.to, ok: ti >= 0 && chosen.includes(ti) && feats[ti].holes.some((g) => holeKey(feats[ti].R, g) === k) };
     };
     const drills = usable(tools, ['SB']);
-    // The drill of that Ø, else the nearest: smaller by DRILL_UNDER at most (you: never drilled small
+    // The drill of that Ø, else the nearest: smaller by drillUnder at most (you: never drilled small
     // and milled to size), bigger by 0.12 at most (the shop: Ø3.2 holes with Ø3.3); its tool says so (sizes). Long
     // enough that its holder (Ø50 from the typed length) stays above the stock's top down to zEnd.
     const stockTop = Math.max(sb.hi[2], 0);
@@ -3147,7 +3227,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const pin = pinOf(h);
       const pinned = pin !== undefined ? long.find((x) => Math.abs(x.diameter - pin) < 0.005) : undefined;
       const D = h.r * 2;
-      return pinned ?? long.filter((x) => x.diameter >= D - DRILL_UNDER - HOLE_READ && x.diameter <= D + 0.12).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
+      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + 0.12).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (you, Beta 2: the
     // engineers leave the point at a flat bottom, Pb361ad9d, Pfae5765f); else to where its full Ø ends.
@@ -3413,6 +3493,42 @@ function planFor(input: CamInput, vertical: number): CamResult {
       .map((ci) => apply(R, SIDES[ci].d))
       .filter((d) => Math.abs(d[2]) < 0.01)
       .map((d): P2 => [Math.round(d[0]), Math.round(d[1])]);
+    // Of those, the ones taken for walls with sharp corners (faceSides): they take over more (below).
+    const laterFace = faceSides
+      .filter((ci) => ci !== si && !setups.some((st) => st.side === SIDES[ci].name))
+      .map((ci) => {
+        const f = faceWalls.get(ci)!;
+        // The wall's box in this frame: its corners turned.
+        const cs = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => apply(R, [m & 1 ? f.hi[0] : f.lo[0], m & 2 ? f.hi[1] : f.lo[1], m & 4 ? f.hi[2] : f.lo[2]]).map((v, k) => v + t[k]));
+        const lo = [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k])));
+        const hi = [0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])));
+        return { d: apply(R, SIDES[ci].d), lo, hi };
+      })
+      .filter(({ d }) => Math.abs(d[2]) < 0.01)
+      .map(({ d, lo, hi }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi }))
+      // Only where that clamping reaches the wall shallower than this one reaches its foot (a slot's back 4 mm in from a
+      // side, 15 down from the top): a square-ended keyway 20 long and 5 deep is still this one's, the end's clamping
+      // then only squaring its corners.
+      .filter(({ d: [dx, dy], lo, hi }) => (dx < 0 ? hi[0] - pb.lo[0] : dx > 0 ? pb.hi[0] - lo[0] : dy < 0 ? hi[1] - pb.lo[1] : pb.hi[1] - lo[1]) < -lo[2]);
+    // You (2026-12-01: "it can be skipped until the next operation"): what is left at a level in front of a wall a clamping
+    // still to come faces for its sharp corners (faceSides), nothing of the part between it and that side at this level
+    // (a slot open to it), is that clamping's: it takes it down to the wall with a bigger mill, and no small mill chases
+    // it down here. Right in front of the wall only, as wide and as tall as it (a groove in it behind, a rounded notch
+    // beside it are still this clamping's); a level whose band (z up to `above`) reaches the wall counts, the one under
+    // the part's bottom too (measured at the part's lowest).
+    const forFace = (todo: Region, later: Region, z: number, above: number): Region => {
+      let out: Region = [];
+      if (!laterFace.length) return out;
+      const part = slice(P, Math.max(z, -H + 0.01));
+      const L = 1000;
+      for (const { d: [dx, dy], lo, hi } of laterFace) {
+        if (above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
+        const half = dx < 0 ? rect(-L, lo[1], hi[0] - 0.05, hi[1]) : dx > 0 ? rect(lo[0] + 0.05, lo[1], L, hi[1]) : dy < 0 ? rect(lo[0], -L, hi[0], hi[1] - 0.05) : rect(lo[0], lo[1] + 0.05, hi[0], L);
+        const reached = difference(intersection(difference(todo, union(later, out)), half), dragged(part, [-dx, -dy], L));
+        for (const piece of components(reached)) if (area(piece) > 0.05) out = union(out, piece);
+      }
+      return out;
+    };
     // A tooth is small (you: "this small tooth"): 6 mm across at most. A tab, a body over its foot or a T-slot's lip is
     // cut as before (their clamping already reaches round them).
     const teeth = (region: Region): Region => region.filter((ring) => signedArea(ring) > 0 && across(ring) <= 6);
@@ -3582,6 +3698,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // The largest end mill first. Then, on what it left (corners, narrow pockets), the smallest it needs (below).
       // Long enough from the stock's top, 2 mm to spare for the holder. A machine tool with no length typed
       // (0) never goes down: its holder could not be checked.
+      // A later clamping (its outline made in the first): that, before even its main mill (the leftovers it has are often
+      // only what a Ø3 reaches, all down the wall's corners).
+      if (setups.length) {
+        const early = forFace(todo, [], z, levelTop);
+        if (area(early) > 0.05) todo = opened(difference(todo, early));
+      }
       let cands = mills.filter((m) => m.length >= Math.max(0, sb.hi[2]) - z + 2);
       let mainR = 0;
       for (let round = 0; round < 6 && cands.length && area(todo) > 0.5; round++) {
@@ -3609,6 +3731,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
               if (reach) later = union(later, piece);
             }
           }
+          later = union(later, forFace(todo, later, z, levelTop));
           if (area(later) > 0.05) todo = opened(difference(todo, later));
           if (area(todo) <= 0.5) break;
         }
@@ -4333,7 +4456,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // Cells touching the part are left out: the two grids never quite agree there (a skin of
   // cells all round the part, not material left).
   const near = grown(occ, grid.n);
-  for (let extra = 0; extra < 3 && setups.length; extra++) {
+  for (let extra = 0; extra < 3 && setups.length && !(count && setups.length >= count); extra++) {
     const g = simulate(input, setups, size, raw);
     if (!g) break;
     const R1 = setups[0].R;
@@ -4497,3 +4620,4 @@ function endsUp(lines: string[]): boolean {
 
 /** Every turn the part can lie (for the check). */
 export const TURNS = ALL;
+

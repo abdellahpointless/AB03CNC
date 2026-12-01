@@ -11,6 +11,7 @@ import { heightPart } from './heightPart';
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
  * before the pocket is milled, a tooth the top side mills down to and no further, a rounded edge made by the corner-radius mill
  * in the clamping before (no clamping more for it), lettering engraved by the graver, typed text engraved where it was put.
+ * And (2026-12-01) a wall with square corners turned to the tool in a clamping of its own, the others leaving it its slot.
  */
 
 const plan = async (name: string, edits: Partial<CamInput> = {}) => {
@@ -130,6 +131,25 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(gougeOf(picked.check)).toBe(0);
     // Not picked, CAM AI's own hold is as before: no step only an end has.
     expect(camProgram(base).setups[1].notes.join(' ')).not.toMatch(/IN EP 6 MM/);
+  }, 600_000);
+
+  it('turns a wall with square corners to the tool in a clamping of its own, which takes the slot; the others leave it; Ø3.6 drilled Ø3.5', async () => {
+    // A slot 16 wide, 4 deep, through the height, its back corners square: no end mill from above or below makes them.
+    const r = await plan('rule-side-slot', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'Y-']);
+    expect(r.notes.some((n) => n.key === 'sideForCorners')).toBe(true);
+    // The top's outline mill and the hole only: no rest mill chases the slot's corners down from above or below, the
+    // side clamping takes the slot down to its wall.
+    for (const s of r.setups.slice(0, 2)) for (const o of s.ops) expect(['face', 'outline', 'centre', 'drill']).toContain(o.purpose);
+    expect(r.setups[2].ops.some((o) => o.purpose === 'rough' || o.purpose === 'rest')).toBe(true);
+    // The Ø3.6 hole drilled with the Ø3.5 (0.1 under, 2 mm and up), not milled.
+    expect(r.setups[0].ops.some((o) => o.purpose === 'drill' && o.tool.diameter === 3.5)).toBe(true);
+    // Two clampings asked for: two, and the slot's corners are theirs (as round as their smallest mill), slower.
+    const two = await plan('rule-side-slot', { material: 'ALU', setupCount: 2 });
+    expect(two.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(two.notes.some((n) => n.key === 'sideForCorners')).toBe(false);
+    expect(r.check.minutes).toBeLessThan(two.check.minutes);
   }, 600_000);
 
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {

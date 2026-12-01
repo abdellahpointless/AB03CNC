@@ -160,6 +160,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [placing, setPlacing] = useState(false);
   // You (2026-11-30): made with the tool database's fast cutting conditions where a tool has them (the Fast button).
   const [fast, setFast] = useState(false);
+  // You (2026-12-01): how many clampings at most (undefined: CAM AI decides, as before).
+  const [setupCount, setSetupCount] = useState<number | undefined>(undefined);
   const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
   // You (A063): picking on the part where a later clamping's parallels touch (its index), and a pick that does not rest on them.
   // You (2026-12-01): the later clamping whose rest is being picked in the simulation, a pick refused (its words), and the
@@ -542,6 +544,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setFinishWalls([]);
     setPickWalls(false);
     setTexts([]);
+    setSetupCount(undefined);
     setPlacing(false);
     setShapeOn(null);
     setShapeHover(null);
@@ -744,6 +747,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       finish: finishTris.length ? finishTris : undefined,
       texts: texts.length ? texts : undefined,
       fast: fast || undefined,
+      setupCount,
       white: partType === 'topPlate' ? white : undefined,
       limits: { maxRpm: machine.maxRpm ?? DEFAULT_LIMITS.maxRpm, maxFeed: machine.maxFeed ?? DEFAULT_LIMITS.maxFeed },
       speeds: { rapid: machine.rapid ?? speeds.rapid, toolChange: machine.toolChange ?? speeds.toolChange },
@@ -2123,6 +2127,25 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         <button type="button" className={`${barBtn} ${fast ? '!border-[#f5a524]/70 !text-[#f5a524] bg-[#f5a524]/10' : ''}`} aria-pressed={fast} onClick={() => choose(() => setFast((v) => !v))} disabled={busy} title={t(fast ? 'camAi.fast.on' : 'camAi.fast.off')}>
           <Bolt size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.fast.button')}</span>
         </button>
+        {/* You (2026-12-01): how many clampings, or CAM AI decides; made again when changed. */}
+        <label className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)]" title={t('camAi.setupCount.help')}>
+          <span className="sr-only min-[900px]:not-sr-only">{t('camAi.setupCount.label')}</span>
+          <select
+            className="aurora-input h-8 py-0 px-2 text-[13px] cursor-pointer"
+            aria-label={t('camAi.setupCount.label')}
+            value={setupCount ?? ''}
+            disabled={busy}
+            onChange={(e) => {
+              const v = e.target.value ? Number(e.target.value) : undefined;
+              choose(() => setSetupCount(v));
+            }}
+          >
+            <option value="" className="bg-[var(--bg-panel)]">{t('camAi.setupCount.auto')}</option>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={n} className="bg-[var(--bg-panel)]">{n}</option>
+            ))}
+          </select>
+        </label>
         <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
           <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
         </button>

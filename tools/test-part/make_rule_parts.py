@@ -9,6 +9,9 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-tooth-flange  50 x 30 x 27. A body 30 x 16 x 22 on a flange 5 thick; on its Y+ wall a tooth 2 wide and 1.5 out,
                   4 high, 7 mm under the top; under it the flange (no clamping from below reaches its shadow). Ø1 reliefs at
                   its two corners, 0.1 mm out of the wall, from the top down to the tooth's underside.
+  rule-side-slot  40 x 12 x 15. A slot 16 wide, 4 deep in from its Y- face, through its height, its back corners square
+                  (no round): from the top or the bottom an end mill leaves its radius there, so a clamping facing that
+                  wall makes it. A Ø3.6 hole through the top beside it (a Ø3.5 drill drills it).
   rule-edge-r5    40 x 30 x 20. One top edge (the Y+ one along X) rounded R5: the corner-radius mill makes it from the top.
   rule-lettered   60 x 30 x 8. Block letters "T", "L" and "1" 5 high, strokes 0.6 wide, 0.3 deep on the top; a pocket
                   20 x 10, 3 deep, with "17" 3 high, 0.2 deep on its floor; a seal groove 1.5 wide 1 deep round the
@@ -50,6 +53,13 @@ def tooth_flange():
     return p
 
 
+def side_slot():
+    p = Box(40, 12, 15, align=LO)
+    p -= Pos(12, 0, 0) * Box(16, 4, 15, align=LO)
+    p -= Pos(5, 8, 0) * Cylinder(1.8, 15, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return p
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -84,7 +94,7 @@ def lettered():
     return p
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

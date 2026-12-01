@@ -323,6 +323,11 @@ const cam: Translation<typeof en> = {
       hint: 'Plakanın beyaz yüzüne tıklayın. Görünümü çevirmek için sürükleyin.',
       made: 'Yapılan program için sabit: başka bir beyaz yüz seçmek için Yeni program başlatın (⋯ menüsü).',
     },
+    setupCount: {
+      label: 'Bağlama',
+      auto: 'Otomatik',
+      help: 'Kaç bağlama: Otomatik’te CAM AI karar verir, eskisi gibi; bir sayı seçilirse en fazla o kadar planlar (yalnız parçadan daha fazlasını kesen bir taraf ekler ve o sayıda durur, malzeme kalsa bile; kalanı adıyla belirtir).',
+    },
     fast: {
       changed: 'Hızlı kesme koşulları içe aktarıldı',
       button: 'Hızlı',
@@ -811,6 +816,7 @@ const cam: Translation<typeof en> = {
       orderLocked: '{{setup}}. bağlama: T{{used}} artık T{{d}} takımından önce çalışıyor, oysa onun ardından gelmek üzere yapıldı (kesimleri T{{d}} takımının bıraktığına göre): bu sırayı hiçbir kontrol doğrulamıyor, kilitli kalır. T{{d}} takımının arkasına geri taşıyın',
       jawRefused: '{{setup}}. bağlama: parçanın üstünden {{cale}} mm aşağıda çene üstlerine oturacak bir yüzü yok (çenelerin altta tuttuğundan geniş): CAM AI kendi yoluyla tuttu',
       stepCaleRefused: '{{setup}}. bağlama: {{cale}} mm paraleller onu Z0’ın {{d}} mm altındaki basamağında tutmuyor (dar gövdesi mengene tabanının altına iner ya da çeneler çok az tutar): orada CAM AI’nin paralellerine oturtuldu',
+      sideForCorners: '{{side}} yukarıda bir bağlama: orada keskin iç köşelerde birleşen duvarlar takıma bakarak işlenir, köşeleri keskin çıkar (üstten ya da alttan parmak freze köşede kendi yarıçapını bırakır)',
       stepRefused: '{{setup}}. bağlama: parçanın Z0’ın {{cale}} mm altında, paralellerin altına girebileceği bir basamağı yok (mengene tabanından 5 mm yukarıda duran dar bir gövdenin yanında bir basamak): CAM AI onu başka bir şekilde tuttu, bağlaması şimdi bunu söylüyor',
       stepHold: '{{setup}}. bağlama: Z0’ın {{cale}} mm altındaki basamakta çeneler parçayı tam ilerlemede tutamazdı: CAM AI onu tabanından tuttu',
     },
