@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T20:00:00Z
+**Last Updated:** 2026-12-01T22:00:00Z
 
 ---
 
@@ -516,6 +516,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
+### A073: Every drawn arc followed, in every clamping
+
+- **Type:** stated
+- **Assumption:** A concave arc the model draws upright in a clamping (a notch's round end, a pocket's corner, a fillet along the tool) is made to its radius: what a bigger mill leaves along it is cut by a mill under its Ø however thin (under 0.04 mm is none), in the first clamping and in the later ones, where the simulation's grid otherwise hides a band along the part. A clamping's one rest mill (A053) is one that follows its arcs. A drilled hole's own circle is no arc left to mill.
+- **Source:** Owner, 2026-12-01 (a notch's arc cut from the side in steps: "fix the logic so it detects it for this part and for all parts")
+- **Validated:** 2026-12-01
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -721,3 +729,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A064-A067. From the owner: the rest picked inside the simulation (A064), a hanging tooth drilled first and stopped at (A065). CAM AI's: on a picked step, thin parallels and the floor 1 mm under the body, 5 mm under the deepest cut (A066, to confirm); which clamping takes a tooth's shadow over a flange (A067, asked).
 - 2026-12-01: A068-A071 from the owner's test part: holes of Ø2 and up drilled up to 0.1 mm under (A068), a clamping more for square inside corners (A069, the rule CAM AI's), what a later clamping cuts left to it (A070, how far CAM AI's), the number of clampings chosen (A071). A066 updated: half the length on the step, a step wider only at its ends.
 - 2026-12-01: from the owner: A023 relaxed (a flat-bottomed blind hole's point flattened, in an operation of its own), A071 made exact (more than needed: asked N anyway or M, then adapted), A072 (chamfers no side reaches ignored, named).
+- 2026-12-01: A073 from the owner's test part: drawn arcs followed in every clamping (its notches' arcs were left 0.2 mm by a bigger mill from below, then cut from the side in steps).

@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-01T20:00:00Z",
-  "next_id": 73,
+  "last_updated": "2026-12-01T22:00:00Z",
+  "next_id": 74,
   "assumptions": [
     {
       "id": "A001",
@@ -1700,6 +1700,26 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-01 (\"if there is a chamfer that the app cant ever reach from any direction then it can be ignored but mentioned\")"
+        }
+      ]
+    },
+    {
+      "id": "A073",
+      "title": "Every drawn arc followed, in every clamping",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A concave arc the model draws upright in a clamping (a notch's round end, a pocket's corner, a fillet along the tool) is made to its radius: what a bigger mill leaves along it is cut by a mill under its Ø however thin (under 0.04 mm is none), in the first clamping and in the later ones, where the simulation's grid otherwise hides a band along the part. A clamping's one rest mill (A053) is one that follows its arcs. A drilled hole's own circle is no arc left to mill.",
+      "source": "Owner, 2026-12-01 (a notch's arc cut from the side in steps: \"fix the logic so it detects it for this part and for all parts\")",
+      "validated": "2026-12-01",
+      "context": "CAM AI",
+      "created": "2026-12-01T22:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-01T22:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-01 (a notch's arc cut from the side in steps: \"fix the logic so it detects it for this part and for all parts\")"
         }
       ]
     }
