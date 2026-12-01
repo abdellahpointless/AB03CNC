@@ -1175,7 +1175,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Make again with every change listed: a shop tool picked preferred, operations deleted or removed left out, typed
   // values used; changes by hand to operations (moved, deeper, a size typed) go on with the new program where their
   // operation is still in it.
-  const makeAgain = () => {
+  const makeAgain = () => remakeWith(setupForce);
+  // force: the clampings asked even though CAM AI needs fewer (the question's Make N).
+  const remakeWith = (force: boolean) => {
     // Not makeable as set (a clamping refused, parallels too low...): the changes and their Undo stay, Download stays locked.
     if (!ready) return;
     // The latest choice for each tool wins; back to CAM AI's tool (prefer '') cancels the ones before it.
@@ -1202,7 +1204,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     setCuts(draft);
     setSkipDraft(nextSkip);
     setSkip(nextSkip);
-    generate(nextSwap, draft, nextSkip);
+    generate(nextSwap, draft, nextSkip, force);
   };
   // Every clamping choice back exactly as the program shown was made with (turned back, a value typed back): its hold
   // changes go and Download opens again; the same choices make the same program (hunt B1-10).
@@ -1873,7 +1875,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     disabled={busy}
                     onClick={() => {
                       setSetupForce(true);
-                      generate(swap, cuts, skip, true);
+                      remakeWith(true);
                     }}
                   >
                     {t('camAi.setupCount.makeN', { count: fewer.count })}

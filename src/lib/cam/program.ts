@@ -2399,7 +2399,7 @@ function chamferReach(input: CamInput): { faces: Map<number, { off: number[]; of
   const was = chamfersOf.get(faces);
   if (was !== undefined) return was;
   const b = bounds(input.tris);
-  const { reach, grid } = reachable(input.tris, b.min.map((v) => v - 2) as Vec, b.max.map((v) => v + 2) as Vec);
+  const { occ, reach, grid } = reachable(input.tris, b.min.map((v) => v - 2) as Vec, b.max.map((v) => v + 2) as Vec);
   const [gx, gy] = [grid.n[0], grid.n[1]];
   const T = input.tris;
   const cellOf = (q: number[]) => {
@@ -2433,8 +2433,9 @@ function chamferReach(input: CamInput): { faces: Map<number, { off: number[]; of
     const off = f.faces.filter((id) => !(byFace.get(id) ?? []).some(reached));
     if (!off.length) return;
     out.set(i, { off, of: f.faces.length });
-    // Its room: within its size and a cell and a half of each such face, either side.
-    const depth = ((f as { size?: number }).size ?? 1) + 1.5 * Math.max(...grid.step);
+    // Its room: what is off each such face (free cells only: the material it would have cut, never the part), within its
+    // size and a cell.
+    const depth = ((f as { size?: number }).size ?? 1) + Math.max(...grid.step);
     for (const id of off)
       for (const t of byFace.get(id) ?? []) {
         const n = normal(t);
@@ -2443,7 +2444,7 @@ function chamferReach(input: CamInput): { faces: Map<number, { off: number[]; of
         for (const q of pts)
           for (let d = -depth; d <= depth; d += Math.min(...grid.step) / 2) {
             const i2 = cellOf([0, 1, 2].map((k) => q[k] + n[k] * d));
-            if (i2 >= 0) mask[i2] = 1;
+            if (i2 >= 0 && !occ[i2]) mask[i2] = 1;
           }
       }
   });
@@ -2930,6 +2931,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       faceWalls.set(si, [...(faceWalls.get(si) ?? []), ...walls.map(({ lo, hi }) => ({ lo, hi }))]);
       notes.push({ key: 'sideForced', side: SIDES[si].name });
     }
+    // Made right after the turn-over: they face their side's stock before a later clamping rests or grips on it.
+    if (forced.size) chosen.splice(2, chosen.length - 2, ...chosen.slice(2).filter((si) => forced.has(si)), ...chosen.slice(2).filter((si) => !forced.has(si)));
   }
   let left = 0;
   for (let i = 0; i < occ.length; i++) if (!occ[i] && !covered[i]) left++;
@@ -4064,14 +4067,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // point stays). Apart from the levels: their one rest mill (A053) is never chosen for a small hole's point. None that
     // fits (a Ø1 hole): the point stays.
     const flats = new Map<CamTool, Work[]>();
-    for (const d of drilledHere.filter((x) => x.flat && x.z > -H + 0.01)) {
-      const D = d.h.r * 2;
+    // The hole as drilled (a drill up to 0.1 under the model's Ø: its wall is left as the drill made it); never a pin's
+    // (a press fit is not opened at its bottom).
+    for (const d of drilledHere.filter((x) => x.flat && !x.pin && x.z > -H + 0.01)) {
+      const D = d.tool.diameter;
       const tool = mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
       if (!tool) continue;
       const full = d.z + 0.3 * d.tool.diameter;
-      // The part just over its bottom (keepAt keeps a drilled hole solid, and walks the levels top down only).
-      const keepHere = slice(P, d.z + 0.01);
-      const rings = clearLevel(keepHere, [circle(d.h.c, d.h.r)], tool.diameter / 2, cutData(tool, 'pocket', mat, limits).ae, true).map((g) => ({ ...g, from: full }));
+      // Everything round the hole as drilled is kept (keepAt keeps a drilled hole solid, and walks the levels top down only).
+      const [cx, cy] = d.h.c;
+      const keepHere = difference(rect(cx - D, cy - D, cx + D, cy + D), [circle(d.h.c, D / 2)]);
+      const rings = clearLevel(keepHere, [circle(d.h.c, D / 2)], tool.diameter / 2, cutData(tool, 'pocket', mat, limits).ae, true).map((g) => ({ ...g, from: full }));
       if (rings.length) (flats.get(tool) ?? flats.set(tool, []).get(tool)!).push({ z: d.z, above: full, rings, keep: keepHere, inside: true });
     }
     for (const [tool, work] of flats) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, 'flatten', undefined, undefined, !input.holes?.legacy));

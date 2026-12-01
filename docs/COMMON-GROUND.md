@@ -511,7 +511,7 @@ High confidence assumptions. Treat as premises.
 ### A072: Chamfers no side reaches: ignored and named
 
 - **Type:** stated
-- **Assumption:** A chamfer face no straight tool along any axis reaches anywhere (one inside an undercut) is ignored: no clamping is added for it, the check accepts its own room (not its neighbours' uncut material), and a note names how many of the chamfer shape's faces that is. Decided per face: the recognizer groups chamfers of one size into one shape.
+- **Assumption:** A chamfer face no straight tool along any axis reaches anywhere (one inside an undercut) is ignored: no clamping is added for it, the check accepts what stays off its own faces (free space within its size, never the part or a neighbour's uncut material), and a note names how many of the chamfer shape's faces that is. Decided per face: the recognizer groups chamfers of one size into one shape.
 - **Source:** Owner, 2026-12-01 ("if there is a chamfer that the app cant ever reach from any direction then it can be ignored but mentioned")
 - **Validated:** 2026-12-01
 - **Context:** CAM AI

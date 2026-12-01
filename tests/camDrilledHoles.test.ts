@@ -50,6 +50,24 @@ describe('a hole a drill made', () => {
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
   }, 600_000);
 
+  it('flattens a Ø3.6 flat bottom drilled with the Ø3.5 inside the drilled wall: a smaller end mill, not out to the model\'s Ø', () => {
+    const tris = plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 3.6, depth: 6, point: false });
+    const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17], orient: { side: 'Z+', spin: false } });
+    const ops = r.setups[0].ops;
+    expect(ops.find((o) => o.purpose === 'drill')!.tool.diameter).toBe(3.5);
+    const f = ops.find((o) => o.purpose === 'flatten')!;
+    expect(f.tool.diameter).toBeLessThan(3.4);
+    // Every cutting move's reach (centre off the hole's axis plus the tool's radius): within the Ø3.5's wall, as the planner's
+    // rings go (0.02 mm), never out to the model's 1.8.
+    let [x, y] = [0, 0];
+    for (const l of f.lines) {
+      x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
+      y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
+      if (/^G0?[123]\b/.test(l) && Number(l.match(/Z(-?[\d.]+)/)?.[1] ?? -1) < -0.1) expect(Math.hypot(x, y) + f.tool.diameter / 2).toBeLessThanOrEqual(1.75 + 0.02);
+    }
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+  }, 600_000);
+
   it('makes a counterbore with an end mill after its hole is drilled, never with a drill of its Ø', () => {
     // 40 x 30 x 12: a Ø5.5 hole through, a Ø10 counterbore 5.5 deep from the bottom face: both from there.
     const tris = plateWithCounterbore(40, 30, 12, { c: [20, 15], d: 5.5, D: 10, depth: 5.5 });
