@@ -20,10 +20,13 @@ import {
   IconStack2 as Parallels,
   IconWall as Wall,
   IconBox as Hull,
+  IconArrowBarToDown as Rest,
 } from '@tabler/icons-react';
 import { Popover } from 'radix-ui';
 import { parseToolpath, speedsFor, type Vec } from '../lib/toolpath';
-import { analyseProgram, DEFAULT_JAW_HEIGHT, jawsFrom, reachAt, type SetupInfo } from '../lib/setups';
+import { analyseProgram, calesAt, DEFAULT_JAW_HEIGHT, jawsFrom, reachAt, type SetupInfo } from '../lib/setups';
+import { stepHeight } from '../lib/cam/clamp';
+import { CALE_HEIGHTS } from '../lib/cales';
 import { partLook } from '../lib/partLook';
 import { SPEEDS, usePlayback, type PlayGate } from '../lib/usePlayback';
 import type { MeasureMode } from '../lib/measure';
@@ -37,6 +40,9 @@ const Toolpath3D = lazy(() => import('./Toolpath3D'));
 /** One colour per tool, as the app's other views give them. */
 export const COLORS = ['#5B8CF5', '#F0954F', '#3FB97A', '#C77DFF', '#F2C94C', '#4FD1C5', '#F472B6', '#A3E635'];
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** A face picked to rest on (you, 2026-12-01): mm under Z0, the part's lowest point there, the parallels that would hold it so (null: none) and whether any stand under it. */
+export type RestPick = { depth: number; bottom: number; cale: number | null; room: boolean };
 
 /** play with a tool: that tool's runs in that clamping played alone, one after the other (it stops at the last one's end). */
 export type SimFocus = { setup: number; tool?: number; key: number; play?: boolean };
@@ -83,6 +89,7 @@ export default function CamSim({
   previews = {},
   pieces,
   marked,
+  rest,
 }: {
   code: string;
   /** Where the finished part differs from the model, from the program's own check (you: yellow more, red missing). */
@@ -116,7 +123,13 @@ export default function CamSim({
   onSetup?: (setup: number) => void;
   /** A clamping's parallels and spacers as asked (item 3), drawn there until the program is made again. */
   /** The holds asked for but not made yet, by clamping: drawn whenever that clamping is shown, whatever is picked (you). */
-  previews?: Record<number, { cale?: number; stop?: number; y?: number; yp?: number }>;
+  previews?: Record<number, { cale?: number; stop?: number; y?: number; yp?: number; step?: number; height?: number; bottom?: number }>;
+  /**
+   * You (2026-12-01): "press any surface ... while inside the simulation": a later clamping's rest picked on the part shown
+   * (on: the mode, for the clamping shown), its parallels' height changed with the part placed live; a message for a pick
+   * refused.
+   */
+  rest?: { setup: number | null; onToggle: (setup: number) => void; onPick: (setup: number, pick: RestPick) => void; onHeight: (setup: number, h: number | undefined) => void; message?: string };
 }) {
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
@@ -159,10 +172,45 @@ export default function CamSim({
 
   const currentMove = step > 0 ? path.moves[Math.min(step, total) - 1] : null;
   const made: SetupInfo | null = setups[turning ?? currentMove?.setup ?? 0] ?? null;
+  // The deepest the clamping's program cuts under Z0 (mm; the face's own depth when nothing deeper): the vise's floor 5 mm
+  // under it (stepHeight), the toolpaths clear of the vise.
+  const deepestCut = (s: SetupInfo, depth: number) => {
+    let deep = depth;
+    if (s.moves)
+      for (let i = s.moves[0]; i <= s.moves[1]; i++) {
+        const m = path.moves[i];
+        if (!m || m.kind === 'rapid') continue;
+        for (const q of m.points) deep = Math.max(deep, -q[2]);
+        if (m.depth !== undefined) deep = Math.max(deep, -m.depth);
+      }
+    return deep;
+  };
+  // The clamping as if it rested by a face `step` deep on parallels `cale` high: its floor, jaw tops and parallels there.
+  const restAt = (s0: SetupInfo, step: number, cale: number): SetupInfo => {
+    const s: SetupInfo = { ...s0 };
+    const jawH = s0.jawTopZ! - s0.floorZ!;
+    s.restZ = -step;
+    s.floorZ = s.restZ - cale;
+    s.jawTopZ = s.floorZ + jawH;
+    s.support = cale;
+    s.onJaw = null;
+    const c = calesAt(program, s);
+    s.cales = c === undefined ? s0.cales : c;
+    const r = reachAt(program, s, s.floorZ);
+    if (r && s0.grip) s.grip = { stop: r.stop ?? s0.grip.stop, front: r.front ?? s0.grip.front, back: r.back ?? s0.grip.back };
+    return s;
+  };
   // The asked hold drawn in place of the made one: the part where it is, the vise and its parallels round it.
   const sel = useMemo((): SetupInfo | null => {
     const p = made ? previews[made.index] : undefined;
     if (!made || !p || made.floorZ === null || made.jawTopZ === null || made.restZ === null) return made;
+    // A face picked to rest on (you, 2026-12-01): the parallels asked, else the lowest that holds it so (the part's lowest
+    // point from the pick, else from the part as the program has it).
+    const bottom = p.bottom ?? (made.stock ? -made.stock.min[2] : undefined);
+    if (p.step !== undefined && bottom !== undefined) {
+      const cale = p.height ?? stepHeight(p.step, bottom, deepestCut(made, p.step))?.cale;
+      if (cale !== undefined) return restAt(made, p.step, cale);
+    }
     const s: SetupInfo = { ...made };
     if (p.cale !== undefined && made.onJaw === null) {
       s.floorZ = made.restZ! - p.cale;
@@ -349,6 +397,38 @@ export default function CamSim({
     measuredIn.current = setupNow;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupNow]);
+  // Resting by a face (you, 2026-12-01): the part as it sits on the parallels, at the clamping's start, still; Measure
+  // off (one pick at a time). Another clamping shown: put away (its pick was this one's).
+  const restSetup = rest?.setup ?? null;
+  const restOn = restSetup !== null;
+  const restIn = useRef(setupNow);
+  useEffect(() => {
+    if (restSetup === null) return;
+    setPlaying(false);
+    setSection(null);
+    if (measure.on) onMeasureToggle();
+    // Its first move (the tool coming in) done: that clamping shown, nothing of it cut yet.
+    const first = setups[restSetup]?.moves?.[0];
+    if (first !== undefined) moveTo(first + 1);
+    restIn.current = restSetup;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restSetup]);
+  useEffect(() => {
+    if (restOn && restIn.current !== setupNow) rest?.onToggle(restIn.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setupNow]);
+  const onRest = (r: { z: number; bottom: number }) => {
+    if (!rest || !made || made.floorZ === null || made.jawTopZ === null) return;
+    const depth = Math.round(-r.z * 100) / 100;
+    const bottom = Math.round(-r.bottom * 100) / 100;
+    const asked = previews[made.index]?.height;
+    const cale = asked ?? stepHeight(depth, bottom, deepestCut(made, depth))?.cale ?? null;
+    const room = cale === null || depth >= bottom - 0.3 || !!restAt(made, depth, cale).cales?.length;
+    rest.onPick(made.index, { depth, bottom, cale, room });
+  };
+  const restNow = sel ? previews[sel.index] : undefined;
+  const restBottomNow = restNow?.bottom ?? (made?.stock ? -made.stock.min[2] : undefined);
+  const restAuto = sel && made && restNow?.step !== undefined && restBottomNow !== undefined ? stepHeight(restNow.step, restBottomNow, deepestCut(made, restNow.step))?.cale : undefined;
   const atSeconds = Math.min(elapsed, totalSeconds);
   // Played on into another clamping (or turned for it): the page told.
   useEffect(() => {
@@ -360,7 +440,7 @@ export default function CamSim({
     <div ref={shell} className="absolute inset-0 flex flex-col">
       <div className="ink-dark relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
         <Suspense fallback={null}>
-            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={false} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl) => onPickTool(sel?.index ?? 0, tl))} onTurn={() => setFree(true)} />
+            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl) => onPickTool(sel?.index ?? 0, tl))} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
         </Suspense>
 
         {/* One floating toolbar. */}
@@ -377,6 +457,11 @@ export default function CamSim({
           <button type="button" className={tool} aria-pressed={hull} aria-label={t('camAi.sim.hull')} title={t('camAi.sim.hullHelp')} onClick={() => setHull((h) => !h)}>
             <Hull size={18} stroke={1.6} />
           </button>
+          {rest && (
+            <button type="button" className={`${tool} disabled:opacity-40`} aria-pressed={restOn} aria-label={t('camAi.sim.rest')} title={setupNow === 0 ? t('camAi.sim.restFirst') : t('camAi.sim.restHelp')} disabled={setupNow === 0 && !restOn} onClick={() => rest.onToggle(setupNow)}>
+              <Rest size={18} stroke={1.6} />
+            </button>
+          )}
           <span className="w-px h-5 bg-[rgba(255,255,255,0.12)] mx-1" aria-hidden />
           <Popover.Root>
             <Popover.Trigger asChild>
@@ -436,6 +521,30 @@ export default function CamSim({
               </div>
             </div>
             <input type="range" min={0} max={100} value={Math.round(section.at * 100)} onChange={(e) => setSection({ ...section, at: Number(e.target.value) / 100 })} aria-label={t('camAi.sim.sectionAt')} className="w-full h-5" />
+          </div>
+        )}
+
+        {restOn && rest && sel && (
+          <div className="absolute left-3 top-16 z-10 w-72 max-w-[calc(100%-24px)] rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 px-3 py-2.5 space-y-2" role="group" aria-label={t('camAi.sim.rest')}>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--text-primary)] flex-1">{t('camAi.sim.rest')} · OP{(sel.index + 1) * 10}</span>
+              <button type="button" className="no-glass h-7 px-2.5 rounded-[6px] text-xs text-[var(--text-primary)] bg-[rgba(var(--ov),0.1)] hover:bg-[rgba(var(--ov),0.16)]" onClick={() => rest.onToggle(sel.index)}>{t('camAi.hold.close')}</button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.pickHint')}</p>
+            {/* What it rests on now: the face asked, else as the program made it ("UNTERLAGE IN EP"). */}
+            <p className="text-xs text-[var(--text-primary)]" aria-live="polite">{(restNow?.step ?? (restNow?.cale === undefined ? sel.restDepth : null) ?? undefined) !== undefined ? t('camAi.hold.restOn', { mm: restNow?.step ?? sel.restDepth }) : t('camAi.hold.restBottom')}</p>
+            {restNow?.step !== undefined && (
+              <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
+                <span className="block">{t('camAi.hold.stepHeight')}</span>
+                <select className="aurora-input w-full h-9 px-2 text-[13px] cursor-pointer" value={restNow.height ?? ''} onChange={(e) => rest.onHeight(sel.index, e.target.value ? Number(e.target.value) : undefined)}>
+                  <option value="" className="bg-[var(--bg-panel)]">{restAuto !== undefined ? t('camAi.hold.restAuto', { mm: restAuto }) : t('camAi.hold.heightAuto')}</option>
+                  {[...CALE_HEIGHTS].sort((a, b) => a - b).map((h) => (
+                    <option key={h} value={h} className="bg-[var(--bg-panel)]">{t('camAi.hold.mm', { mm: h })}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {rest.message && <p className="text-xs text-[var(--orange-text)]" role="alert">{rest.message}</p>}
           </div>
         )}
 

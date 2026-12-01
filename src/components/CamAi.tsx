@@ -28,7 +28,7 @@ import { IDENTITY, type Mat3 } from '../lib/orient';
 import { alike, badToolNumber, fmtTime, passed, ProgramPanel, safe, safeButHold, SetupPanel, ToolCard, useToolName, useVerdict, writtenTurns } from './CamAiResult';
 import type { ClampAct, FacePick, TextBox } from './CamPartView';
 import CamStockBox, { STOCK_SIDES } from './CamStockBox';
-import CamSim, { COLORS as SIM_COLORS, type SimFocus } from './CamSim';
+import CamSim, { COLORS as SIM_COLORS, type RestPick, type SimFocus } from './CamSim';
 import CamOpened from './CamOpened';
 import CamToolDb, { loadToolDb, type Stored as StoredToolDb } from './CamToolDb';
 import { FEATURE_FR, FRENCH as SHAPE_FR, type Shape } from '../lib/cam/shapes';
@@ -162,8 +162,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [fast, setFast] = useState(false);
   const textLines = useMemo(() => texts.flatMap((x) => faceText(x, SIDES.find((y) => y.name === x.side)!.d, 0.1)), [texts]);
   // You (A063): picking on the part where a later clamping's parallels touch (its index), and a pick that does not rest on them.
+  // You (2026-12-01): the later clamping whose rest is being picked in the simulation, a pick refused (its words), and the
+  // part's lowest point by each clamping's picked face (the preview's parallels).
   const [parallelPick, setParallelPick] = useState<number | null>(null);
-  const [pickBad, setPickBad] = useState(false);
+  const [pickBad, setPickBad] = useState<string | null>(null);
+  const [restBottom, setRestBottom] = useState<Record<number, number>>({});
   // You (A062): the placed texts as the 3D view moves them (dragged, turned by the round handle, sized by the square one).
   const textBoxes = useMemo<TextBox[]>(() => texts.map((x) => ({ at: [x.at[0], x.at[1], x.at[2]], side: x.side, d: SIDES.find((y) => y.name === x.side)!.d, width: textStrokes(x.text, x.font, x.height).width, height: x.height, turn: x.turn })), [texts]);
   const editText = (i: number, next: Partial<Pick<TextBox, 'at' | 'side' | 'turn' | 'height'>>) => setTexts((l) => l.map((x, j) => (j === i ? { ...x, ...next } : x)));
@@ -1034,13 +1037,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     for (const k of new Set([...Object.keys(later), ...Object.keys(laterX)].map(Number))) {
       if (k === 0 || !(later[k] || laterX[k])) continue;
       const h = later[k];
-      out[k] = { cale: h && 'cale' in h ? (h as { cale: number }).cale : undefined, stop: laterX[k]?.stop ?? 0, y: laterX[k]?.y, yp: laterX[k]?.yp ?? 0 };
+      const step = h && 'step' in h ? h : undefined;
+      out[k] = { cale: h && 'cale' in h ? (h as { cale: number }).cale : undefined, stop: laterX[k]?.stop ?? 0, y: laterX[k]?.y, yp: laterX[k]?.yp ?? 0, ...(step ? { step: step.step, height: step.height, bottom: restBottom[k] } : {}) };
     }
     const made0 = run.result.setups[0];
     const stop0 = Number(made0?.notes.join(' ').match(/(\d+) MM ZWISCHENLAGE IN X-/)?.[1] ?? 0);
     if (made0 && ((clamp1 !== null && clamp1 !== made0.cale) || laterX[0] || stop1 !== stop0)) out[0] = { cale: clamp1 ?? undefined, stop: stop1, y: laterX[0]?.y, yp: laterX[0]?.yp ?? 0 };
     return out;
-  }, [run, later, laterX, clamp1, stop1]);
+  }, [run, later, laterX, clamp1, stop1, restBottom]);
   const clampMode = sel.kind === 'setup' && sel.i === 0 && locked1 && !!raw && !busy && (!measuring || !result) && cales1.length > 0 && (!result || setupOpen === 0);
   const [measureMode, setMeasureMode] = useState<MeasureMode>('faces');
   const [measured, setMeasured] = useState<Measurement>(null);
@@ -1989,8 +1993,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepCaleRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused'))}
                     onAsk={(v, x) => askLater(sel.i, v, x)}
                     picking={parallelPick === sel.i}
-                    pickBad={pickBad && parallelPick === sel.i}
-                    onPickParallels={(on) => { setPickBad(false); setParallelPick(on ? sel.i : null); }}
+                    pickBad={parallelPick === sel.i ? pickBad : null}
+                    onPickParallels={(on) => { setPickBad(null); setParallelPick(on ? sel.i : null); }}
                   />
                 )}
                 {result?.setups[sel.i] && <SetupPanel setup={result.setups[sel.i]} />}
@@ -2296,10 +2300,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 {/* The simulation stays alive under the clamping 1 editor: its cut part and the part built ahead are kept
                     (coming back must not cut the program again). */}
                 {result && (
-                  <div className={clampMode || parallelPick !== null ? 'invisible pointer-events-none absolute inset-0' : 'contents'} aria-hidden={clampMode || parallelPick !== null || undefined}>
+                  <div className={clampMode ? 'invisible pointer-events-none absolute inset-0' : 'contents'} aria-hidden={clampMode || undefined}>
                 <Suspense fallback={null}>
                   <CamSim
-                    hidden={clampMode || parallelPick !== null}
+                    hidden={clampMode}
                     code={result.code}
                     brand={machine?.brand}
                     model={model}
@@ -2319,12 +2323,18 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     nx={nx}
                     measure={{ on: measuring, mode: measureMode, onMeasure: setMeasured }}
                     onMeasureToggle={() => { setMeasuring((x) => !x); setMeasured(null); }}
+                    rest={{
+                      setup: busy ? null : parallelPick,
+                      onToggle: (i) => { setPickBad(null); setParallelPick((p) => (p === null && i > 0 ? i : null)); },
+                      onPick: pickRest,
+                      onHeight: (i, h) => { const was = later[i]; if (was && 'step' in was && was.height !== h) askLater(i, { step: was.step, ...(h ? { height: h } : {}) }, laterX[i] ?? {}); },
+                      message: pickBad ?? undefined,
+                    }}
                   />
                 </Suspense>
                   </div>
                 )}
-                {/* You (A063): picking where a later clamping's parallels touch shows the part itself, its faces to click. */}
-                {(!result || clampMode || parallelPick !== null) && (
+                {(!result || clampMode) && (
                 <div className="absolute inset-0">
             <Suspense fallback={null}>
               <CamPartView
@@ -2338,7 +2348,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
                 marked={shapeTris}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
-                place={{ on: (placing && !pickWalls && !pickWhite && !result && !busy) || (parallelPick !== null && !busy), onPlace: parallelPick !== null ? pickParallels : placeText }}
+                place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
                 texts={textLines}
                 textEdit={{ on: texts.length > 0 && !placing && !pickWalls && !pickWhite && !result && !busy && !measuring, items: textBoxes, onChange: editText }}
                 measure={measuring ? { mode: measureMode, onMeasure: setMeasured, faceOf: prep.faceOf } : null}
@@ -2658,32 +2668,31 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     );
   }
 
-  // You (A063): where a later clamping's parallels touch, picked on the part: the face must rest on them there (facing down
-  // in that clamping); its depth under Z0 (the top facing the tool) is the step the program writes ("UNTERLAGE IN EP").
-  function pickParallels(at: [number, number, number], side: string) {
-    const i = parallelPick;
-    const s = i !== null ? result?.setups[i] : undefined;
-    if (i === null || !s || !prep) return;
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    for (let k = 0; k < prep.tris.length; k++) {
-      lo[k % 3] = Math.min(lo[k % 3], prep.tris[k]);
-      hi[k % 3] = Math.max(hi[k % 3], prep.tris[k]);
+  // You (2026-12-01): where a later clamping rests on the parallels, picked on the part in the simulation (RestPick): its own
+  // bottom, as CAM AI holds it; else a face CAM AI can rest it by (its ledges, the nearest within 0.5 mm: the simulated
+  // part's face is the grid's), on parallels that hold it so and stand under it. A refused pick says why and changes nothing.
+  function pickRest(i: number, r: RestPick) {
+    const made = result?.setups[i];
+    if (!made) return;
+    if (r.depth >= r.bottom - 0.3) {
+      setPickBad(null);
+      // On its bottom: CAM AI's own hold, unless that is a step: then on its bottom on the parallels it was made with
+      // (when they hold it so), else the first that do.
+      if (made.step === undefined) return later[i] === undefined ? undefined : askLater(i, null, laterX[i] ?? {});
+      const hold: Hold = { cale: made.cales.includes(made.cale) ? made.cale : (made.cales.find((c) => c > 0) ?? made.cale) };
+      return later[i] && sameHold(hold, later[i]) ? undefined : askLater(i, hold, laterX[i] ?? {});
     }
-    const c = [0, 1, 2].map((k) => at[k] - (lo[k] + hi[k]) / 2);
-    const d = SIDES.find((x) => x.name === side)!.d;
-    const down = s.R[6] * d[0] + s.R[7] * d[1] + s.R[8] * d[2];
-    const zOf = (p: number[]) => s.R[6] * p[0] + s.R[7] * p[1] + s.R[8] * p[2] + s.t[2];
-    const depth = Math.round(-zOf(c) * 100) / 100;
-    if (down > -0.99 || !(depth > 0)) return setPickBad(true);
-    setPickBad(false);
-    setParallelPick(null);
-    // Its own bottom (the part's lowest face here): no step, on the parallels as CAM AI holds it.
-    let bottom = 0;
-    for (let k = 0; k < prep.tris.length; k += 3) bottom = Math.max(bottom, -zOf([0, 1, 2].map((q) => prep.tris[k + q] - (lo[q] + hi[q]) / 2)));
-    if (Math.abs(depth - bottom) < 0.05) return askLater(i, null, laterX[i] ?? {});
+    const d = made.jaws.map((j) => j.depth).sort((p, q) => Math.abs(p - r.depth) - Math.abs(q - r.depth))[0];
+    if (d === undefined || Math.abs(d - r.depth) > 0.5) return setPickBad(t('camAi.hold.pickDown'));
+    if (r.cale === null) return setPickBad(t('camAi.hold.pickHeight'));
+    if (!r.room) return setPickBad(t('camAi.hold.pickRoom'));
+    setPickBad(null);
+    setRestBottom((b) => ({ ...b, [i]: r.bottom }));
     const was = later[i];
-    askLater(i, { step: depth, ...(was && 'step' in was && was.height ? { height: was.height } : {}) }, laterX[i] ?? {});
+    const hold: Hold = { step: d, ...(was && 'step' in was && was.height ? { height: was.height } : {}) };
+    // The same face again (or the one it was made on): nothing changes, no change listed.
+    if (sameHold(hold, was ?? (made.step !== undefined ? { step: made.step } : { cale: made.cale }))) return;
+    askLater(i, hold, laterX[i] ?? {});
   }
 
   // A typed text put where a click on a flat face landed (its middle there), with the values typed now.
@@ -3115,7 +3124,7 @@ function TurnPanel({ n, made, turned, tris, used, onPress, onOwn }: { n: number;
   );
 }
 
-function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, refusals, onAsk, openAt, picking, pickBad, onPickParallels }: { n: number; /** You (A063): picking on the part where the parallels touch, and a pick on a face that does not rest on them. */ picking: boolean; pickBad: boolean; onPickParallels: (on: boolean) => void; /** Opened from its OP's settings button. */ openAt?: boolean; /** The turn the program shown was made with. */ madeTurn: Pick<LaterX, 'flip' | 'quarter'>; made: CamSummary['setups'][number]; /** The sides of the clampings before it. */ used: string[]; asked: Hold | undefined; /** The side asked had nothing left to cut (the program made says so). */ emptySide: boolean; /** What the program made refused of this clamping's choices. */ refusals: CamSummary['notes']; spacers: LaterX; onAsk: (v: Hold | null, x: LaterX) => void }) {
+function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, refusals, onAsk, openAt, picking, pickBad, onPickParallels }: { n: number; /** You (A063): picking on the part where the parallels touch, and a pick on a face that does not rest on them. */ picking: boolean; pickBad: string | null; onPickParallels: (on: boolean) => void; /** Opened from its OP's settings button. */ openAt?: boolean; /** The turn the program shown was made with. */ madeTurn: Pick<LaterX, 'flip' | 'quarter'>; made: CamSummary['setups'][number]; /** The sides of the clampings before it. */ used: string[]; asked: Hold | undefined; /** The side asked had nothing left to cut (the program made says so). */ emptySide: boolean; /** What the program made refused of this clamping's choices. */ refusals: CamSummary['notes']; spacers: LaterX; onAsk: (v: Hold | null, x: LaterX) => void }) {
   const { t } = useTranslation('cam');
   const [open, setOpen] = useState(!!openAt || asked !== undefined || Object.keys(spacers).length > 0);
   const steps: Hold[] = [...made.cales.map((c) => ({ hold: { cale: c } as Hold, level: c })), ...made.jaws.map((j) => ({ hold: { jaw: j.depth } as Hold, level: j.cale })), ...made.steps.map((s) => ({ hold: { step: s.depth } as Hold, level: s.cale }))].sort((p, q) => Number('jaw' in p.hold) - Number('jaw' in q.hold) || q.level - p.level).map((x) => x.hold);
@@ -3162,7 +3171,7 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
             {picking ? t('camAi.hold.pickCancel') : t('camAi.hold.pickStep')}
           </button>
           {picking && <p className="text-xs text-[var(--text-secondary)]" role="status">{t('camAi.hold.pickHint')}</p>}
-          {pickBad && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.hold.pickDown')}</p>}
+          {pickBad && <p className="text-xs text-[var(--orange-text)]" role="alert">{pickBad}</p>}
           {'step' in now && (
             <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
               <span className="block">{t('camAi.hold.stepHeight')}</span>

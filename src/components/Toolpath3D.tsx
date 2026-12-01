@@ -14,6 +14,7 @@ import type { PartLook } from '../lib/partLook';
 import type { Piece } from '../lib/modelCompare';
 import type { ModelError } from '../lib/modelLimits';
 import { fmtNumber } from '../i18n/format';
+import { restFace } from '../lib/restFace';
 
 /*
  * 3D view of one setup: the vise (or modular fixture), the parallels, the part as a solid that
@@ -121,6 +122,12 @@ interface Props {
   hull?: boolean;
   /** A tool's path hovered (lit in its colour) and clicked: that tool. */
   onPickTool?: (tool: number) => void;
+  /**
+   * You (2026-12-01): picking where the part rests on the parallels. The face under the pointer lights up (restFace: the
+   * face itself when it looks down, else where the material under the point ends, all of that face over the part); a
+   * click gives its height and the part's lowest point, in the clamping's frame. Tools are not picked meanwhile.
+   */
+  restPick?: ((r: { z: number; bottom: number }) => void) | null;
   /** The user turned the view by dragging (the camera menu's named view no longer holds). */
   onTurn?: () => void;
   /** Every change of setup turns the part (playing or not, forward or back), not only playing on into the next one. */
@@ -573,7 +580,7 @@ interface Api {
 /** Most pixels one frame draws: what the earlier, smaller window drew on a 1080p screen (about 980 x 800 at 1.5x). */
 const MAX_PIXELS = 1_800_000;
 
-export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onTurn, hull = false, turnAlways = false, offAxisLight = false }: Props) {
+export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onTurn, hull = false, turnAlways = false, offAxisLight = false, restPick = null }: Props) {
   const modelViewRef = useRef(modelView);
   modelViewRef.current = modelView;
   const diffsRef = useRef(diffs);
@@ -612,6 +619,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
   hullRef.current = hull;
   const onPickToolRef = useRef(onPickTool);
   onPickToolRef.current = onPickTool;
+  const restPickRef = useRef(restPick);
+  restPickRef.current = restPick;
   const onTurnRef = useRef(onTurn);
   onTurnRef.current = onTurn;
   const fitFor = useRef<{ path: unknown; at: string }>({ path: null, at: '' });
@@ -766,7 +775,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     let over = false;
     const at = (e: PointerEvent) => {
       const a = api.current;
-      if (!a?.pickPath || !onPickToolRef.current || measureOn.current) return null;
+      if (!a?.pickPath || !onPickToolRef.current || measureOn.current || restPickRef.current) return null;
       const box = el.getBoundingClientRect();
       ndc.set(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
       ray.setFromCamera(ndc, a.camera);
@@ -805,6 +814,86 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       el.removeEventListener('pointerleave', off);
     };
   }, []);
+
+  // Where the part rests on the parallels (restPick): the face under the pointer lit, a click (not a drag) picks it.
+  const resting = !!restPick;
+  useEffect(() => {
+    const el = host.current;
+    const a = api.current;
+    if (!el || !a || !resting) return;
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const lit = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    lit.renderOrder = 20;
+    lit.matrixAutoUpdate = false;
+    a.solid.add(lit);
+    let down: [number, number] | null = null;
+    let queued: PointerEvent | null = null;
+    let shownZ: number | null = null;
+    const find = (e: PointerEvent) => {
+      const s = setupRef.current;
+      if (!s) return null;
+      const box = el.getBoundingClientRect();
+      ndc.set(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1);
+      ray.setFromCamera(ndc, a.camera);
+      a.solid.updateMatrixWorld(true);
+      const meshes = a.solid.children.filter((c) => (c.userData.chunk || c.userData.model === 'mesh') && c.visible) as THREE.Mesh[];
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit?.face) return null;
+      // The meshes stand in the part's frame (the solid group's own): its point and the face's normal there.
+      const p = a.solid.worldToLocal(hit.point.clone());
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(a.solid.matrixWorld.clone().invert());
+      const parts = meshes.map((m) => ({ pos: m.geometry.getAttribute('position').array, nor: m.geometry.getAttribute('normal')?.array }));
+      return restFace(parts, s.orient, s.offset, [p.x, p.y, p.z], [n.x, n.y, n.z]);
+    };
+    const show = (r: ReturnType<typeof restFace>) => {
+      el.style.cursor = r ? 'pointer' : '';
+      if ((r?.z ?? null) === shownZ) return;
+      shownZ = r?.z ?? null;
+      lit.geometry.dispose();
+      lit.geometry = new THREE.BufferGeometry();
+      if (r) lit.geometry.setAttribute('position', new THREE.BufferAttribute(r.tris, 3));
+      a.invalidate();
+    };
+    const move = (e: PointerEvent) => {
+      if (e.buttons) return;
+      const was = queued;
+      queued = e;
+      if (!was)
+        requestAnimationFrame(() => {
+          const q = queued;
+          queued = null;
+          if (q) show(find(q));
+        });
+    };
+    const press = (e: PointerEvent) => {
+      down = [e.clientX, e.clientY];
+    };
+    const release = (e: PointerEvent) => {
+      const click = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4;
+      down = null;
+      if (!click) return;
+      const r = find(e);
+      show(r);
+      if (r) restPickRef.current?.({ z: r.z, bottom: r.bottom });
+    };
+    const off = () => show(null);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointerleave', off);
+    return () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerdown', press);
+      el.removeEventListener('pointerup', release);
+      el.removeEventListener('pointerleave', off);
+      el.style.cursor = '';
+      a.solid.remove(lit);
+      lit.geometry.dispose();
+      (lit.material as THREE.Material).dispose();
+      a.invalidate();
+    };
+  }, [resting]);
 
   // The solid part: cut in a worker, its surface updated chunk by chunk.
   useEffect(() => {
