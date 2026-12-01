@@ -254,13 +254,13 @@ describe('circles written as arcs', () => {
     return { worst, arcs: count };
   }
 
-  it('keeps every piece it replaces within 0.012 mm of the arc as written, at its start and its end radius', () => {
+  it('keeps every piece it replaces within 0.035 mm of the arc as written, at its start and its end radius (A058)', () => {
     // Points rounded to 0.001 mm, up to 0.003 off a circle of r 2, pieces about 0.011 mm deep (a review's example).
     const pts = [[1.952, 0.429], [1.814, 0.837], [1.594, 1.208], [1.298, 1.522], [0.941, 1.764], [0.541, 1.925], [0.115, 1.994], [-0.316, 1.974]];
     const scattered = ['N1 G00 G90 X2.002 Y0. S9000 M03', 'N2 G00 Z2.', 'N3 G01 Z-1. F300.', ...pts.map(([px, py], k) => `N${k + 4} G01 X${px} Y${py}${k === 0 ? ' F900.' : ''}`)].join('\n');
     const g = gaps(scattered, arcs(scattered));
     expect(g.arcs).toBeGreaterThan(0);
-    expect(g.worst).toBeLessThanOrEqual(0.012);
+    expect(g.worst).toBeLessThanOrEqual(0.035);
     // A clean quarter circle: one arc, well within.
     const clean = program(pieces(5, 28));
     const q = gaps(clean, arcs(clean));

@@ -2109,7 +2109,8 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
   });
   const c = checked(input, { ...r, setups, notes: [...r.notes.filter((n) => n.key !== 'orderLocked'), ...orderNotes], code: post(input, setups, r.size, r.raw) });
   // Out as the make's: shorter, once more on the finer grid (the check's grid misses cuts under 2 mm), its time on M30.
-  return shop(input, clearOfPart(input, c));
+  // The operator's own changes are not lifted (A061 is CAM AI's cuts; the check shows theirs, the tick accepts them).
+  return shop(input, c);
 }
 
 /** The lowest Z an operation's lines go to (its own frame): its moves and drill cycles, not a machine position. */
@@ -2907,12 +2908,20 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       let same = 3;
       let held = e3;
+      // The heights of the part's flat faces looking down over its bottom (a step's underside, a boss's shoulder).
+      const downs: number[] = [];
+      for (let i = 0; i < P.length; i += 9) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = P.subarray(i, i + 9);
+        if (Math.abs(az - bz) < 1e-4 && Math.abs(az - cz) < 1e-4 && (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < -1e-9 && az > sb.lo[2] + 0.3) downs.push(az);
+      }
       for (const g of CALE_HEIGHTS.map((c) => JAW - c).filter((g) => g > 3).sort((p, q) => p - q)) {
         const e = extent(left.at(sb.lo[2], sb.lo[2] + g + 1));
         // The faces the jaws hold (Y) only: an end along the jaws that changes (a step, stock left there) is not held.
         // You (2026-11-30, A059): a bottom edge rounded or chamfered (an edge's round is 5 mm at most) is no step: the
-        // jaws hold the full faces over it, not 3 mm of the round (the part standing 17 mm over them).
-        if (held && e && g <= ROUND_MAX + 1 && (e.lo[1] < held.lo[1] - 0.2 || e.hi[1] > held.hi[1] + 0.2)) {
+        // jaws hold the full faces over it, not 3 mm of the round (the part standing 17 mm over them). A step widens at a
+        // flat face looking down (a boss under a plate): still held under it.
+        const step = downs.some((z) => z < sb.lo[2] + g + 1.5);
+        if (held && e && !step && g <= ROUND_MAX + 1 && (e.lo[1] < held.lo[1] - 0.2 || e.hi[1] > held.hi[1] + 0.2)) {
           held = e;
           same = g;
           continue;
@@ -3596,6 +3605,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
             }
           }
           pick ??= big;
+          // You (2026-11-30, A060): of the Ø that won, the machine's own mill (the shortest that reaches: cands' order)
+          // when it clears as much: the speed rule above compares mills of one kind, and a larger one not in the machine
+          // led it to a 20 x 55 not in the machine over the machine's 20 x 65.
+          if (pick && !pick.tool.inMachine) {
+            const was = pick;
+            const own = cands.find((t) => t.inMachine && t.type === was.tool.type && Math.abs(t.diameter - was.tool.diameter) < 0.01 && t.role !== 'finish');
+            const a = own ? attempt(own) : null;
+            if (a && a.share >= was.share - 0.05) pick = a;
+          }
         } else if (!onlyRest.get(si)) {
           // As planned first: the largest mill that takes 80 % of what is left, else the one that takes most.
           for (const tool of cands) {

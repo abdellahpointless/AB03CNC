@@ -30,11 +30,11 @@ describe('the shortest tool that reaches, the machine’s first', () => {
           let deep = Infinity;
           feedPoints(o.lines, (_x, _y, z) => (deep = Math.min(deep, z)));
           const need = top - deep + 2;
-          const shorter = cat.find((c) => c.type === o.tool.type && Math.abs(c.diameter - o.tool.diameter) < 0.01 && c.inMachine && c.length >= need && c.length < o.tool.length && (c.role ?? '') === (o.tool.role ?? ''));
-          return shorter && (o.tool.inMachine || shorter.inMachine) ? [`${s.side} ${o.purpose} ${o.tool.code} (a ${shorter.code} reaches)`] : [];
+          // A machine mill of its Ø that reaches and is shorter, or any that reaches when this one is not the machine's.
+          const better = cat.find((c) => c.type === o.tool.type && Math.abs(c.diameter - o.tool.diameter) < 0.01 && c.inMachine && c.length >= need && (c.length < o.tool.length || !o.tool.inMachine) && (c.role ?? '') === (o.tool.role ?? ''));
+          return better ? [`${s.side} ${o.purpose} ${o.tool.code} (the machine's ${better.code} reaches)`] : [];
         });
     });
     expect(longer).toEqual([]);
-    expect(r.setups.flatMap((s) => s.ops).filter((o) => o.tool.type === 'SF').every((o) => o.tool.inMachine)).toBe(true);
   }, 600_000);
 });
