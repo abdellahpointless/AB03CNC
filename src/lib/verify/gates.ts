@@ -11,6 +11,7 @@
  */
 import { apply, transpose } from '../orient';
 import { modelShapes, type CamCheck, type CamInput, type CamResult } from '../cam/program';
+import { exactFaces } from '../cam/faces';
 import { feedPoints } from '../cam/depthCheck';
 import { PLANNER_DEFAULTS, type PlannerConfig } from '../plan/config';
 import type { ReasonCode } from '../plan/model';
@@ -39,6 +40,9 @@ export interface GateReport {
 
 /** Shapes that are cut whole by one clamping (a through one too, unless the user split it). */
 const ATOMIC = new Set(['hole', 'bore', 'counterbore', 'countersink', 'taper', 'pocket', 'slot', 'groove']);
+
+/** Shapes a profile tool also makes along their edge (named by the sides their faces look toward). */
+const EDGE = new Set(['round', 'fillet', 'chamfer', 'slope']);
 
 /** Today's notes that say why something is left, as the brief's reason codes. */
 const REASON: Partial<Record<string, ReasonCode>> = {
@@ -80,10 +84,24 @@ export function runGates(input: CamInput, r: CamResult & { check: CamCheck }, cf
   // I2 and I6 (shapes): who cut each.
   const i2: string[] = [];
   const i6: string[] = [];
+  // An edge's round, fillet or chamfer and a slope are named by the sides their faces look toward; a profile tool also
+  // makes them with its side, along the edge (an outline's upright corner rounds, cut from above).
+  const byId = input.faces && shapes.some((f) => EDGE.has(f.kind)) ? new Map(exactFaces(input.tris, input.faces, input.brep).map((e) => [e.id, e])) : undefined;
+  const along = (f: (typeof shapes)[number]): string[] =>
+    !byId || !EDGE.has(f.kind)
+      ? []
+      : f.faces.flatMap((id) => {
+          const e = byId.get(id);
+          if (!e) return [];
+          // A cylinder's axis; a plane's edges: the one axis its normal has nothing along.
+          const k = e.kind === 'cylinder' ? [0, 1, 2].find((a) => Math.abs(Math.abs(e.n[a]) - 1) < 1e-4) : e.kind === 'plane' && [0, 1, 2].filter((a) => Math.abs(e.n[a]) < 1e-4).length === 1 ? [0, 1, 2].find((a) => Math.abs(e.n[a]) < 1e-4) : undefined;
+          return k === undefined ? [] : [`${'XYZ'[k]}+`, `${'XYZ'[k]}-`];
+        });
   shapes.forEach((f, i) => {
     const by = made[i] ?? [];
     const sides = by.map((k) => r.setups[k]?.side).filter((s): s is string => !!s);
-    const wrong = sides.filter((s) => f.from.length > 0 && !f.from.includes(s));
+    const reach = new Set([...f.from, ...along(f)]);
+    const wrong = sides.filter((s) => f.from.length > 0 && !reach.has(s));
     if (wrong.length) i2.push(`${f.kind} #${i} cut from ${wrong.join(', ')}, reached from ${f.from.join(' ') || 'none'}`);
     if (ATOMIC.has(f.kind) && new Set(sides).size > 1 && !input.splitShapes?.includes(i)) i2.push(`${f.kind} #${i} split between ${[...new Set(sides)].join(' and ')}`);
   });

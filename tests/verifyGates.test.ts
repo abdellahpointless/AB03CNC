@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram, type CamInput } from '../src/lib/cam/program';
+import { camProgram, modelShapes, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { runGates } from '../src/lib/verify/gates';
@@ -85,4 +85,27 @@ describe('the brief’s gates on a planned program', () => {
     r.check.made = shapes.map(() => r.setups.map((_, k) => k));
     expect(runGates(input, r).gates.I2.pass).toBe(false);
   });
+});
+
+describe('I2 on an edge’s rounds (named by the sides their faces look toward)', () => {
+  it('lets a profile tool make them along their edge, not from a side neither looks toward nor runs along', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/rnd-top-r3.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+    const inp: CamInput = { material: 'ALU', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw };
+    const r = camProgram(inp);
+    expect(runGates(inp, r).gates.I2.detail.filter((d) => d.startsWith('round'))).toEqual([]);
+    // The upright corner rounds (axis Z) made from below: along their edge, so allowed; the top edge's (axis X or Y,
+    // looking X, Y and up) made from below: neither, so not.
+    const shapes = modelShapes(inp)!;
+    const bottom = r.setups.findIndex((s) => s.side === 'Z-');
+    expect(bottom).toBeGreaterThanOrEqual(0);
+    const made = shapes.map(() => [] as number[]);
+    const upright = shapes.findIndex((f) => f.kind === 'round' && !f.from.includes('Z+'));
+    const top = shapes.findIndex((f) => f.kind === 'round' && f.from.includes('Z+'));
+    made[upright] = [bottom];
+    expect(runGates(inp, { ...r, check: { ...r.check, made } }).gates.I2.pass).toBe(true);
+    made[top] = [bottom];
+    expect(runGates(inp, { ...r, check: { ...r.check, made } }).gates.I2.detail).toEqual([`round #${top} cut from Z-, reached from X+ X- Y+ Y- Z+`]);
+  }, 600_000);
 });
