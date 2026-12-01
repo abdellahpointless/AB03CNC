@@ -47,7 +47,9 @@ What the gates found, sorted:
   - convex edge rounds made from above by the corner-rounding mill, and long cross holes drilled from both
     ends, read as cut from the wrong side (I2);
   - holes drilled and milled in the first clamping were credited to no clamping, so I6 called them silent.
-    That is the shape-to-clamping attribution in the final check.
+    That is the shape-to-clamping attribution in the final check; I6 no longer uses it.
+  - a slope near a side face reads as cut from that side when its clamping takes a little of the slope's room:
+    the attribution again, still flagged.
 
 ## Phase 1: exact faces from the file
 
@@ -70,13 +72,25 @@ Fitted against exact, on all 46 parts (901 faces, 1827 edges):
 Plans before and after (the baseline with and without the file's faces): same minutes and same clampings on
 every part; only one development part's shapes list changed.
 
+## Recognition fixes after Phase 1 (same day)
+
+| Fix | Test |
+|---|---|
+| A hole's end is open only where its whole disc is: a narrower slot breaking into its flat end leaves it a blind hole from the other side, its flat end its own | `rule-hole-slot-end` |
+| Where a hole from the other side ends inside the part, what opens down to it is a room of its own (a slot over a hole's flat end, with no floor) | `rule-slot-over-hole` |
+| A through outline in pieces (the four corners of a round flange's square blank) is one outline, with its Ø when round all the way | `cat-flange-ring` |
+| A milled shape's floor fillet is named as a fillet with its radius | `cat-floor-fillet`, `cat-floor-fillet-pocket` |
+
+After them, all three development parts read completely: every face is owned by a shape and no material is
+unexplained. The catalogue is at 54 of 84 typed shapes found exactly. Gates: I6 now blocks a shape left with
+stock and no reason (the planner's own "left" note); it no longer asks which clamping the final check
+credited. I2 lets a profile tool make an edge's round or chamfer along its edge.
+
 ## Still open (recognition, by how often the shop meets them)
 
-1. The fillet between a step's floor and its wall is not reported (a pocket's floor fillet has no size
-   either).
-2. A pocket with a sloped floor is read as a fillet and a slope; a drafted pocket with a floor radius,
+1. A pocket with a sloped floor is read as a fillet and a slope; a drafted pocket with a floor radius,
    wrongly.
-3. A T-slot closed at both ends: its wings are left unexplained.
-4. Rarer shapes: Woodruff seats, domes, free-form tops, raised lettering, lettering on curved faces.
-5. Naming only (no effect on cutting): "step" for a corner notch, "window" for a through obround, "cone"
+2. A T-slot closed at both ends: its wings are left unexplained.
+3. Rarer shapes: Woodruff seats, domes, free-form tops, raised lettering, lettering on curved faces.
+4. Naming only (no effect on cutting): "step" for a corner notch, "window" for a through obround, "cone"
    for a tapered boss, "pocket" for a closed curved slot.
