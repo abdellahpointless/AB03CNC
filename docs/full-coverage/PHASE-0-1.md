@@ -86,6 +86,18 @@ unexplained. The catalogue is at 54 of 84 typed shapes found exactly. Gates: I6 
 stock and no reason (the planner's own "left" note); it no longer asks which clamping the final check
 credited. I2 lets a profile tool make an edge's round or chamfer along its edge.
 
+Baseline at the end of the day (`PLAN_BASELINE`, 86 synthetic parts now that the catalogue is in, plus the 3
+development parts):
+
+- Planning minutes and clampings are the same as before on every part that was there before.
+- Answer-key shapes found exactly: 135 of 194. Every miss is on a catalogue part; see "still open" below.
+- Development parts:
+  - blocked by I4 (holding, collisions) on all three;
+  - I1 still blocks dev-3 (a side clamping 0.04 mm into the part);
+  - I2 still blocks two of them;
+  - I5 and I6 pass on all three.
+- Three catalogue parts need a thicker blank than the runner's default and are not planned.
+
 ## Still open (recognition, by how often the shop meets them)
 
 1. A pocket with a sloped floor is read as a fillet and a slope; a drafted pocket with a floor radius,
