@@ -1,0 +1,315 @@
+{
+ "size": [
+  80,
+  60,
+  12
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    8,
+    20
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    18,
+    20
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    28,
+    20
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    38,
+    20
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    8,
+    30
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    18,
+    30
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    28,
+    30
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    38,
+    30
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    8,
+    40
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    18,
+    40
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    28,
+    40
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    38,
+    40
+   ],
+   "d": 5,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "grid 3x4"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    73.0,
+    30.0
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    66.5,
+    41.258
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    53.5,
+    41.258
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    47.0,
+    30.0
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    53.5,
+    18.742
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    66.5,
+    18.742
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "pattern": "circle 6 PCD 26"
+  }
+ ]
+}

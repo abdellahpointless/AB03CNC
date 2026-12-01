@@ -1,0 +1,43 @@
+{
+ "size": [
+  60,
+  30,
+  20
+ ],
+ "features": [
+  {
+   "kind": "surface",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    15.981,
+    60,
+    30,
+    20
+   ],
+   "r": 30,
+   "axis": "X",
+   "expect": "typed"
+  },
+  {
+   "kind": "text",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    22.576,
+    13.0,
+    19.452,
+    35.872,
+    18.832,
+    20.0
+   ],
+   "depth": 0.3,
+   "face": "cylinder",
+   "expect": "flag:OUT_OF_SCOPE"
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "pocket",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    8,
+    10,
+    15,
+    30,
+    30,
+    20
+   ],
+   "depth": 5,
+   "corner": 3,
+   "expect": "typed"
+  },
+  {
+   "kind": "counterbore",
+   "axis": "Z",
+   "at": [
+    30,
+    20
+   ],
+   "d": 11,
+   "depth": 8,
+   "from": [
+    "Z+"
+   ],
+   "open": true,
+   "expect": "typed"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    30,
+    20
+   ],
+   "d": 6.6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  }
+ ]
+}

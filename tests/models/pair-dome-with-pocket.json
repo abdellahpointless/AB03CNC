@@ -1,0 +1,59 @@
+{
+ "size": [
+  60,
+  40,
+  24
+ ],
+ "features": [
+  {
+   "kind": "step",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    12,
+    60,
+    40,
+    24
+   ],
+   "depth": 12,
+   "expect": "typed"
+  },
+  {
+   "kind": "dome",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    10,
+    8,
+    12,
+    32,
+    32,
+    24
+   ],
+   "d": 24,
+   "height": 12,
+   "expect": "typed"
+  },
+  {
+   "kind": "pocket",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    32.0,
+    10.0,
+    6.0,
+    52.0,
+    30.0,
+    18.633
+   ],
+   "depth": 6,
+   "corner": 3,
+   "expect": "typed"
+  }
+ ]
+}

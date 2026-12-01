@@ -1,0 +1,27 @@
+{
+ "size": [
+  60,
+  40,
+  12
+ ],
+ "features": [
+  {
+   "kind": "window",
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "box": [
+    18,
+    13,
+    0,
+    42,
+    27,
+    12
+   ],
+   "corner": 3,
+   "through": true,
+   "expect": "typed"
+  }
+ ]
+}

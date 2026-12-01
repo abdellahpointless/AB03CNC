@@ -1,0 +1,44 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "slot",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    9,
+    17,
+    8,
+    36,
+    23,
+    20
+   ],
+   "depth": 12,
+   "width": 6,
+   "corner": 3,
+   "expect": "typed"
+  },
+  {
+   "kind": "undercut",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    36,
+    17,
+    8,
+    41,
+    23,
+    18
+   ],
+   "r": 5,
+   "tool": "lollipop",
+   "expect": "flag:NEEDS_SPECIAL_TOOL"
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "size": [
+  60,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "slot",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    15,
+    15,
+    14,
+    45,
+    25,
+    20
+   ],
+   "depth": 6,
+   "length": 30,
+   "width": 10,
+   "corner": 5,
+   "angle": 5,
+   "expect": "typed"
+  }
+ ]
+}

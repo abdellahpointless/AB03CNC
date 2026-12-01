@@ -1,0 +1,46 @@
+{
+ "size": [
+  50,
+  30,
+  30
+ ],
+ "features": [
+  {
+   "kind": "slot",
+   "from": [
+    "X+",
+    "X-"
+   ],
+   "box": [
+    0,
+    8,
+    12,
+    50,
+    22,
+    18
+   ],
+   "width": 14,
+   "height": 6,
+   "corner": 2,
+   "through": true,
+   "expect": "flag:NEEDS_SETUP"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    25,
+    15
+   ],
+   "d": 8,
+   "depth": 30,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed",
+   "interrupted": true
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "size": [
+  50,
+  30,
+  20
+ ],
+ "features": [
+  {
+   "kind": "slope",
+   "from": [
+    "Y+",
+    "Y-",
+    "Z+"
+   ],
+   "box": [
+    25,
+    0,
+    10.901,
+    50,
+    30,
+    20
+   ],
+   "angle": 20,
+   "expect": "typed"
+  },
+  {
+   "kind": "hole",
+   "dir": [
+    0.342,
+    0,
+    0.94
+   ],
+   "on": [
+    36.132,
+    15,
+    11.692
+   ],
+   "d": 6,
+   "depth": 8,
+   "through": false,
+   "from": [],
+   "expect": "flag:NEEDS_SETUP"
+  }
+ ]
+}

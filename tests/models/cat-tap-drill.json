@@ -1,0 +1,108 @@
+{
+ "size": [
+  60,
+  30,
+  15
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    12,
+    15
+   ],
+   "d": 4.2,
+   "depth": 15,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  },
+  {
+   "kind": "thread",
+   "axis": "Z",
+   "at": [
+    12,
+    15
+   ],
+   "size": "M5",
+   "d": 5.0,
+   "pitch": 0.8,
+   "depth": 15,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "flag:OUT_OF_SCOPE"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    30,
+    15
+   ],
+   "d": 6.8,
+   "depth": 15,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  },
+  {
+   "kind": "thread",
+   "axis": "Z",
+   "at": [
+    30,
+    15
+   ],
+   "size": "M8",
+   "d": 8.0,
+   "pitch": 1.25,
+   "depth": 15,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "flag:OUT_OF_SCOPE"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    48,
+    15
+   ],
+   "d": 8.5,
+   "depth": 15,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  },
+  {
+   "kind": "thread",
+   "axis": "Z",
+   "at": [
+    48,
+    15
+   ],
+   "size": "M10",
+   "d": 10.0,
+   "pitch": 1.5,
+   "depth": 15,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "flag:OUT_OF_SCOPE"
+  }
+ ]
+}

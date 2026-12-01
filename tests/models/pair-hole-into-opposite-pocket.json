@@ -1,0 +1,42 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "pocket",
+   "from": [
+    "Z-"
+   ],
+   "box": [
+    13,
+    12,
+    0,
+    37,
+    28,
+    8
+   ],
+   "depth": 8,
+   "corner": 3,
+   "expect": "typed"
+  },
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    25,
+    20
+   ],
+   "d": 6,
+   "depth": 12,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  }
+ ]
+}

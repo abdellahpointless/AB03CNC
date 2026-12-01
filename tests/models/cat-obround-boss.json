@@ -1,0 +1,43 @@
+{
+ "size": [
+  60,
+  40,
+  18
+ ],
+ "features": [
+  {
+   "kind": "step",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    10,
+    60,
+    40,
+    18
+   ],
+   "depth": 8,
+   "expect": "typed"
+  },
+  {
+   "kind": "boss",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    10,
+    12,
+    10,
+    50,
+    28,
+    18
+   ],
+   "height": 8,
+   "length": 40,
+   "width": 16,
+   "expect": "typed"
+  }
+ ]
+}

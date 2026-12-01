@@ -1,0 +1,66 @@
+{
+ "size": [
+  60,
+  60,
+  22
+ ],
+ "features": [
+  {
+   "kind": "step",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    10,
+    60,
+    60,
+    22
+   ],
+   "depth": 12,
+   "expect": "typed"
+  },
+  {
+   "kind": "boss",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    15,
+    15,
+    10,
+    45,
+    45,
+    22
+   ],
+   "height": 12,
+   "d": 30,
+   "expect": "typed"
+  },
+  {
+   "kind": "groove",
+   "axis": "Z",
+   "at": [
+    30,
+    30
+   ],
+   "d": 42,
+   "width": 6,
+   "depth": 3,
+   "r": 3,
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    6,
+    6,
+    7,
+    54,
+    54,
+    10
+   ],
+   "expect": "typed"
+  }
+ ]
+}

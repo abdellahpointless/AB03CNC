@@ -1,0 +1,65 @@
+{
+ "size": [
+  70,
+  40,
+  24
+ ],
+ "features": [
+  {
+   "kind": "step",
+   "from": [
+    "X+"
+   ],
+   "box": [
+    30,
+    0,
+    0,
+    70,
+    40,
+    24
+   ],
+   "depth": 40,
+   "note": "round the shaft: its top half from Z+, its bottom half from Z-",
+   "expect": "typed"
+  },
+  {
+   "kind": "boss",
+   "from": [
+    "X+",
+    "Z+",
+    "Z-"
+   ],
+   "box": [
+    30,
+    10,
+    2,
+    70,
+    30,
+    22
+   ],
+   "d": 20,
+   "axis": "X",
+   "expect": "typed"
+  },
+  {
+   "kind": "undercut",
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "box": [
+    43.292,
+    25.0,
+    10.5,
+    56.708,
+    30.0,
+    13.5
+   ],
+   "r": 7,
+   "width": 3,
+   "depth": 5,
+   "tool": "woodruff",
+   "expect": "flag:NEEDS_SPECIAL_TOOL"
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "size": [
+  70,
+  40,
+  18
+ ],
+ "features": [
+  {
+   "kind": "step",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    8,
+    70,
+    40,
+    18
+   ],
+   "depth": 10,
+   "expect": "typed"
+  },
+  {
+   "kind": "boss",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    10,
+    14,
+    8,
+    26,
+    26,
+    18
+   ],
+   "height": 10,
+   "length": 16,
+   "width": 12,
+   "corner": 2,
+   "expect": "typed"
+  },
+  {
+   "kind": "boss",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    43,
+    13,
+    8,
+    57,
+    27,
+    18
+   ],
+   "height": 10,
+   "d": 14,
+   "expect": "typed"
+  }
+ ]
+}

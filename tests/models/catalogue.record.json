@@ -1,0 +1,260 @@
+{
+ "cat-arc-slot": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-back-chamfer": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-back-counterbore": {
+  "typed": 2,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-ball-slot": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-corner-notch": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-curved-engraving": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 20,
+  "unexplainedMm3": 0
+ },
+ "cat-dome-pocket": {
+  "typed": 2,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 1047.3
+ },
+ "cat-drafted-pocket": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-embossed": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-flange-ring": {
+  "typed": 3,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-floor-fillet": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-floor-fillet-pocket": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-freeform": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 2061.2
+ },
+ "cat-hole-pattern": {
+  "typed": 18,
+  "found": 18,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-interrupted-hole": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-obround-boss": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-obround-through": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-pocket-island": {
+  "typed": 2,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-rounded-end": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-side-keyseat": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-slab-bosses": {
+  "typed": 3,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-sloped-floor-pocket": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 4,
+  "unexplainedMm3": 20.5
+ },
+ "cat-spline-pocket": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-tap-drill": {
+  "typed": 3,
+  "found": 3,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-tapered-boss": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-tapered-slot": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-through-cutout": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-torus-groove": {
+  "typed": 3,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-v-groove": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-variable-blend": {
+  "typed": 2,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-vertical-chamfer": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "cat-woodruff": {
+  "typed": 2,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 138.2
+ },
+ "pair-angled-hole-on-slope": {
+  "typed": 1,
+  "found": 1,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-cbore-eaten-by-pocket": {
+  "typed": 3,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-dome-with-pocket": {
+  "typed": 3,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-dovetail-through-vs-blind": {
+  "typed": 0,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-drafted-fillet-pocket": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 31.5
+ },
+ "pair-engraving-floor-and-slope": {
+  "typed": 3,
+  "found": 1,
+  "unowned": 10,
+  "unexplainedMm3": 0
+ },
+ "pair-hole-into-opposite-pocket": {
+  "typed": 2,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-partial-hole-at-pocket-wall": {
+  "typed": 2,
+  "found": 2,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-side-setup": {
+  "typed": 0,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-thin-plate": {
+  "typed": 1,
+  "found": 0,
+  "unowned": 0,
+  "unexplainedMm3": 0
+ },
+ "pair-tslot-closed-vs-open": {
+  "typed": 0,
+  "found": 0,
+  "unowned": 3,
+  "unexplainedMm3": 2543
+ }
+}

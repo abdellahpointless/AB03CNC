@@ -1,0 +1,28 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "slot",
+   "from": [
+    "X+"
+   ],
+   "box": [
+    44,
+    18,
+    4,
+    50,
+    22,
+    16
+   ],
+   "depth": 6,
+   "length": 12,
+   "width": 4,
+   "corner": 2,
+   "expect": "flag:NEEDS_SETUP"
+  }
+ ]
+}

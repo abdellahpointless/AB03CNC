@@ -1,0 +1,47 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "round",
+   "from": [
+    "X+",
+    "Y+"
+   ],
+   "box": [
+    44,
+    34,
+    0,
+    50,
+    40,
+    20
+   ],
+   "r": 6,
+   "count": 1,
+   "expect": "typed"
+  },
+  {
+   "kind": "round",
+   "from": [
+    "X+",
+    "Y+",
+    "Z+"
+   ],
+   "box": [
+    0,
+    0,
+    17,
+    50,
+    40,
+    20
+   ],
+   "r": 3,
+   "count": 3,
+   "corner": 6,
+   "expect": "typed"
+  }
+ ]
+}

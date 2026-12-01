@@ -1,0 +1,49 @@
+{
+ "size": [
+  70,
+  50,
+  20
+ ],
+ "features": [
+  {
+   "kind": "tslot",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    12,
+    6,
+    8,
+    58,
+    20,
+    20
+   ],
+   "depth": 12,
+   "width": 6,
+   "wide": 14,
+   "open": false,
+   "note": "closed at both ends: the cutter's \u00d814 head has no way in through the 6 neck",
+   "expect": "flag:NO_DIRECTION"
+  },
+  {
+   "kind": "tslot",
+   "from": [
+    "X+",
+    "Z+"
+   ],
+   "box": [
+    18,
+    30,
+    8,
+    70,
+    44,
+    20
+   ],
+   "depth": 12,
+   "width": 6,
+   "wide": 14,
+   "open": true,
+   "expect": "flag:NEEDS_SPECIAL_TOOL"
+  }
+ ]
+}

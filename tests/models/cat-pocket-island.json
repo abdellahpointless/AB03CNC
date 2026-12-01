@@ -1,0 +1,43 @@
+{
+ "size": [
+  60,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "pocket",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    10,
+    7,
+    12,
+    50,
+    33,
+    20
+   ],
+   "depth": 8,
+   "corner": 4,
+   "expect": "typed"
+  },
+  {
+   "kind": "island",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    23,
+    15,
+    12,
+    37,
+    25,
+    18
+   ],
+   "height": 6,
+   "corner": 2,
+   "expect": "typed"
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "size": [
+  60,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "pocket",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    12,
+    10,
+    10,
+    48,
+    30,
+    20
+   ],
+   "depth": 10,
+   "depth2": 3.652,
+   "corner": 4,
+   "floor_angle": 10,
+   "expect": "typed"
+  }
+ ]
+}

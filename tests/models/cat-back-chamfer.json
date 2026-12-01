@@ -1,0 +1,40 @@
+{
+ "size": [
+  40,
+  30,
+  15
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    20,
+    15
+   ],
+   "d": 8,
+   "depth": 14,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  },
+  {
+   "kind": "countersink",
+   "axis": "Z",
+   "at": [
+    20,
+    15
+   ],
+   "d": 10,
+   "angle": 90,
+   "size": 1,
+   "from": [
+    "Z-"
+   ],
+   "expect": "typed"
+  }
+ ]
+}

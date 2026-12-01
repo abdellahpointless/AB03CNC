@@ -1,0 +1,39 @@
+{
+ "size": [
+  40,
+  30,
+  20
+ ],
+ "features": [
+  {
+   "kind": "hole",
+   "axis": "Z",
+   "at": [
+    20,
+    15
+   ],
+   "d": 6.6,
+   "depth": 14,
+   "through": true,
+   "from": [
+    "Z+",
+    "Z-"
+   ],
+   "expect": "typed"
+  },
+  {
+   "kind": "counterbore",
+   "axis": "Z",
+   "at": [
+    20,
+    15
+   ],
+   "d": 11,
+   "depth": 6,
+   "from": [
+    "Z-"
+   ],
+   "expect": "typed"
+  }
+ ]
+}

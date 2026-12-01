@@ -1,0 +1,78 @@
+{
+ "size": [
+  70,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "pocket",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    6,
+    10,
+    15,
+    30,
+    30,
+    20
+   ],
+   "depth": 5,
+   "corner": 3,
+   "expect": "typed"
+  },
+  {
+   "kind": "text",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    14.1,
+    18.5,
+    14.8,
+    21.75,
+    22.874,
+    15.0
+   ],
+   "depth": 0.2,
+   "face": "pocket floor",
+   "expect": "typed"
+  },
+  {
+   "kind": "slope",
+   "from": [
+    "Y+",
+    "Y-",
+    "Z+"
+   ],
+   "box": [
+    40,
+    0,
+    11.962,
+    70,
+    40,
+    20
+   ],
+   "angle": 15,
+   "expect": "typed"
+  },
+  {
+   "kind": "text",
+   "from": [
+    "Z+"
+   ],
+   "box": [
+    52.276,
+    18.5,
+    14.849,
+    58.066,
+    22.754,
+    16.711
+   ],
+   "depth": 0.3,
+   "face": "slope",
+   "expect": "flag:OUT_OF_SCOPE"
+  }
+ ]
+}

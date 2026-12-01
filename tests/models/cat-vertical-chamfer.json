@@ -1,0 +1,22 @@
+{
+ "size": [
+  50,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "chamfer",
+   "from": [
+    "X+",
+    "X-",
+    "Y+",
+    "Y-"
+   ],
+   "size": 3,
+   "angle": 45,
+   "count": 4,
+   "expect": "typed"
+  }
+ ]
+}

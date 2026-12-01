@@ -1,0 +1,52 @@
+{
+ "size": [
+  70,
+  40,
+  20
+ ],
+ "features": [
+  {
+   "kind": "dovetail",
+   "from": [
+    "Y+",
+    "Y-",
+    "Z+"
+   ],
+   "box": [
+    8,
+    0,
+    15,
+    28,
+    40,
+    20
+   ],
+   "depth": 5,
+   "width": 10,
+   "wide": 20,
+   "angle": 45,
+   "through": true,
+   "expect": "flag:NEEDS_SPECIAL_TOOL"
+  },
+  {
+   "kind": "dovetail",
+   "from": [
+    "Y-",
+    "Z+"
+   ],
+   "box": [
+    40,
+    0,
+    15,
+    60,
+    38,
+    20
+   ],
+   "depth": 5,
+   "width": 10,
+   "wide": 20,
+   "angle": 45,
+   "through": false,
+   "expect": "flag:NEEDS_SPECIAL_TOOL"
+  }
+ ]
+}
