@@ -1986,7 +1986,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     spacers={laterX[sel.i] ?? {}}
                     madeTurn={madeTurns[sel.i] ?? {}}
                     emptySide={!!laterX[sel.i]?.side && result.notes.some((x) => x.key === 'sideEmpty' && x.side === laterX[sel.i]?.side)}
-                    refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused'))}
+                    refusals={result.notes.filter((x) => x.setup === sel.i + 1 && (x.key === 'clampRefused' || x.key === 'jawRefused' || x.key === 'stepRefused' || x.key === 'stepCaleRefused' || x.key === 'stepHold' || x.key === 'stopRefused' || x.key === 'spacerRefused'))}
                     onAsk={(v, x) => askLater(sel.i, v, x)}
                     picking={parallelPick === sel.i}
                     pickBad={pickBad && parallelPick === sel.i}
@@ -2673,10 +2673,15 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     const c = [0, 1, 2].map((k) => at[k] - (lo[k] + hi[k]) / 2);
     const d = SIDES.find((x) => x.name === side)!.d;
     const down = s.R[6] * d[0] + s.R[7] * d[1] + s.R[8] * d[2];
-    const depth = Math.round(-(s.R[6] * c[0] + s.R[7] * c[1] + s.R[8] * c[2] + s.t[2]) * 100) / 100;
+    const zOf = (p: number[]) => s.R[6] * p[0] + s.R[7] * p[1] + s.R[8] * p[2] + s.t[2];
+    const depth = Math.round(-zOf(c) * 100) / 100;
     if (down > -0.99 || !(depth > 0)) return setPickBad(true);
     setPickBad(false);
     setParallelPick(null);
+    // Its own bottom (the part's lowest face here): no step, on the parallels as CAM AI holds it.
+    let bottom = 0;
+    for (let k = 0; k < prep.tris.length; k += 3) bottom = Math.max(bottom, -zOf([0, 1, 2].map((q) => prep.tris[k + q] - (lo[q] + hi[q]) / 2)));
+    if (Math.abs(depth - bottom) < 0.05) return askLater(i, null, laterX[i] ?? {});
     const was = later[i];
     askLater(i, { step: depth, ...(was && 'step' in was && was.height ? { height: was.height } : {}) }, laterX[i] ?? {});
   }

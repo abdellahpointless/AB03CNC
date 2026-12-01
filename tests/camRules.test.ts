@@ -77,6 +77,17 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(second.physics.ok).toBe(true);
   }, 600_000);
 
+  it('rests a later clamping on a step picked on the part, on the parallels asked for when they hold it (A063)', async () => {
+    // The T-stem's second clamping on its shoulder 6 mm under Z0: 42 mm parallels hold it, written the engineers' way.
+    const ok = await plan('step-t-stem', { steps: [null, 6], stepCales: [null, 42] });
+    expect(ok.setups[1].notes.join(' ')).toMatch(/42 MM UNTERLAGE IN EP 6 MM/);
+    expect(ok.notes.some((n) => n.key === 'stepRefused')).toBe(false);
+    // 30 mm ones would leave its body under the vise's floor: refused and said so, the step kept on CAM AI's parallels.
+    const no = await plan('step-t-stem', { steps: [null, 6], stepCales: [null, 30] });
+    expect(no.notes).toContainEqual(expect.objectContaining({ key: 'stepCaleRefused', setup: 2, cale: 30, d: 6 }));
+    expect(no.setups[1].notes.join(' ')).toMatch(/4\d MM UNTERLAGE IN EP 6 MM/);
+  }, 600_000);
+
   it('engraves the model’s lettering with the graver, on the top and on a pocket floor; a seal groove stays an end mill’s', async () => {
     const r = await plan('rule-lettered');
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);

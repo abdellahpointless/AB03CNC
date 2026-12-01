@@ -2125,8 +2125,9 @@ const lowest = (lines: string[]) => Math.min(...lines.flatMap((l) => (/^\s*(T\d|
  * You (2026-11-30, A061): no cut into what the part keeps. The simulation's grid misses a cut under about 0.5 mm (a
  * mill's body grazing a tilted hole's rim 0.2 mm in); each operation is checked exactly against the model (depthCheck.ts:
  * every feed point, the tool's own shape, a 0.1 mm map) and lifted clear where it would go in, then checked again. What
- * is still in (a tool the exact check does not take, as a T-slot cutter) is named in red (cutInto) and locks the program
- * until the operator accepts it. Not the cuts asked for: a typed text's, a countersink of another angle with the 90° tool.
+ * the exact check still finds is named in red (cutInto) and locks the program until the operator accepts it: a backstop,
+ * the lift leaving nothing it checks (T-slot cutters and taps are neither lifted nor checked). Not the cuts asked for: a
+ * typed text's, a countersink of another angle with the 90° tool. The operator's own edits are not lifted (editProgram).
  */
 function clearOfPart<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T): T {
   if (!r.pose || !r.setups.length) return r;
@@ -2975,7 +2976,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (setups.length && onJaw === undefined && fixed === undefined && !stepless.has(si)) {
       if (stepAsked !== undefined) {
         const d = ledges.find((x) => Math.abs(x - stepAsked) < 0.05);
-        const fit = d !== undefined ? stepFit(left, sb, -d, 1, stepCale) : null;
+        let fit = d !== undefined ? stepFit(left, sb, -d, 1, stepCale) : null;
+        // The parallels asked for do not hold it on that step (its body under the vise's floor, or no grip): on CAM AI's.
+        if (!fit && d !== undefined && stepCale !== undefined && (fit = stepFit(left, sb, -d))) notes.push({ key: 'stepCaleRefused', setup: setups.length + 1, cale: stepCale, d });
         if (fit) step = { d: d!, ...fit };
         else if (d !== undefined && mayQuarter && stepFit(left, sb, -d, 0, stepCale)) quarterForStep = true;
         else notes.push({ key: 'stepRefused', setup: setups.length + 1, cale: stepAsked });

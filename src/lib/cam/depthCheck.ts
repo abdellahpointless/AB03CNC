@@ -8,6 +8,8 @@ import type { CamOp, CamSetup } from './program';
 import { roundingOf } from './tools';
 
 const STEP = 0.1;
+/** At most this many cells a clamping (a 500 mm part at 0.1 mm took 25 million and the make 3.6 times as long). */
+const CELLS = 4_000_000;
 /** How far into the model counts (mm): under it, the STEP model's own facets (0.03 mm) and the grid's. */
 const TOL_Z = 0.035;
 const TOL_XY = 0.08;
@@ -41,6 +43,8 @@ export function profileOf(tool: CamOp['tool']): ((h: number) => number) | null {
 interface Field {
   x0: number;
   y0: number;
+  /** The cell (mm): 0.1, coarser on a part so large it would take more than CELLS of them. */
+  step: number;
   levels: { nx: number; ny: number; h: Float32Array; size: number }[];
 }
 
@@ -58,20 +62,21 @@ export function heightField(tris: ArrayLike<number>, R: Mat3, t: ArrayLike<numbe
     y0 = Math.min(y0, P[i + 1]);
     y1 = Math.max(y1, P[i + 1]);
   }
-  const nx = Math.ceil((x1 - x0) / STEP) + 1;
-  const ny = Math.ceil((y1 - y0) / STEP) + 1;
+  const STEP_ = Math.max(STEP, Math.sqrt(((x1 - x0) * (y1 - y0)) / CELLS));
+  const nx = Math.ceil((x1 - x0) / STEP_) + 1;
+  const ny = Math.ceil((y1 - y0) / STEP_) + 1;
   const h = new Float32Array(nx * ny).fill(-Infinity);
   for (let k = 0; k < P.length; k += 9) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = P.subarray(k, k + 9);
     const d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
     if (Math.abs(d) < 1e-9) continue;
-    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / STEP - 0.5));
-    const i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / STEP - 0.5) + 1);
-    const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - y0) / STEP - 0.5));
-    const j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - y0) / STEP - 0.5) + 1);
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / STEP_ - 0.5));
+    const i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / STEP_ - 0.5) + 1);
+    const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - y0) / STEP_ - 0.5));
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - y0) / STEP_ - 0.5) + 1);
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
-        const [px, py] = [x0 + (i + 0.5) * STEP, y0 + (j + 0.5) * STEP];
+        const [px, py] = [x0 + (i + 0.5) * STEP_, y0 + (j + 0.5) * STEP_];
         const u = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / d;
         const v = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / d;
         const w = 1 - u - v;
@@ -88,7 +93,7 @@ export function heightField(tris: ArrayLike<number>, R: Mat3, t: ArrayLike<numbe
     for (let j = 0; j < a.ny; j++) for (let i = 0; i < a.nx; i++) m[(j >> 1) * mx + (i >> 1)] = Math.max(m[(j >> 1) * mx + (i >> 1)], a.h[j * a.nx + i]);
     levels.push({ nx: mx, ny: my, h: m, size: a.size * 2 });
   }
-  return { x0, y0, levels };
+  return { x0, y0, step: STEP_, levels };
 }
 
 /**
@@ -98,14 +103,15 @@ export function heightField(tris: ArrayLike<number>, R: Mat3, t: ArrayLike<numbe
  */
 export function depthIn(f: Field, rad: (h: number) => number, rMax: number, x: number, y: number, z: number): number {
   let worst = 0;
+  const tolXY = Math.max(TOL_XY, 0.8 * f.step);
   const visit = (L: number, i: number, j: number) => {
     const lv = f.levels[L];
     if (i < 0 || j < 0 || i >= lv.nx || j >= lv.ny) return;
     const top = lv.h[j * lv.nx + i];
     if (top - z <= TOL_Z + worst) return;
-    const s = lv.size * STEP;
+    const s = lv.size * f.step;
     const [ax, ay] = [f.x0 + i * s, f.y0 + j * s];
-    const reach = Math.min(rMax, rad(top - z)) - TOL_XY;
+    const reach = Math.min(rMax, rad(top - z)) - tolXY;
     if (L === 0) {
       const into = Math.min(top - z - TOL_Z, reach - Math.hypot(ax + s / 2 - x, ay + s / 2 - y));
       if (into > worst) worst = into;
@@ -222,7 +228,7 @@ const n3 = (v: number) => {
  * point are kept as written. `accepted`: points (the clamping's frame) where a cut is asked for (a typed text, a
  * countersink of another angle with the 90° tool).
  */
-export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accepted?: (x: number, y: number, z: number) => boolean): string[] | null {
+export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accepted?: (x: number, y: number, z: number) => boolean, fz?: number): string[] | null {
   const rad = profileOf(tool);
   if (!rad) return null;
   const rMax = tool.diameter / 2;
@@ -251,6 +257,9 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
   let at = NaN;
   let mode = 0;
   let restate = false;
+  // The feed in force (as written) and whether the next feed move must say it again (a lifted stretch ran at the plunge feed).
+  let feedNow: string | undefined;
+  let refeed = false;
   let cycle: { z: number; restore: boolean } | null = null;
   for (const raw of lines) {
     const l = raw.replace(/\(.*?\)/g, '').toUpperCase();
@@ -264,6 +273,8 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
       else if (g === 73 || (g >= 81 && g <= 83)) cycle = { z: num(l, 'Z') ?? NaN, restore: false };
     }
     const hasXY = num(l, 'X') !== undefined || num(l, 'Y') !== undefined;
+    const fWord = /F(?:\d+\.?\d*|\.\d+)/.exec(l)?.[0];
+    if (fWord) [feedNow, refeed] = [fWord, false];
     const [nx, ny, nz] = [num(l, 'X') ?? x, num(l, 'Y') ?? y, num(l, 'Z') ?? z];
     if (cycle && (hasXY || drillCode)) {
       [x, y] = [nx, ny];
@@ -323,18 +334,24 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
     const rise = pts.map(([px, py, pz]) => clearZ(px, py, pz) - pz);
     const lifted = rise.map((v, k) => pts[k][2] + Math.max(v, rise[k - 1] ?? 0, rise[k + 1] ?? 0));
     if (lifted.every((v, k) => v <= pts[k][2] + 1e-9) && own === raw) {
-      out.push(raw);
+      out.push(refeed && feedNow ? `${raw} ${feedNow}` : raw);
+      refeed = false;
       [x, y, z, at] = [nx, ny, nz, nz];
       continue;
     }
     changed = true;
     const feed = /F(?:\d+\.?\d*|\.\d+)/.exec(l)?.[0];
-    if (lifted.every((v, k) => v <= pts[k][2] + 1e-9)) out.push(own);
-    else {
+    if (lifted.every((v, k) => v <= pts[k][2] + 1e-9)) {
+      out.push(refeed && feedNow && !fWord ? `${own} ${feedNow}` : own);
+      refeed = false;
+    } else {
       // The lifted points, as few straight moves as stay within 0.005 mm of them (inside the 0.02 mm the lift keeps over).
       const path: [number, number, number][] = [[x, y, at], ...pts.map(([px, py], k) => [px, py, lifted[k]] as [number, number, number])];
-      simplify(path, 0.005).slice(1).forEach(([px, py, pz], k) => out.push(`G01 X${n3(px)} Y${n3(py)} Z${n3(pz)}${k === 0 && feed ? ` ${feed}` : ''}`));
+      // At the plunge feed (it comes down again where it ends, into the stock still to cut), the feed after it restored.
+      const slow = fz ? `F${n3(fz)}` : feed;
+      simplify(path, 0.005).slice(1).forEach(([px, py, pz], k) => out.push(`G01 X${n3(px)} Y${n3(py)} Z${n3(pz)}${k === 0 && slow ? ` ${slow}` : ''}`));
       restate = mode !== 1;
+      refeed = !!fz;
     }
     [x, y, z, at] = [nx, ny, nz, Math.max(nz, lifted[lifted.length - 1])];
   }
@@ -371,7 +388,7 @@ export function clearOps(tris: ArrayLike<number>, setups: CamSetup[], accepted?:
     const first = toFirst(s);
     let here = false;
     const ops = s.ops.map((op) => {
-      const lines = liftClear(op.lines, f, op.tool, accepted && ((x, y, z) => accepted(first(x, y, z))));
+      const lines = liftClear(op.lines, f, op.tool, accepted && ((x, y, z) => accepted(first(x, y, z))), op.cut.fz);
       if (!lines) return op;
       here = true;
       return { ...op, lines };

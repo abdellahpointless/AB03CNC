@@ -802,6 +802,7 @@ const cam: Translation<typeof en> = {
       floorHit: '{{setup}}. bağlama: bir kesim, parçanın veya paralellerinin durduğu tablaya 0,5 mm’den fazla yaklaşıyor (simülasyonda tabla yok): kilitli',
       orderLocked: '{{setup}}. bağlama: T{{used}} artık T{{d}} takımından önce çalışıyor, oysa onun ardından gelmek üzere yapıldı (kesimleri T{{d}} takımının bıraktığına göre): bu sırayı hiçbir kontrol doğrulamıyor, kilitli kalır. T{{d}} takımının arkasına geri taşıyın',
       jawRefused: '{{setup}}. bağlama: parçanın üstünden {{cale}} mm aşağıda çene üstlerine oturacak bir yüzü yok (çenelerin altta tuttuğundan geniş): CAM AI kendi yoluyla tuttu',
+      stepCaleRefused: '{{setup}}. bağlama: {{cale}} mm paraleller onu Z0’ın {{d}} mm altındaki basamağında tutmuyor (dar gövdesi mengene tabanının altına iner ya da çeneler çok az tutar): orada CAM AI’nin paralellerine oturtuldu',
       stepRefused: '{{setup}}. bağlama: parçanın Z0’ın {{cale}} mm altında, paralellerin altına girebileceği bir basamağı yok (mengene tabanından 5 mm yukarıda duran dar bir gövdenin yanında bir basamak): CAM AI onu başka bir şekilde tuttu, bağlaması şimdi bunu söylüyor',
       stepHold: '{{setup}}. bağlama: Z0’ın {{cale}} mm altındaki basamakta çeneler parçayı tam ilerlemede tutamazdı: CAM AI onu tabanından tuttu',
     },

@@ -799,6 +799,7 @@ const cam = {
       floorHit: 'Clamping {{setup}}: a cut comes within 0.5 mm of the table the part or its parallels stand on, which the simulation does not have: locked',
       orderLocked: 'Clamping {{setup}}: T{{used}} now runs before T{{d}}, which it was made to follow (its cuts are for what T{{d}} leaves): no check covers that order, so it stays locked. Move it back after T{{d}}',
       jawRefused: 'Clamping {{setup}}: the part has no face {{cale}} mm under its top to rest on the jaw tops by (wider than what the jaws grip below it): CAM AI held it its own way',
+      stepCaleRefused: 'Clamping {{setup}}: {{cale}} mm parallels do not hold it on its step {{d}} mm under Z0 (its narrower body would go under the vise’s floor, or the jaws would grip too little): on CAM AI’s parallels there instead',
       stepRefused: 'Clamping {{setup}}: the part has no step {{cale}} mm under Z0 for the parallels to stand under (a step beside a narrower body that hangs 5 mm over the vise floor): CAM AI held it another way, as its clamping now says',
       stepHold: 'Clamping {{setup}}: on the step {{cale}} mm under Z0 the jaws would not hold the part at full feed: CAM AI held it on its bottom',
     },
