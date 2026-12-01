@@ -22,6 +22,9 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   end mill's).
   rule-notch-arc  40 x 30 x 15. A half hole R1.4 in its Y+ face at the bottom, 5 high (axis X 20, Y 30). The turned-over
                   clamping makes it: a Ø3 only reaches into it 0.4 mm short of its bottom, so a mill under Ø2.8 takes it.
+  rule-stepped-chamfer 40 x 30 x 12. From the top a step 26 x 20, 1.5 deep (R3 corners), and in it a pocket 24 x 18, 4 deep
+                  from the top (R2 corners), its rim chamfered 0.5: the ledge beside the chamfer is 1 wide, so a graver whose
+                  tip goes the usual 0.3 under it cuts the step's wall; a Ø4 with its tip deeper (1 to 1.5) does not.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
@@ -77,6 +80,14 @@ def notch_arc():
     return Box(40, 30, 15, align=LO) - Pos(20, 30, 0) * Cylinder(1.4, 5, align=(Align.CENTER, Align.CENTER, Align.MIN))
 
 
+def stepped_chamfer():
+    def rounded(box, r):
+        return fillet(box.edges().filter_by(Axis.Z), r)
+    p = Box(40, 30, 12, align=LO) - Pos(7, 5, 10.5) * rounded(Box(26, 20, 2, align=LO), 3) - Pos(8, 6, 8) * rounded(Box(24, 18, 3, align=LO), 2)
+    rim = [x for x in p.edges() if abs(x.center().Z - 10.5) < 1e-6 and 7.9 < x.center().X < 32.1 and 5.9 < x.center().Y < 24.1]
+    return chamfer(rim, length=0.5)
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -111,7 +122,7 @@ def lettered():
     return p
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

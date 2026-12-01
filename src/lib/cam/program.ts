@@ -1142,23 +1142,43 @@ export function cutTris(P: ArrayLike<number>, tris: number[], paths: { pts: P2[]
  * that have one, and only where the cone and the shank touch nothing else of the part. Below
  * the jaw limit only inside the part's outline (the stock and jaws are outside there).
  */
-function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: number, jawLimit: number): { z: number; pts: P2[]; top: number }[] {
-  const E = 0.3;
+function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: number, jawLimit: number, only?: Region[]): { paths: { z: number; pts: P2[]; top: number }[]; missed: Region[] } {
   const out: { z: number; pts: P2[]; top: number; key: string }[] = [];
-  for (const { lo, hi } of bands) {
-    const t = lo - E;
-    if (hi - t > R) continue; // wider than the graver's cone
+  const missed: Region[] = [];
+  for (const [bi, { lo, hi }] of bands.entries()) {
     const wall = slice(P, lo - 0.02);
-    const band = difference(wall, slice(P, (lo + hi) / 2));
-    if (area(band) < 0.05) continue;
-    // Where the tool touches more than its chamfer: at each height its cone (or shank) Ø.
-    let hit: Region = [];
-    for (let z = t + 0.25; z < Math.max(0, hi) + 0.25; z += 0.25) hit = union(hit, offset(slice(P, z), Math.min(R, z - t) - 0.05));
-    let where = difference(offset(band, E + 0.3), hit);
-    if (t < jawLimit) where = intersection(where, filled(wall));
-    const loops = offset(wall, E).map((l) => [...l].reverse());
+    let band = difference(wall, slice(P, (lo + hi) / 2));
+    if (only) band = intersection(band, only[bi] ?? []);
+    if (area(band) < 0.05) {
+      missed.push([]);
+      continue;
+    }
+    // You (2026-12-01, a 45° face at a slot's mouth stepped, not chamfered: the graver's cone, its tip 0.3 under the face,
+    // would have cut the step beside it): where that pass is cut short, the tip goes deeper and further out along the
+    // face's line (the cone then ends lower, under what it would hit), as long as the cone still spans the face.
+    // Deeper 1.55 mm at most, checked every 0.1 mm, and only beside a wall that goes on straight down under the chamfer past
+    // the tip (none of the cone's width from what more of the part there is).
+    for (let E = 0.3; E < 1.6 && hi - (lo - E) <= R && area(band) >= (E < 0.31 ? 0.05 : 0.25); E += 0.25) {
+      const t = lo - E;
+      const below = E > 0.31 ? difference(slice(P, t - 0.1), wall) : [];
+      // Where the tool touches more than its chamfer: at each height its cone (or shank) Ø.
+      let hit: Region = [];
+      for (let z = E > 0.31 ? t + 0.05 : t + 0.25; z < Math.max(0, hi) + 0.25; z += E > 0.31 ? 0.1 : 0.25) hit = union(hit, offset(slice(P, z), Math.min(R, z - t) - 0.05));
+      let where = difference(offset(band, E + 0.3), hit);
+      if (area(below) > 0.01) where = difference(where, offset(below, R));
+      if (t < jawLimit) where = intersection(where, filled(wall));
+      const loops = offset(wall, E).map((l) => [...l].reverse());
+      // The usual pass whole; a deeper one only for 1 mm of chamfer or more (not the crumbs at a cut-short pass's ends).
+      const found = add(trim(loops, where).filter((p) => p.length > 1 && (E < 0.31 || perimeter({ pts: p, closed: false, outside: false }) >= 1)), t, hi);
+      if (found.length) band = difference(band, swept(found.map((pts) => ({ pts, closed: false, outside: false })), E + hi - lo + 0.05));
+    }
+    missed.push(area(band) >= 0.25 ? band : []);
+  }
+  return { paths: out.map(({ z, pts, top }) => ({ z, pts, top })), missed };
+
+  function add(found: P2[][], t: number, hi: number): P2[][] {
     // Pieces that meet (a loop's seam): one pass, no lift and plunge at the same point.
-    const pieces: (P2[] | null)[] = trim(loops, where).filter((p) => p.length > 1);
+    const pieces: (P2[] | null)[] = found;
     const meet = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
     for (let i = 0; i < pieces.length; i++)
       for (let j = 0; j < pieces.length; j++) {
@@ -1169,16 +1189,18 @@ function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: n
           j = -1;
         }
       }
+    const kept: P2[][] = [];
     for (const pts of pieces) {
       if (!pts) continue;
+      kept.push(pts);
       // A faceted chamfer's bands that share its foot give the same loop at the same depth: once, from the highest approach.
       const key = `${n3(t)}|${pts.map((p) => `${n3(p[0])},${n3(p[1])}`).join(' ')}`;
       const same = out.find((o) => o.key === key);
       if (same) same.top = Math.max(same.top, hi);
       else out.push({ z: t, pts, top: hi, key });
     }
+    return kept;
   }
-  return out.map(({ z, pts, top }) => ({ z, pts, top }));
 }
 
 function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[], mat: string, limits: Limits, clear: number): CamOp {
@@ -4437,7 +4459,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const graver = usable(tools, ['ST']).find((t) => t.template?.shape === 'G45' || !t.template);
       // Only the chamfers the graver reaches with its holder above the stock's top.
       const reachable = fresh.filter((c) => !graver || graver.length >= stockTop - (c.lo - top - 0.3) + 2);
-      const paths = graver ? chamferPaths(P, reachable.map((c) => ({ lo: c.lo - top, hi: c.hi - top })), graver.diameter / 2, jawLimit) : [];
+      const bands = reachable.map((c) => ({ lo: c.lo - top, hi: c.hi - top }));
+      const first = graver ? chamferPaths(P, bands, graver.diameter / 2, jawLimit) : { paths: [], missed: [] };
+      const paths = first.paths;
       // The countersinks its cone takes (no wider than it), above the jaws.
       const takes = graver ? sinks.filter((k) => (k.d - k.dh) / 2 + 0.3 <= graver.diameter / 2 && k.top - k.deep > jawLimit && graver.length >= stockTop - (k.top - k.deep - 0.3) + 2) : [];
       for (const k of takes) {
@@ -4452,6 +4476,19 @@ function planFor(input: CamInput, vertical: number): CamResult {
         ops.push(chamfering(graver, paths, mat, limits, plane));
         chamfered = cutTris(P, reachable.flatMap((c) => c.tris), paths, graver.diameter / 2 + 0.5);
         if (takes.length) sunk = takes.map((k) => k.i);
+      }
+      // You (2026-12-01): what that graver cannot reach without touching more than the chamfer (its cone too wide by a
+      // step beside it), the shop's next smaller one where it can, long enough for its deepest tip.
+      let missed = first.missed;
+      for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template)) : []) {
+        const ok = bands.map((b, i) => area(missed[i] ?? []) >= 0.25 && g.length >= stockTop - (b.lo - 1.55) + 2);
+        if (!ok.some(Boolean)) continue;
+        const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])));
+        if (more.paths.length) {
+          ops.push(chamfering(g, more.paths, mat, limits, plane));
+          chamfered = [...(chamfered ?? []), ...cutTris(P, reachable.filter((_, i) => ok[i]).flatMap((c) => c.tris), more.paths, g.diameter / 2 + 0.5)];
+        }
+        missed = more.missed.map((m, i) => (ok[i] ? m : missed[i]));
       }
     }
     // 5. The model's lettering on the faces this clamping looks at: the graver along its grooves (engraving()).

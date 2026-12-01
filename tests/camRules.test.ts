@@ -189,6 +189,25 @@ describe('planner rules (you, 2026-11-30)', () => {
     }
   }, 600_000);
 
+  it('chamfers a rim whose ledge is too narrow for the usual graver pass: its tip deeper, a Ø4 where the Ø8 cuts the step (you, 2026-12-01)', async () => {
+    // A step 1.5 deep and in it a pocket 4 deep from the top, its rim chamfered 0.5 (foot 2 down): the ledge is 1 wide.
+    const r = await plan('rule-stepped-chamfer', { material: 'ALU' });
+    sound(r);
+    const ops = r.setups[0].ops.filter((o) => o.purpose === 'chamfer');
+    const small = ops.find((o) => o.tool.diameter === 4);
+    expect(small).toBeDefined();
+    // Its tip 1 to 1.5 under the chamfer's foot, along the whole rim (80 mm round; its path a little inside it).
+    let lo = Infinity, len = 0, prev: number[] | null = null;
+    feedPoints(small!.lines, (x, y, z) => {
+      lo = Math.min(lo, z);
+      if (prev && Math.abs(z - prev[2]) < 1e-6) len += Math.hypot(x - prev[0], y - prev[1]);
+      prev = [x, y, z];
+    });
+    expect(lo).toBeLessThanOrEqual(-3.05);
+    expect(lo).toBeGreaterThanOrEqual(-3.55);
+    expect(len).toBeGreaterThan(60);
+  }, 600_000);
+
   it('makes exactly the clampings asked: fewer needed, it says so (the same program as asking those); asked again, it makes them (you, 2026-12-01)', async () => {
     // The keyhole plate needs two. Asked for three: two, and it says so; its program is the one asked for two (Keep 2
     // makes nothing again).
