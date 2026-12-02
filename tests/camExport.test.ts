@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forMachine, safeFileName } from '../src/lib/cam/export';
+import { coolantFor, engineFor, forMachine, safeFileName } from '../src/lib/cam/export';
 import { camProgram } from '../src/lib/cam/program';
 import { catalog } from '../src/lib/cam/tools';
 import { defaultToolbox } from '../src/lib/defaultTools';
@@ -180,5 +180,22 @@ describe('the program\'s file name as typed (you, 2026-12-02)', () => {
     expect(safeFileName('PART. . ')).toBe('PART');
     expect(safeFileName('  ')).toBeNull();
     expect(safeFileName('x'.repeat(200))).toHaveLength(120);
+  });
+});
+
+describe('HAAS or FANUC and the material, no machine (you, 2026-12-02)', () => {
+  it('the material sets the coolant; FANUC takes no air material; each brand written with its rules', () => {
+    for (const m of ['ALU', 'MS', 'INOX', 'PCGF']) expect(coolantFor(m), m).toBe('lubricant');
+    for (const m of ['POM', 'FH', 'RESOPAL', 'PEEK', 'EPO']) expect(coolantFor(m), m).toBe('air');
+    expect(engineFor('HAAS', 'lubricant')).toBe('HAAS-1');
+    expect(engineFor('HAAS', 'air')).toBe('HAAS-2');
+    expect(engineFor('FANUC', 'lubricant')).toBe('FANUC-1');
+    expect(engineFor('FANUC', 'air')).toBeNull();
+    // Air: M83 on, M84 off after M09; FANUC: the tool's H/D and the two blocks before each tool change.
+    const haas = 'O1\nT5 M6\nG00 G43 H5 Z50. M08\nG01 Z-1. F100.\nM09\nM30';
+    expect(forMachine(haas, engineFor('HAAS', 'air')!, 'P.nc')).toMatch(/M83[\s\S]*M09\nM84/);
+    const fanuc = forMachine(haas, engineFor('FANUC', 'lubricant')!, 'P.nc');
+    expect(fanuc).toMatch(/M05\n(N\d+ )?G0 G53 G49 Z0 G94 M95\n(N\d+ )?T5 M6/);
+    expect(fanuc).not.toMatch(/#513/);
   });
 });

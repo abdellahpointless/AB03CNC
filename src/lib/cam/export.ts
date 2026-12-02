@@ -9,6 +9,7 @@
  */
 import { addG49AfterM6, applyMachineCoolant, detectMaterial, fanuc1Rules, fanuc2Limits, fanucNumbers, fhPecks, isAluOrBrass } from '../gcodeProcessor';
 import { convertHaasToFanuc } from '../haasToFanucConverter';
+import { coolingOf, engineMachineId, type MachineBrand, type MachineInfo, type RegionId } from '../../regions';
 
 /**
  * `machineId`: the engine's id (regions.ts engineMachineId); `fileName`: the program's, for the FANUC O line;
@@ -37,4 +38,30 @@ export function safeFileName(typed: string): string | null {
   // eslint-disable-next-line no-control-regex
   const name = typed.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/[. ]+$/, '').slice(0, 120);
   return name || null;
+}
+
+/** The coolant a material runs with (the owner, 2026-12-02, A089): POM always air. */
+export const coolantFor = (material: string): 'air' | 'lubricant' => (['ALU', 'MS', 'INOX', 'PCGF'].includes(material) ? 'lubricant' : 'air');
+
+/**
+ * The machine whose rules a brand's program is written with (A089: brand rules built in): HAAS-1 with lubricant, HAAS-2
+ * with air; a FANUC as FANUC-1 takes it. null: FANUC with an air material, refused (no FANUC runs on air).
+ */
+export const engineFor = (brand: string, coolant: 'air' | 'lubricant'): string | null =>
+  brand === 'FANUC' ? (coolant === 'lubricant' ? 'FANUC-1' : null) : coolant === 'lubricant' ? 'HAAS-1' : 'HAAS-2';
+
+/**
+ * The machine a brand's program is made for (A089: no machine of its own): written with engineFor's rules, the slowest
+ * spindle and feed of the shop's machines of that brand and coolant (safe on each), the first of them for Send. null:
+ * refused (FANUC with an air material).
+ */
+export function brandMachine(brand: MachineBrand, coolant: 'air' | 'lubricant', fleet: MachineInfo[], region: RegionId): (MachineInfo & { engine: string }) | null {
+  const engine = engineFor(brand, coolant);
+  if (!engine) return null;
+  const kind = fleet.filter((m) => m.brand === brand && coolingOf(engineMachineId(region, m)) === coolant);
+  const least = (k: 'maxRpm' | 'maxFeed') => {
+    const v = kind.map((m) => m[k]).filter((x): x is number => !!x);
+    return v.length ? Math.min(...v) : null;
+  };
+  return { id: kind[0]?.id ?? engine, name: brand, brand, model: '', image: null, pockets: null, hasTools: true, sort: 0, maxRpm: least('maxRpm'), maxFeed: least('maxFeed'), engine };
 }

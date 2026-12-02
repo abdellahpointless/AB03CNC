@@ -11,13 +11,14 @@ import { currentRegion } from '../lib/instance';
 import { MODEL_MAX_BYTES, type ModelError } from '../lib/modelLimits';
 import { speedsFor } from '../lib/toolpath';
 import { DEFAULT_LIMITS } from '../lib/cam/limits';
-import { coolingOf, engineMachineId, isLockedMachine, materialNeed } from '../regions';
-import { forMachine, safeFileName } from '../lib/cam/export';
+import { isLockedMachine, type MachineBrand } from '../regions';
+import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
 import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, ShapeRow, TryRequest } from '../lib/cam/cam.worker';
 import type { ToolNeed } from '../lib/cam/shapeTool';
+import type { Tool } from '../types';
 import type { CamText, Purpose } from '../lib/cam/program';
 import { faceText, FONTS, textOk, textStrokes, type FontName } from '../lib/cam/strokeFont';
 import { CALE_HEIGHTS } from '../lib/cales';
@@ -139,10 +140,13 @@ const viseSide = (R: Mat3, side: string) => {
  * other material asks for the family to program it with). Then the program, simulated and checked
  * (lib/cam/program.ts); Download and Send only once every check passes (CamAiResult).
  */
+/** No machine's inventory (A089): every tool from the shop's standard set and the tool database. */
+const NO_TOOLS: Tool[] = [];
+
 export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileName: string, machine: string) => void; onExit: () => void }) {
   const { user } = useAuth();
   const { t } = useTranslation(['cam', 'remapper', 'common']);
-  const { toolbox, toolMachines: allMachines } = useSync();
+  const { toolMachines: allMachines } = useSync();
   // DMG machines are not programmed in the app for now (shop decision).
   const toolMachines = useMemo(() => allMachines.filter((m) => !isLockedMachine(m)), [allMachines]);
   const [model, setModel] = useState<Model | null>(null);
@@ -363,7 +367,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [ghosts, setGhosts] = useState<Live['paths']>([]);
   const [ghostOn, setGhostOn] = useState<string | null>(null);
   const pendingSkips = [...new Set([...skip, ...skipDraft])].filter((k) => skip.includes(k) !== skipDraft.includes(k)).length;
-  const [machineId, setMachineId] = useState(() => toolMachines[0]?.id ?? '');
+  // HAAS or FANUC, no machine (A089): the material sets the coolant.
+  const [brand, setBrand] = useState<MachineBrand>('HAAS');
   // None until chosen (a default material warned against the default machine before anything was chosen).
   const [material, setMaterial] = useState<CamMaterial | 'INOX' | 'OTHER' | ''>('');
   const [family, setFamily] = useState<Family>('ALU');
@@ -380,8 +385,6 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // The simulation open, and how it opens: playing, on the weak spots or in the NX view.
   const worker = useRef<Worker | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const machine = toolMachines.find((m) => m.id === machineId) ?? toolMachines[0];
-  const tools = machine ? toolbox[machine.id] ?? [] : [];
   const name = model ? model.name.replace(/\.(pdf|stl|step|stp)$/i, '') : '';
   // The name typed for the program's file (A091), for the part it was typed on; else the part's name.
   const [outName, setOutName] = useState<{ part: string; typed: string } | null>(null);
@@ -389,10 +392,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
   // The material the templates are taken for (inox waits for the operator's yes to MS).
   const templatesFor: CamMaterial | null = material === 'INOX' || material === '' ? null : material === 'OTHER' ? family : material;
-  // Shop rule, for the material the program is made and labelled for (Process reads that label).
-  const need = materialNeed(templatesFor);
-  const cooling = machine ? coolingOf(engineMachineId(currentRegion().id, machine)) : null;
-  const wrongCooling = !!need && !!cooling && need !== cooling;
+  const cooling = templatesFor ? coolantFor(templatesFor) : null;
+  // The program's machine: the brand's, written with its rules (null: FANUC with an air material, refused).
+  const machine = useMemo(() => (cooling ? brandMachine(brand, cooling, toolMachines, currentRegion().id) : null), [brand, cooling, toolMachines]);
+  const refusedBrand = !!cooling && !machine;
+  // No machine's inventory: the shop's standard tools for the material and the tool database (catalog).
+  const tools = NO_TOOLS;
   const busy = run.state === 'busy' || run.state === 'preparing';
   const picked = prep?.layouts[layout];
   // Clamping 1 turned by hand (its settings): its blank, its sides and its parallels as it lies so, never as picked.
@@ -440,7 +445,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const picks: FacePick[] = chosen ? [{ side: chosen.side, face: face1, locked: locked1 }, ...(locked1 ? [{ side: side2, face: second?.face, locked: locked2 }] : [])] : [];
   // Parallels that cannot hold the part are shown (yellow) but never made: why, if so.
   const refused1 = chosen && clamp1 !== null ? whyNot(clamp1, stockH1, lo1, chosen.size[2], gapMm) : null;
-  const ready = !!prep && !!partType && !!chosen?.fits && locked1 && locked2 && !!raw && !!machine && tools.length > 0 && !!templatesFor && !wrongCooling && !refused1 && under1 !== 'tooThin' && !topThin;
+  const ready = !!prep && !!partType && !!chosen?.fits && locked1 && locked2 && !!raw && !!machine && !!templatesFor && !refused1 && under1 !== 'tooThin' && !topThin;
 
   // Made again over a program shown: the page as it was, and that program's plan, back on Stop (you: Stop cancels only
   // the new make); gone once the new one is made or fails. The make again runs on the worker that made the program (what
@@ -738,7 +743,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       material: templatesFor,
       tools,
       brand: machine.brand,
-      // The machine's cooling on every tool (you: HAAS-2 and HAAS-4 air, the others coolant).
+      // The material's coolant on every tool (A089).
       coolant: cooling === 'air' ? 'air' : 'flood',
       name: name.slice(0, 40),
       author: user?.username,
@@ -900,7 +905,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // New program over a program made: asked first, as leaving (the dialog's choices replace it at once; hunt A1-2).
   const askNew = (opener?: HTMLElement | null) => (result ? setLeaveAsk({ go: () => openDialog(opener ?? undefined), send: false, fresh: true }) : openDialog(opener ?? undefined));
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
-  const engineId = machine ? engineMachineId(currentRegion().id, machine) : '';
+  const engineId = machine?.engine ?? '';
   const download = () => {
     if (!judged || !machine || checking || waiting || handTool || badNumber !== undefined || !passed(judged, mayAccept)) return;
     // The material it was cut as (for OTHER the chosen family), as the program's header names it.
@@ -1169,7 +1174,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const holdAt = holdOther && prep ? [...prep.layouts.keys()].sort((a, b) => Number(prep.layouts[a].spin) - Number(prep.layouts[b].spin)).find((i) => prep.layouts[i].side === holdOther.side) ?? -1 : -1;
   const ok = !!verdict?.ok;
   // What still stands before the program can be made (the status bar says it).
-  const next = !prep ? 'model' : !partType ? 'partType' : !locked1 ? 'setup1' : !locked2 ? 'setup2' : !raw || under1 === 'tooThin' || topThin ? 'stock' : !machine || !tools.length ? 'machine' : wrongCooling ? 'cooling' : !templatesFor ? 'material' : refused1 ? 'clamp' : null;
+  const next = !prep ? 'model' : !partType ? 'partType' : !locked1 ? 'setup1' : !locked2 ? 'setup2' : !raw || under1 === 'tooThin' || topThin ? 'stock' : !templatesFor ? 'material' : !machine ? 'cooling' : refused1 ? 'clamp' : null;
   // A setup picked again after a program was made: that program is no longer the one shown.
   const unlock = (k: 0 | 1) => {
     if (k === 0) {
@@ -1592,7 +1597,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                     type="button"
                     // A tool CAM AI took from the database, not in the chosen machine (you): yellow.
                     // It grows when its size and 'not in machine' take two lines (they sat on its border: hunt R3A).
-                    className={`${row(on)} !h-auto min-h-11 py-1 ${o.inMachine ? '' : 'ring-1 ring-inset ring-[#facc15]/70 bg-[#facc15]/[0.08]'} ${busy ? '' : 'cursor-grab active:cursor-grabbing'}`}
+                    className={`${row(on)} !h-auto min-h-11 py-1 ${o.code.endsWith('_HAND') ? 'ring-1 ring-inset ring-[#facc15]/70 bg-[#facc15]/[0.08]' : ''} ${busy ? '' : 'cursor-grab active:cursor-grabbing'}`}
                     aria-current={on || undefined}
                     onClick={() => { setSwapAsk(null); setSel({ kind: 'tool', i: opNow, code: o.code }); if (!wide) openRight(); }}
                     // Right click: straight to changing the tool (you, Beta 2).
@@ -1618,7 +1623,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                         <span className="shrink-0 whitespace-nowrap">Ø{fmt(o.diameter, 2)} · L{fmt(o.length, 0)}
                           {(comesIn.get(o.code)?.length ?? 0) > 1 && <span title={t('camAi.ws.runs', { count: comesIn.get(o.code)!.length, at: comesIn.get(o.code)!.join(', ') })}> · {t('camAi.ws.runsShort', { count: comesIn.get(o.code)!.length, at: comesIn.get(o.code)!.join(', ') })}</span>}
                         </span>
-                        {!o.inMachine && <span className="shrink-0 whitespace-pre text-[#854d0e] dark:text-[#facc15]" title={t(o.code.endsWith('_HAND') ? 'camAi.notInMachineHand' : 'camAi.notInMachineLong')}> · {t('camAi.notInMachine')}</span>}
+                        {o.code.endsWith('_HAND') && <span className="shrink-0 whitespace-pre text-[#854d0e] dark:text-[#facc15]" title={t('camAi.notInMachineHand')}> · {t('camAi.notInMachine')}</span>}
                       </span>
                     </span>
                     {(changed.includes(o.code) || o.unsafe || result.setups[opNow].ops.some((x) => x.code === o.code && x.orderLocked !== undefined)) && <AlertTriangle size={14} className="shrink-0 text-[var(--orange-text)]" aria-label={t('camAi.changedBadge')} />}
@@ -2153,7 +2158,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   if (opened)
     return (
       <>
-        <CamOpened name={opened.name} code={opened.code} model={model} machine={machine} onSend={(...a) => leave(() => onSend(...a), true)} onExit={() => leave(onExit)} onClose={(changed) => (changed ? setLeaveAsk({ go: () => setOpened(null), send: false, close: true }) : setOpened(null))} />
+        <CamOpened name={opened.name} code={opened.code} model={model} machine={machine ?? brandMachine(brand, 'lubricant', toolMachines, currentRegion().id) ?? undefined} onSend={(...a) => leave(() => onSend(...a), true)} onExit={() => leave(onExit)} onClose={(changed) => (changed ? setLeaveAsk({ go: () => setOpened(null), send: false, close: true }) : setOpened(null))} />
         {leaveDialog()}
       </>
     );
@@ -2995,16 +3000,12 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
         </label>
         <label className="block space-y-1">
           <span className="section-label block">{t('camAi.machine')}</span>
-          <select className="aurora-input w-full text-xs cursor-pointer" value={machine?.id ?? ''} onChange={(e) => { const v = e.target.value; choose(() => setMachineId(v)); }} disabled={busy}>
-            {toolMachines.map((m) => (
-              <option key={m.id} value={m.id} className="bg-[var(--bg-panel)]">{t('remapper:controls.machineOption', { name: m.name, count: (toolbox[m.id] || []).length })}</option>
+          <select className="aurora-input w-full text-xs cursor-pointer" value={brand} onChange={(e) => { const v = e.target.value as MachineBrand; choose(() => setBrand(v)); }} disabled={busy}>
+            {(['HAAS', 'FANUC'] as const).map((b) => (
+              <option key={b} value={b} className="bg-[var(--bg-panel)]">{b}</option>
             ))}
           </select>
         </label>
-        {!tools.length && machine && <p className="text-xs text-[var(--orange-text)]">{t('camAi.noTools', { name: machine.name })}</p>}
-        {wrongCooling && machine && (
-          <p className="text-xs text-[var(--orange-text)]" role="alert">{t(need === 'air' ? 'remapper:alerts.needsAir' : 'remapper:alerts.needsLubricant', { machine: machine.name })}</p>
-        )}
         <label className="block space-y-1">
           <span className="section-label block">{t('camAi.material')}</span>
           <select className="aurora-input w-full text-xs cursor-pointer" value={material} onChange={(e) => { const v = e.target.value as CamMaterial | 'INOX' | 'OTHER'; choose(() => setMaterial(v)); }} disabled={busy}>
@@ -3016,6 +3017,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             <option value="OTHER" className="bg-[var(--bg-panel)]">{t('camAi.otherMaterial')}</option>
           </select>
         </label>
+        {cooling && <p className="text-xs text-[var(--text-secondary)]">{t(cooling === 'air' ? 'camAi.coolantAir' : 'camAi.coolantLubricant')}</p>}
+        {refusedBrand && (
+          <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.fanucNoAir')}</p>
+        )}
         {material === 'INOX' && (
           <div className="space-y-2 rounded-[var(--radius-md)] border border-[#f5b942]/40 bg-[#f5b942]/8 p-2.5" role="alert">
             <p className="text-xs text-[var(--text-primary)]">{t('camAi.inoxAsk')}</p>
