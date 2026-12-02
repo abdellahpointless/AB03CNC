@@ -22,9 +22,19 @@ export function json(data: unknown, status = 200, headers: HeadersInit = {}): Re
 export async function readJson<T = any>(request: Request, maxBytes = 25 * 1024 * 1024): Promise<T> {
   const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') throw new HttpError(415, 'Content-Type must be application/json');
+  const bytes = await readBytes(request, maxBytes);
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  } catch {
+    throw new HttpError(400, 'Invalid JSON body');
+  }
+}
+
+/** A body's bytes, `maxBytes` at most (capped while streaming, whatever Content-Length says). */
+export async function readBytes(request: Request, maxBytes: number): Promise<Uint8Array> {
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > maxBytes) throw new HttpError(413, 'Request body too large');
-  if (!request.body) throw new HttpError(400, 'Invalid JSON body');
+  if (!request.body) throw new HttpError(400, 'Empty body');
 
   const reader = request.body.getReader();
   const parts: Uint8Array[] = [];
@@ -45,11 +55,7 @@ export async function readJson<T = any>(request: Request, maxBytes = 25 * 1024 *
     bytes.set(p, offset);
     offset += p.byteLength;
   }
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as T;
-  } catch {
-    throw new HttpError(400, 'Invalid JSON body');
-  }
+  return bytes;
 }
 
 export function getCookie(request: Request, name: string): string | null {

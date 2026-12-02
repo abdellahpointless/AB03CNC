@@ -13,6 +13,7 @@ import { speedsFor } from '../lib/toolpath';
 import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
+import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
@@ -388,6 +389,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const name = model ? model.name.replace(/\.(pdf|stl|step|stp)$/i, '') : '';
   // The name typed for the program's file (A091), for the part it was typed on; else the part's name.
   const [outName, setOutName] = useState<{ part: string; typed: string } | null>(null);
+  // A problem report on this part (its picture taken when asked), and the list of every report (A087).
+  const [reporting, setReporting] = useState<{ shot: Blob | null } | null>(null);
+  const [reportsOpen, setReportsOpen] = useState(false);
+  const [openReports, setOpenReports] = useState(0);
   const typedName = outName?.part === name ? outName.typed : '';
   const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
   // The material the templates are taken for (inox waits for the operator's yes to MS).
@@ -1036,6 +1041,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   useEffect(() => {
     let alive = true;
     api<{ count: number }>('/lab/made').then((r) => alive && setMadeCount(r.count), () => {});
+    api<{ reports: { doneAt: number | null }[] }>('/lab/reports').then((r) => alive && setOpenReports(r.reports.filter((x) => x.doneAt === null).length), () => {});
     return () => {
       alive = false;
     };
@@ -2308,6 +2314,16 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   <FileCode2 size={16} stroke={1.6} aria-hidden /> {t('camAi.open.menu')}
                 </button>
               </Popover.Close>
+              <Popover.Close asChild>
+                <button type="button" className={menuItem} onClick={() => void viewShot().then((shot) => setReporting({ shot }))} disabled={!model}>
+                  <AlertTriangle size={16} stroke={1.6} aria-hidden /> {t('camAi.reports.menu')}
+                </button>
+              </Popover.Close>
+              <Popover.Close asChild>
+                <button type="button" className={menuItem} onClick={() => setReportsOpen(true)}>
+                  <Database size={16} stroke={1.6} aria-hidden /> {openReports ? t('camAi.reports.listCount', { count: openReports }) : t('camAi.reports.list')}
+                </button>
+              </Popover.Close>
               {result && (
                 <>
                   <Popover.Close asChild>
@@ -2646,6 +2662,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       {newProgramDialog()}
       {dropDialog()}
       {leaveDialog()}
+      {reporting && model && <ReportDialog part={name} file={model.bytes.byteLength ? { name: model.name, bytes: model.bytes } : null} shot={reporting.shot} onClose={() => setReporting(null)} />}
+      {reportsOpen && <ReportsDialog onClose={() => setReportsOpen(false)} onCount={setOpenReports} />}
       <CamToolDb
         open={dbOpen}
         onOpenChange={setDbOpen}

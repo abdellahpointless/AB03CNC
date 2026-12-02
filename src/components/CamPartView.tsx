@@ -403,8 +403,10 @@ export default function CamPartView({
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // Its picture kept between frames: a problem report reads it (CamReports viewShot); drawn only when it changes anyway.
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.domElement.setAttribute('data-part-view', '');
     el.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
     renderer.domElement.setAttribute('role', 'img');

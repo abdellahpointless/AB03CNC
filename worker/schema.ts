@@ -431,6 +431,31 @@ export const MIGRATIONS: { version: number; statements: string[] }[] = [
       )`,
     ],
   },
+  {
+    // Problems reported on parts in the lab (worker/routes/labReports.ts): the text stays, the files go when it is done.
+    version: 20,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS lab_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        part TEXT NOT NULL,
+        text TEXT NOT NULL,
+        username TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        done_by TEXT,
+        done_at INTEGER,
+        step_name TEXT,
+        step_size INTEGER,
+        shot_size INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS lab_report_files (
+        report_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        PRIMARY KEY (report_id, kind, seq)
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

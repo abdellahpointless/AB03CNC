@@ -14,7 +14,7 @@ import { cleanDbTool } from '../../src/lib/cam/toolDb';
 /** Rows a country's database keeps (every template changed, and tools added, with room to spare). */
 export const MAX_LAB_TOOLS = 1000;
 
-async function requireLab(ctx: Ctx): Promise<void> {
+export async function requireLab(ctx: Ctx): Promise<void> {
   const region = regionById(ctx.env.REGION);
   const f = region ? await readFeatures(ctx.env.DB, region.id) : null;
   if (!f || !camAllowed(region?.id, ctx.user!, f)) throw new HttpError(404, 'Not found');
