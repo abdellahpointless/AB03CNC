@@ -171,6 +171,9 @@ export function sideFeatures(tris: ArrayLike<number>, side: (typeof SIDES)[numbe
   // A STEP model's rounded edges are rounds, not chamfers: their facets at 45° (a vertical round edge seen from the side)
   // took the graver round edges an end mill had already cut (your angled test part).
   const round = exact ? new Set(exact.filter((f) => f.kind === 'cylinder').flatMap((f) => f.tris)) : undefined;
+  // A STEP model's chamfer is one band from its lowest to its highest point (its triangles reach different heights: a
+  // band each made the graver run along one bevel two and three times).
+  const faceOfTri = exact ? new Map(exact.flatMap((f) => f.tris.map((t) => [t, f.id] as const))) : undefined;
   for (let i = 0; i < P.length; i += 9) {
     const nv = norm(P, i);
     const nz = nv[2];
@@ -181,8 +184,10 @@ export function sideFeatures(tris: ArrayLike<number>, side: (typeof SIDES)[numbe
     } else if (nz > 0.69 && nz < 0.72 && !round?.has(i / 9)) {
       const lo = Math.round(Math.min(P[i + 2], P[i + 5], P[i + 8]) * 100) / 100;
       const hi = Math.round(Math.max(P[i + 2], P[i + 5], P[i + 8]) * 100) / 100;
-      const k = `${lo}:${hi}`;
+      const id = faceOfTri?.get(i / 9);
+      const k = id !== undefined ? `f${id}` : `${lo}:${hi}`;
       const c = chamfers.get(k) ?? chamfers.set(k, { lo, hi, area: 0, min: [Infinity, Infinity], max: [-Infinity, -Infinity], tris: [] }).get(k)!;
+      [c.lo, c.hi] = [Math.min(c.lo, lo), Math.max(c.hi, hi)];
       c.area += a;
       c.tris.push(i / 9);
       for (let v = i; v < i + 9; v += 3)
@@ -217,9 +222,25 @@ export function sideFeatures(tris: ArrayLike<number>, side: (typeof SIDES)[numbe
     max,
     floors: [...floors].map(([z, area]) => ({ z, area })).sort((a, b) => b.z - a.z),
     holes,
-    chamfers: [...chamfers.values()].filter((c) => c.area > 0.5),
+    chamfers: sameBand([...chamfers.values()]).filter((c) => c.area > 0.5),
     freeform,
   };
+}
+
+/** Chamfers at the same heights as one band (a loop of chamfered edges: one pass round it). */
+function sameBand(list: SideFeatures['chamfers']): SideFeatures['chamfers'] {
+  const by = new Map<string, SideFeatures['chamfers'][number]>();
+  for (const c of list) {
+    const m = by.get(`${c.lo}:${c.hi}`);
+    if (!m) by.set(`${c.lo}:${c.hi}`, { ...c, min: [...c.min], max: [...c.max], tris: [...c.tris] });
+    else {
+      m.area += c.area;
+      m.tris.push(...c.tris);
+      m.min = [Math.min(m.min[0], c.min[0]), Math.min(m.min[1], c.min[1])];
+      m.max = [Math.max(m.max[0], c.max[0]), Math.max(m.max[1], c.max[1])];
+    }
+  }
+  return [...by.values()];
 }
 
 /** Back from a setup frame to the model's. */

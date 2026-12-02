@@ -1154,7 +1154,7 @@ export function cutTris(P: ArrayLike<number>, tris: number[], paths: { pts: P2[]
  * that have one, and only where the cone and the shank touch nothing else of the part. Below
  * the jaw limit only inside the part's outline (the stock and jaws are outside there).
  */
-function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: number, jawLimit: number, only?: Region[], floor = -Infinity): { paths: { z: number; pts: P2[]; top: number }[]; missed: Region[] } {
+function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: number, jawLimit: number, only?: Region[], floor = -Infinity, tipIn?: Region[]): { paths: { z: number; pts: P2[]; top: number }[]; missed: Region[] } {
   const out: { z: number; pts: P2[]; top: number; key: string }[] = [];
   const missed: Region[] = [];
   for (const [bi, { lo, hi }] of bands.entries()) {
@@ -1180,6 +1180,7 @@ function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: n
       let where = difference(offset(band, E + 0.3), hit);
       if (area(below) > 0.01) where = difference(where, offset(below, R));
       if (t < jawLimit) where = intersection(where, filled(wall));
+      if (tipIn) where = intersection(where, tipIn[bi] ?? []);
       const loops = offset(wall, E).map((l) => [...l].reverse());
       // The usual pass whole; a deeper one only for 1 mm of chamfer or more (not the crumbs at a cut-short pass's ends).
       const found = add(trim(loops, where).filter((p) => p.length > 1 && (E < 0.31 || perimeter({ pts: p, closed: false, outside: false }) >= 1)), t, hi);
@@ -1214,6 +1215,45 @@ function chamferPaths(P: Float32Array, bands: { lo: number; hi: number }[], R: n
     }
     return kept;
   }
+}
+
+/** Triangles seen from above (setup frame): the region they cover, grown d mm. */
+function footprint(P: ArrayLike<number>, tris: number[], d: number): Region {
+  const loops = tris.map((k): P2[] => {
+    const q: P2[] = [0, 1, 2].map((c) => [P[k * 9 + c * 3], P[k * 9 + c * 3 + 1]]);
+    // One winding for all (the union is non-zero): a triangle facing the other way would cancel its neighbour.
+    return (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]) < 0 ? q.reverse() : q;
+  });
+  return offset(union(loops), d);
+}
+
+/**
+ * Where the graver's tip may run for chamfer triangles (setup frame): each face's own triangles seen from above, swept
+ * 2 mm the way it faces (its normal's level part: the side the tip lies on, E off the edge, 1.55 at the most). A flat face
+ * whole; a curved one (a countersink's cone) triangle by triangle. Faces by the model's exact face of each triangle.
+ */
+function tipSide(P: ArrayLike<number>, tris: number[], faceOf?: ArrayLike<number>): Region {
+  const level = (k: number): P2 | null => {
+    const [a, b, c] = [0, 1, 2].map((j) => [P[k * 9 + j * 3], P[k * 9 + j * 3 + 1], P[k * 9 + j * 3 + 2]]);
+    const [u, v] = [b.map((x, i) => x - a[i]), c.map((x, i) => x - a[i])];
+    const n: P2 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2]];
+    const len = Math.hypot(n[0], n[1]);
+    return len > 1e-12 ? [n[0] / len, n[1] / len] : null;
+  };
+  const by = new Map<number, number[]>();
+  for (const k of tris) {
+    const id = faceOf ? faceOf[k] : -1 - k;
+    (by.get(id) ?? by.set(id, []).get(id)!).push(k);
+  }
+  const swept: Region = [];
+  for (const ts of by.values()) {
+    const dirs = ts.map((k) => ({ k, d: level(k) })).filter((x): x is { k: number; d: P2 } => x.d !== null);
+    if (!dirs.length) continue;
+    const flat = dirs.every((x) => x.d[0] * dirs[0].d[0] + x.d[1] * dirs[0].d[1] > Math.cos((5 * Math.PI) / 180));
+    if (flat) swept.push(...dragged(footprint(P, dirs.map((x) => x.k), 0.05), dirs[0].d, 2));
+    else for (const x of dirs) swept.push(...dragged(footprint(P, [x.k], 0.05), x.d, 2));
+  }
+  return union(swept);
 }
 
 function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[], mat: string, limits: Limits, clear: number): CamOp {
@@ -4495,7 +4535,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // Only the chamfers the graver reaches with its holder above the stock's top.
       const reachable = fresh.filter((c) => !graver || graver.length >= stockTop - (c.lo - top - 0.3) + 2);
       const bands = reachable.map((c) => ({ lo: c.lo - top, hi: c.hi - top }));
-      const first = graver ? chamferPaths(P, bands, graver.diameter / 2, jawLimit, undefined, stockTop + 2 - graver.length) : { paths: [], missed: [] };
+      // You (2026-12-02, the graver running inside half holes and over edges a clamping before chamfered): each band only
+      // where its own chamfer faces lie, those not cut before (a band's height alone takes every face that slopes there).
+      const own = reachable.map((c) => footprint(P, c.tris.filter((k) => !cutBefore.has(k)), 0.05));
+      // And the graver's tip only on the side each chamfer faces (never in a hole beside the bevel's foot).
+      const tipIn = reachable.map((c) => tipSide(P, c.tris.filter((k) => !cutBefore.has(k)), input.faces));
+      const first = graver ? chamferPaths(P, bands, graver.diameter / 2, jawLimit, own, stockTop + 2 - graver.length, tipIn) : { paths: [], missed: [] };
       const paths = first.paths;
       // The countersinks its cone takes (no wider than it), above the jaws.
       const takes = graver ? sinks.filter((k) => (k.d - k.dh) / 2 + 0.3 <= graver.diameter / 2 && k.top - k.deep > jawLimit && graver.length >= stockTop - (k.top - k.deep - 0.3) + 2) : [];
@@ -4518,7 +4563,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template)) : []) {
         const ok = bands.map((b, i) => area(missed[i] ?? []) >= 0.25 && g.length >= stockTop - (b.lo - 0.3) + 2);
         if (!ok.some(Boolean)) continue;
-        const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])), stockTop + 2 - g.length);
+        const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])), stockTop + 2 - g.length, tipIn);
         if (more.paths.length) {
           ops.push({ ...chamfering(g, more.paths, mat, limits, plane), spare: true });
           chamfered = [...(chamfered ?? []), ...cutTris(P, reachable.filter((_, i) => ok[i]).flatMap((c) => c.tris), more.paths, g.diameter / 2 + 0.5)];
