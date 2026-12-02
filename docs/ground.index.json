@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-01T23:59:00Z",
-  "next_id": 87,
+  "last_updated": "2026-12-02T20:00:00Z",
+  "next_id": 92,
   "assumptions": [
     {
       "id": "A001",
@@ -1980,6 +1980,106 @@
           "from_tier": null,
           "to_tier": "WORKING",
           "reason": "exact reading is the file's truth; checked per face before use"
+        }
+      ]
+    },
+    {
+      "id": "A087",
+      "title": "Part problem reports",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A CAM AI user can report a problem with a part: a screenshot of the 3D view where it happened, the part's STEP file and a text. Every Morocco admin who may use CAM AI sees every report and may mark it done; marking it done deletes its STEP file and screenshot (the text and who/when stay). Stored in D1 (no R2): a STEP file up to 20 MB (bigger: the report goes without it), at most 20 open reports holding files.",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A088",
+      "title": "Batch programming",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "One user uploads many parts at once; the page plans as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), each shown in its own tile as it is built. A finished part opens in the normal workspace while the others go on. Approving a part downloads its G-code and lists it as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard.",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A089",
+      "title": "Machine choice is brand plus material",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Everywhere in CAM AI (one part and batch) the user picks HAAS or FANUC and the material, no specific machine. The material sets the coolant: ALU, MS, INOX and PC GF lubricant; POM, FH, RESOPAL, PEEK and EPO air (POM always air). FANUC is refused for air materials (pick HAAS). The tools are the shop's standard tools for the material and the tool database; the program carries the brand's rules built in: a FANUC program is written as FANUC-1 takes it (H/D numbers, M05 and the safety block before each tool change).",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A090",
+      "title": "Who made the program",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Every program CAM AI makes says who made it and that CAM AI did: BEARBEITER: <user> / MADE BY CAM AI, even though operators and the remapper then see the name (the owner accepts that).",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A091",
+      "title": "Output file name",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out.",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T20:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
         }
       ]
     }

@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-01T23:59:00Z
+**Last Updated:** 2026-12-02T20:00:00Z
 
 ---
 
@@ -596,6 +596,46 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-01
 - **Context:** CAM AI
 
+### A087: Part problem reports
+
+- **Type:** stated
+- **Assumption:** A CAM AI user can report a problem with a part: a screenshot of the 3D view where it happened, the part's STEP file and a text. Every Morocco admin who may use CAM AI sees every report and may mark it done; marking it done deletes its STEP file and screenshot (the text and who/when stay). Stored in D1 (no R2): a STEP file up to 20 MB (bigger: the report goes without it), at most 20 open reports holding files.
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A088: Batch programming
+
+- **Type:** stated
+- **Assumption:** One user uploads many parts at once; the page plans as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), each shown in its own tile as it is built. A finished part opens in the normal workspace while the others go on. Approving a part downloads its G-code and lists it as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard.
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A089: Machine choice is brand plus material
+
+- **Type:** stated
+- **Assumption:** Everywhere in CAM AI (one part and batch) the user picks HAAS or FANUC and the material, no specific machine. The material sets the coolant: ALU, MS, INOX and PC GF lubricant; POM, FH, RESOPAL, PEEK and EPO air (POM always air). FANUC is refused for air materials (pick HAAS). The tools are the shop's standard tools for the material and the tool database; the program carries the brand's rules built in: a FANUC program is written as FANUC-1 takes it (H/D numbers, M05 and the safety block before each tool change).
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A090: Who made the program
+
+- **Type:** stated
+- **Assumption:** Every program CAM AI makes says who made it and that CAM AI did: BEARBEITER: <user> / MADE BY CAM AI, even though operators and the remapper then see the name (the owner accepts that).
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A091: Output file name
+
+- **Type:** stated
+- **Assumption:** Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out.
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -837,3 +877,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A074 from the same part: its 45° face at a slot's mouth, beside a step, chamfered by the side clamping's graver along its whole length (it had been stepped by that clamping's end mills where the Ø8's usual pass would have cut the step).
 - 2026-12-01: A075-A085 for the owner's full-coverage brief: the owner's answers (runtime in TypeScript, 3-axis only, setups Auto or theirs, blocking gates, development vs held-out parts) ESTABLISHED, with the brief's own rules (Phase 0 first, a flag, one config); CAM AI's design choices (solver, slice cells, voxel verifier) WORKING until Phases 0-2 prove them.
 - 2026-12-01: A086, today's planner reads a STEP part's exact faces from the file where they check out (WORKING).
+- 2026-12-02: A087-A091 from the owner: part problem reports, batch programming, brand plus material in place of a machine, the maker in the header, the output file name.
