@@ -689,6 +689,17 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     ro.observe(el);
     resize();
 
+    const draw = () => {
+      const a = api.current;
+      if (a?.outline) edges.render(scene, camera, a.outline, a.section ? [a.clip] : []);
+      else renderer.render(scene, camera);
+      a?.afterRender?.();
+    };
+    // A picture of the view (a problem report, CamReports' viewShot): drawn now, so it is copied in the same task
+    // (the drawing buffer is not kept between frames).
+    renderer.domElement.setAttribute('data-part-view', '');
+    renderer.domElement.addEventListener('draw-now', draw);
+
     let raf = 0;
     const loop = (now: number) => {
       controls.tick(now);
@@ -704,9 +715,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
         dirty = true;
       }
       if (dirty) {
-        if (a?.outline) edges.render(scene, camera, a.outline, a.section ? [a.clip] : []);
-        else renderer.render(scene, camera);
-        a?.afterRender?.();
+        draw();
         dirty = false;
       }
       raf = requestAnimationFrame(loop);
@@ -751,6 +760,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     };
     return () => {
       cancelAnimationFrame(raf);
+      renderer.domElement.removeEventListener('draw-now', draw);
       ro.disconnect();
       controls.dispose();
       disposeTree(world);

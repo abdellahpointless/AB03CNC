@@ -261,10 +261,11 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
                   return (
                     <li key={it.id} className={`rounded-[12px] border overflow-hidden flex flex-col ${picked.has(it.id) ? 'border-[var(--blue-500)]/70' : 'border-[var(--border-subtle)]'}`}>
                       <div className="relative h-40 overflow-hidden bg-[rgba(var(--ov),0.03)]">
-                        <button type="button" className="no-glass absolute inset-0 grid place-items-center" onClick={() => open(it.id)} aria-label={t(made ? 'camAi.batch.checkPart' : 'camAi.batch.preparePart', { part: name })}>
-                          {s?.thumb ? <img src={s.thumb} alt="" className="absolute inset-0 w-full h-full object-contain" /> : <span className="text-xs text-[var(--text-secondary)]">{t(`camAi.batch.state.${st}`)}</span>}
+                        {/* In the flow, full size: the app’s global CSS makes every button and its children position: relative (children z-index 2): the overlays below sit at z-10. */}
+                        <button type="button" className="no-glass block w-full h-full" onClick={() => open(it.id)} aria-label={t(made ? 'camAi.batch.checkPart' : 'camAi.batch.preparePart', { part: name })}>
+                          {s?.thumb ? <img src={s.thumb} alt="" className="block w-full h-full object-contain" /> : <span className="h-full grid place-items-center text-xs text-[var(--text-secondary)]">{t(`camAi.batch.state.${st}`)}</span>}
                         </button>
-                        <label className="absolute left-2 top-2 w-8 h-8 grid place-items-center rounded-[6px] bg-[var(--bg-panel)]/85 cursor-pointer">
+                        <label className="absolute z-10 left-2 top-2 w-8 h-8 grid place-items-center rounded-[6px] bg-[var(--bg-panel)]/85 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={picked.has(it.id)}
@@ -279,11 +280,11 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
                             aria-label={t('camAi.batch.select', { part: name })}
                           />
                         </label>
-                        <div className="absolute right-2 top-2">
+                        <div className="absolute z-10 right-2 top-2">
                           <PartMenu it={it} busy={s?.phase === 'busy' || it.queued || it.kick} onChange={(p) => change(it, p)} onRemove={() => remove(it.id)} onUnreject={() => patch(it.id, { rejected: null })} />
                         </div>
                         {st === 'building' && (
-                          <div className="absolute left-0 right-0 bottom-0 h-1 bg-[rgba(var(--ov),0.1)]" role="progressbar" aria-valuenow={s?.pct ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={t('camAi.batch.progress', { part: name })}>
+                          <div className="absolute z-10 left-0 right-0 bottom-0 h-1 bg-[rgba(var(--ov),0.1)]" role="progressbar" aria-valuenow={s?.pct ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={t('camAi.batch.progress', { part: name })}>
                             <div className="h-full bg-[var(--accent-primary)] transition-[width]" style={{ width: `${s?.pct ?? 0}%` }} />
                           </div>
                         )}

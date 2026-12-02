@@ -17,9 +17,12 @@ export const MAX_REPORT_FILE = 20 * 1024 * 1024;
 
 /** A picture of the largest 3D part view on the page as it is now (JPEG, 1600 px wide at most); null: none drawn. */
 export async function viewShot(): Promise<Blob | null> {
-  const views = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-part-view]')].filter((c) => c.width > 0 && c.height > 0);
+  // The part view or the simulation, whichever is on screen (the largest).
+  const views = [...document.querySelectorAll<HTMLCanvasElement>('canvas[data-part-view]')].filter((c) => c.width > 0 && c.height > 0 && c.getClientRects().length > 0);
   const c = views.sort((a, b) => b.width * b.height - a.width * a.height)[0];
   if (!c) return null;
+  // The simulation keeps no drawing between frames: it draws now, and the copy below is made in this same task.
+  c.dispatchEvent(new Event('draw-now'));
   const k = Math.min(1, 1600 / c.width);
   const out = document.createElement('canvas');
   out.width = Math.round(c.width * k);
