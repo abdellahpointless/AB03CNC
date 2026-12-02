@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-02T20:00:00Z",
-  "next_id": 92,
+  "last_updated": "2026-12-02T23:00:00Z",
+  "next_id": 94,
   "assumptions": [
     {
       "id": "A001",
@@ -1322,9 +1322,9 @@
       "title": "Rounded edges with no corner-radius mill of their radius",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "With no corner-radius mill of an edge's radius in the machine or the tool database (one is asked for: Ø 2R + 6): in the plastics, FH and RESOPAL the ball end mill makes the edge from the top, as before the owner's correction; in aluminium and the other metals (A049: no ball) the edge is left sharp and named on its shape (roundLeft). Either way no clamping more is made for it. A machine tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).",
+      "assumption": "With no corner-radius mill of an edge's radius in the shop's standard tools or the tool database: the edge is left sharp and named on its shape (roundLeft), and the mill is asked for; never a ball end mill in its place, in any material (the owner, 2026-12-02, A093). No clamping more is made for it. A tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).",
       "source": "Owner, 2026-11-30 (\"keep the ball end mill in plastics\"); aluminium follows A049",
-      "validated": "2026-11-30",
+      "validated": "2026-12-02",
       "context": "Planner (program.ts)",
       "created": "2026-11-30T19:00:00Z",
       "history": [
@@ -1341,6 +1341,13 @@
           "from_tier": "WORKING",
           "to_tier": "ESTABLISHED",
           "reason": "Owner: keep the ball end mill in plastics"
+        },
+        {
+          "date": "2026-12-02T23:00:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02: the ball end mill only for very extreme shapes (A093)"
         }
       ]
     },
@@ -2076,6 +2083,46 @@
       "history": [
         {
           "date": "2026-12-02T20:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A092",
+      "title": "Every sharp inside corner turned to the tool",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius.",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T23:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T23:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A093",
+      "title": "Ball end mill only for extreme shapes",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "The ball end mill is for big slopes and the round 3D shapes only (a dome, a ball's recess, a cone pin, a round over the corner-radius mill's R5). An arc standing upright in clamping 1 (the outline's, a slot's round end) is made by its contour and never finished again in a clamping it lies flat in. A rounded edge facing up up to R5 is the corner-radius mill's (A054, A057), never the ball's.",
+      "source": "Owner, 2026-12-02",
+      "validated": "2026-12-02",
+      "context": "CAM AI",
+      "created": "2026-12-02T23:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-02T23:00:00Z",
           "action": "created",
           "from_tier": null,
           "to_tier": "ESTABLISHED",

@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-02T20:00:00Z
+**Last Updated:** 2026-12-02T23:00:00Z
 
 ---
 
@@ -29,7 +29,7 @@ High confidence assumptions. Treat as premises.
 ### A057: Rounded edges with no corner-radius mill of their radius
 
 - **Type:** stated
-- **Assumption:** With no corner-radius mill of an edge's radius in the machine or the tool database (one is asked for: Ø 2R + 6): in the plastics, FH and RESOPAL the ball end mill makes the edge from the top, as before the owner's correction; in aluminium and the other metals (A049: no ball) the edge is left sharp and named on its shape (roundLeft). Either way no clamping more is made for it. A machine tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).
+- **Assumption:** With no corner-radius mill of an edge's radius in the shop's standard tools or the tool database: the edge is left sharp and named on its shape (roundLeft), and the mill is asked for; never a ball end mill in its place, in any material (the owner, 2026-12-02, A093). No clamping more is made for it. A tool counts as a corner-radius mill only when its description carries its radius (R3, R2,5).
 - **Source:** Owner, 2026-11-30 ("keep the ball end mill in plastics"); aluminium follows A049
 - **Validated:** 2026-11-30
 - **Context:** Planner (program.ts)
@@ -636,6 +636,22 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-02
 - **Context:** CAM AI
 
+### A092: Every sharp inside corner turned to the tool
+
+- **Type:** stated
+- **Assumption:** Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius.
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A093: Ball end mill only for extreme shapes
+
+- **Type:** stated
+- **Assumption:** The ball end mill is for big slopes and the round 3D shapes only (a dome, a ball's recess, a cone pin, a round over the corner-radius mill's R5). An arc standing upright in clamping 1 (the outline's, a slot's round end) is made by its contour and never finished again in a clamping it lies flat in. A rounded edge facing up up to R5 is the corner-radius mill's (A054, A057), never the ball's.
+- **Source:** Owner, 2026-12-02
+- **Validated:** 2026-12-02
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -878,3 +894,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A075-A085 for the owner's full-coverage brief: the owner's answers (runtime in TypeScript, 3-axis only, setups Auto or theirs, blocking gates, development vs held-out parts) ESTABLISHED, with the brief's own rules (Phase 0 first, a flag, one config); CAM AI's design choices (solver, slice cells, voxel verifier) WORKING until Phases 0-2 prove them.
 - 2026-12-01: A086, today's planner reads a STEP part's exact faces from the file where they check out (WORKING).
 - 2026-12-02: A087-A091 from the owner: part problem reports, batch programming, brand plus material in place of a machine, the maker in the header, the output file name.
+- 2026-12-02: A092-A093 from the owner (every sharp inside corner turned to the tool; the ball end mill only for extreme shapes); A057 revised: no ball in place of a missing corner-radius mill.
