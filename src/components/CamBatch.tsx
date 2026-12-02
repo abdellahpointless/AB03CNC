@@ -162,6 +162,8 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
       await api('/lab/made', { body: { hash, via: 'approved', part: partName(it.model) } });
       void loadApproved();
     } catch {
+      // Not listed as made: the part counts as not downloaded, so Download takes it again.
+      patch(it.id, { downloaded: null });
       setError(t('camAi.batch.notMarked', { part: partName(it.model) }));
     }
   };
