@@ -607,7 +607,7 @@ High confidence assumptions. Treat as premises.
 ### A088: Batch programming
 
 - **Type:** stated
-- **Assumption:** One user uploads many parts at once; the page plans as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), each shown in its own tile as it is built. A finished part opens in the normal workspace while the others go on. Approving a part downloads its G-code and lists it as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard.
+- **Assumption:** One user uploads many parts at once. Each part has its own ⋯ (machine HAAS or FANUC, material, part type) and its own CAM AI workspace, the same as for one part: opened, it is prepared (setups, their number, shapes, stock) and marked Done; its tile says Pending or OK. Start programs the parts done (those selected, or all) as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), the others queued. A part made opens with Check in the same workspace (edits and Make again as usual) and Confirm (only a program that passes the check) returns to the list. Download takes the confirmed programs (selected, or all not yet downloaded) and lists each as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard. Reject (from the list or the workspace) asks why and sends a problem report (A087) with the part's file and a picture; the tile shows the reason. The batch lives in the page only: reloading or leaving loses it (the page asks first).
 - **Source:** Owner, 2026-12-02
 - **Validated:** 2026-12-02
 - **Context:** CAM AI

@@ -28,7 +28,8 @@ import { partTypeOf, type PartType } from './partType';
  * lesson: the part record (lib/lessons) of the program made, for the learning records.
  */
 
-export type CamRequest = Omit<CamInput, 'tris' | 'live'> & { model: { name: string; bytes: Uint8Array } };
+/** sendPlan: the plan made is posted too ('kept', before 'done'): batch programming frees this worker and restores it later. */
+export type CamRequest = Omit<CamInput, 'tris' | 'live'> & { model: { name: string; bytes: Uint8Array }; sendPlan?: true };
 export type PrepareRequest = { type: 'prepare'; model: { name: string; bytes: Uint8Array } };
 /** The last program made, its operations changed by hand (by operation key): answered with 'edited'. */
 /** toolDb: the shop's tool database as it is now (a tool added since the make can be swapped in). */
@@ -188,6 +189,8 @@ export type CamMessage =
   | { type: 'error'; error: ModelError | 'failed' | 'thinBlank' }
   /** The plan of the program shown, as a make again begins on this worker: the page keeps it in case that make is stopped. */
   | { type: 'plan'; plan: Plan }
+  /** The plan just made, when the make asked for it (sendPlan): the page keeps it to check changes by hand on a new worker. */
+  | { type: 'kept'; plan: Plan }
   /** The sides to plan for the hold suggestion (in order), those not known yet: the page plans them side by side ('tried'). */
   | { type: 'tries'; tries: TryRequest['input'][]; known: (boolean | undefined)[] }
   /** A helper's side planned: whether it holds every clamping in the vise (null: it could not be planned there). */
@@ -265,7 +268,7 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
       return post({ type: 'error', error: 'failed' });
     }
   }
-  const { model, ...input } = e.data as CamRequest;
+  const { model, sendPlan, ...input } = e.data as CamRequest;
   // The plan of the program shown, first thing: the page keeps it in case this make is stopped.
   if (last) post({ type: 'plan', plan: last });
   try {
@@ -309,6 +312,7 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     const lesson = await partLessonOf({ code: r.code, tp, model, match: r.check.match, pieces: r.check.pieces, brand: input.brand, source: 'cam' }).catch(() => null);
     // Kept for edits by hand (editProgram): the plan and what it was made from.
     last = { input: asked, r };
+    if (sendPlan) post({ type: 'kept', plan: last });
     post({ type: 'done', lesson, result: summaryOf(r, input) });
   } catch (err) {
     console.error(err);

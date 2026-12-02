@@ -41,8 +41,11 @@ async function putFile(path: string, body: Blob | Uint8Array): Promise<void> {
 
 const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
 
-/** The report form: its picture taken when it opened, the part's file, a text. */
-export function ReportDialog({ part, file, shot, onClose }: { part: string; file: { name: string; bytes: Uint8Array } | null; shot: Blob | null; onClose: () => void }) {
+/**
+ * The report form: its picture taken when it opened, the part's file, a text. reject: a batch part rejected (A088), its
+ * reason sent as the report, said back once sent (onSent).
+ */
+export function ReportDialog({ part, file, shot, onClose, reject }: { part: string; file: { name: string; bytes: Uint8Array } | null; shot: Blob | null; onClose: () => void; reject?: { onSent: (text: string) => void } }) {
   const { t } = useTranslation('cam');
   const [text, setText] = useState('');
   const fits = !!file && file.bytes.byteLength <= MAX_REPORT_FILE;
@@ -57,6 +60,7 @@ export function ReportDialog({ part, file, shot, onClose }: { part: string; file
       if (shot) await putFile(`/lab/reports/${id}/shot`, shot);
       if (file && withFile && fits) await putFile(`/lab/reports/${id}/step?name=${encodeURIComponent(file.name)}`, file.bytes);
       setState({ s: 'sent' });
+      reject?.onSent(text.trim());
     } catch (e) {
       setState({ s: 'error', error: errorMessage(e) });
     }
@@ -66,11 +70,11 @@ export function ReportDialog({ part, file, shot, onClose }: { part: string; file
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
         <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[32rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto p-5 space-y-3">
-          <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t('camAi.reports.title', { part })}</Dialog.Title>
-          <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t('camAi.reports.help')}</Dialog.Description>
+          <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t(reject ? 'camAi.batch.rejectTitle' : 'camAi.reports.title', { part })}</Dialog.Title>
+          <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t(reject ? 'camAi.batch.rejectHelp' : 'camAi.reports.help')}</Dialog.Description>
           {url ? <img src={url} alt={t('camAi.reports.shotAlt')} className="w-full rounded-[8px] border border-[var(--border-subtle)]" /> : <p className="text-xs text-[var(--orange-text)]">{t('camAi.reports.noShot')}</p>}
           <label className="block space-y-1">
-            <span className="section-label block">{t('camAi.reports.text')}</span>
+            <span className="section-label block">{t(reject ? 'camAi.batch.rejectWhy' : 'camAi.reports.text')}</span>
             <textarea className="aurora-input w-full min-h-24 text-[13px]" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} disabled={state.s === 'sending' || state.s === 'sent'} />
           </label>
           {file && (fits ? (
@@ -82,14 +86,14 @@ export function ReportDialog({ part, file, shot, onClose }: { part: string; file
             <p className="text-xs text-[var(--orange-text)]">{t('camAi.reports.tooBig', { size: mb(file.bytes.byteLength) })}</p>
           ))}
           {state.s === 'error' && <p className="badge-danger text-xs py-1.5 px-3" role="alert">{t('camAi.reports.failed', { error: state.error })}</p>}
-          {state.s === 'sent' && <p className="text-xs text-[var(--text-primary)]" role="status">{t('camAi.reports.sent')}</p>}
+          {state.s === 'sent' && <p className="text-xs text-[var(--text-primary)]" role="status">{t(reject ? 'camAi.batch.rejectSent' : 'camAi.reports.sent')}</p>}
           <div className="flex justify-end gap-2">
             <Dialog.Close asChild>
               <button type="button" className="btn-secondary text-xs min-h-11 px-4" disabled={state.s === 'sending'}>{t(state.s === 'sent' ? 'camAi.reports.close' : 'camAi.cancel')}</button>
             </Dialog.Close>
             {state.s !== 'sent' && (
               <button type="button" className="btn-primary text-xs min-h-11 px-4" onClick={send} disabled={!text.trim() || state.s === 'sending'}>
-                {t(state.s === 'sending' ? 'camAi.reports.sending' : 'camAi.reports.send')}
+                {t(state.s === 'sending' ? 'camAi.reports.sending' : reject ? 'camAi.batch.rejectSend' : 'camAi.reports.send')}
               </button>
             )}
           </div>

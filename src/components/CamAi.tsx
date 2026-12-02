@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit, IconShape as ShapeIcon } from '@tabler/icons-react';
 import { Dialog, Popover } from 'radix-ui';
 import { useSync } from '../contexts/SyncContext';
@@ -14,7 +14,7 @@ import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
-import CamBatch from './CamBatch';
+import CamBatch, { type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
@@ -145,8 +145,11 @@ const viseSide = (R: Mat3, side: string) => {
 /** No machine's inventory (A089): every tool from the shop's standard set and the tool database. */
 const NO_TOOLS: Tool[] = [];
 
-export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileName: string, machine: string) => void; onExit: () => void }) {
+/** inBatch: one part of batch programming (CamBatch, A088): its model, its machine, material and part type kept there. */
+export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: string, fileName: string, machine: string) => void; onExit: () => void; inBatch?: BatchProps }) {
   const { user } = useAuth();
+  const batchRef = useRef(inBatch);
+  batchRef.current = inBatch;
   const { t } = useTranslation(['cam', 'remapper', 'common']);
   const { toolMachines: allMachines } = useSync();
   // DMG machines are not programmed in the app for now (shop decision).
@@ -156,7 +159,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // Reading a model: the step the worker is at (the loading screen), and whether it is a STEP file (its shapes are found).
   const [prepStep, setPrepStep] = useState<{ step: 'model' | 'shapes' | 'layouts'; shapes?: number; isStep: boolean } | null>(null);
   const [views, setViews] = useState<string[]>([]);
-  const [partType, setPartType] = useState<PartType | ''>('');
+  // In a batch the part's type, machine and material are the batch's (its ⋯ menu and this page edit the same values).
+  const [partTypeOwn, setPartTypeOwn] = useState<PartType | ''>('');
+  const partType = inBatch ? inBatch.part.partType : partTypeOwn;
+  const setPartType = (v: PartType | '') => (inBatch ? inBatch.onPart({ partType: v }) : setPartTypeOwn(v));
   const [layout, setLayout] = useState(0);
   // Setups, one after the other: setup 1's top face (the layout's side, or a face picked on the
   // model), confirmed; then setup 2's (CAM AI proposes the opposite side), confirmed.
@@ -370,10 +376,16 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [ghostOn, setGhostOn] = useState<string | null>(null);
   const pendingSkips = [...new Set([...skip, ...skipDraft])].filter((k) => skip.includes(k) !== skipDraft.includes(k)).length;
   // HAAS or FANUC, no machine (A089): the material sets the coolant.
-  const [brand, setBrand] = useState<MachineBrand>('HAAS');
+  const [brandOwn, setBrandOwn] = useState<MachineBrand>('HAAS');
+  const brand = inBatch?.part.brand ?? brandOwn;
+  const setBrand = (v: MachineBrand) => (inBatch ? inBatch.onPart({ brand: v }) : setBrandOwn(v));
   // None until chosen (a default material warned against the default machine before anything was chosen).
-  const [material, setMaterial] = useState<CamMaterial | 'INOX' | 'OTHER' | ''>('');
-  const [family, setFamily] = useState<Family>('ALU');
+  const [materialOwn, setMaterialOwn] = useState<CamMaterial | 'INOX' | 'OTHER' | ''>('');
+  const material = inBatch ? inBatch.part.material : materialOwn;
+  const setMaterial = (v: CamMaterial | 'INOX' | 'OTHER') => (inBatch ? inBatch.onPart({ material: v }) : setMaterialOwn(v));
+  const [familyOwn, setFamilyOwn] = useState<Family>('ALU');
+  const family = inBatch?.part.family ?? familyOwn;
+  const setFamily = (v: Family) => (inBatch ? inBatch.onPart({ family: v }) : setFamilyOwn(v));
   const [sideStock, setSideStock] = useState(readSideStock);
   // The side stock as typed (null: as kept): only 0 to 0.5 mm is kept, anything else is said, never changed under the caret.
   const [sideText, setSideText] = useState<string | null>(null);
@@ -394,7 +406,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [reporting, setReporting] = useState<{ shot: Blob | null } | null>(null);
   const [reportsOpen, setReportsOpen] = useState(false);
   // Batch programming (A088): many parts at once, over this page (its own part kept).
-  const [batch, setBatch] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
   const [openReports, setOpenReports] = useState(0);
   const typedName = outName?.part === name ? outName.typed : '';
   const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
@@ -464,6 +476,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     remake.current?.worker?.terminate();
     remake.current = null;
   };
+  // A batch part's last plan made (its worker is freed while hidden): a change by hand restores it on a new worker.
+  const keptPlan = useRef<Plan | null>(null);
   // Each make, counted: one stopped while the tool database loads never goes on to make.
   const makeSeq = useRef(0);
   // The worker reads a model or makes a program: a new one is then needed (it cannot be stopped another way).
@@ -560,7 +574,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const pick = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MODEL_MAX_BYTES) return setRun({ state: 'error', error: 'tooBig' });
-    const m = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    load({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  };
+  /** A part's model read anew: nothing of the part before goes on with it. */
+  const load = (m: Model) => {
     endRemake();
     setModel(m);
     setChanges([]);
@@ -632,7 +649,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       setPrep(msg);
       setCornerShow(true);
       setCornerOff(false);
-      setPartType(msg.partType ?? '');
+      // In a batch, the type read from the part fills the batch's only when none was chosen there.
+      if (batchRef.current) {
+        if (msg.partType) batchRef.current.onPart({ partType: msg.partType }, true);
+      } else setPartTypeOwn(msg.partType ?? '');
       const first = Math.max(0, msg.layouts.findIndex((l) => l.fits));
       setLayout(first);
       setTotals(msg.layouts[first].size.map((v, k) => String(Math.round((v + AUTO_EXCESS[k]) * 10) / 10)));
@@ -642,6 +662,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     };
     w.postMessage({ type: 'prepare', model: { name: m.name, bytes: m.bytes.slice() } });
   };
+  // A batch part reads its model as it is first shown or kept (CamBatch mounts it when a slot is free).
+  useEffect(() => {
+    if (inBatch) load(inBatch.model);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** A change by hand checked again on the plan the worker kept, or refused: true when the message was one of those. */
   const editReply = (m: CamMessage): boolean => {
@@ -721,7 +746,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     endRemake();
     if (run.state === 'done') {
       const aside = pendingEdits.current > 0 ? worker.current : null;
-      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: aside, plan: null };
+      // A batch part's worker may be gone (freed while hidden): the plan kept here is what Stop goes back to.
+      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: aside, plan: inBatch ? keptPlan.current : null };
       if (aside) worker.current = null;
     }
     setRun({ state: 'busy', done: 0, of: 1 });
@@ -802,14 +828,20 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       white: partType === 'topPlate' ? white : undefined,
       limits: { maxRpm: machine.maxRpm ?? DEFAULT_LIMITS.maxRpm, maxFeed: machine.maxFeed ?? DEFAULT_LIMITS.maxFeed },
       speeds: { rapid: machine.rapid ?? speeds.rapid, toolChange: machine.toolChange ?? speeds.toolChange },
+      // A batch part frees its worker once made: the plan comes back to be checked against on a new one.
+      ...(inBatch ? { sendPlan: true as const } : {}),
     };
     w.onmessage = (e: MessageEvent<CamMessage>) => {
       const m = e.data;
       if (m.type === 'progress') return setRun({ state: 'busy', done: m.done, of: m.of });
+      if (m.type === 'kept') {
+        keptPlan.current = m.plan;
+        return;
+      }
       if (m.type === 'prepared' || m.type === 'step') return;
       if (m.type === 'live') return setLive((l) => liveStep(l, m.e));
-      // The hold suggestion's sides, planned side by side.
-      if (m.type === 'tries') return tryHolds(w, model, m.tries, m.known);
+      // The hold suggestion's sides, planned side by side; in a batch the worker plans them itself (the cores make other parts).
+      if (m.type === 'tries') return inBatch ? w.postMessage({ type: 'tried', good: m.tries.map(() => null) }) : tryHolds(w, model, m.tries, m.known);
       if (m.type === 'held') return;
       // The plan of the program shown, as this make again begins on its worker: back on Stop.
       if (m.type === 'plan') {
@@ -1007,7 +1039,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const [opened, setOpened] = useState<{ name: string; code: string } | null>(null);
   // Reload or closing the tab with a program made or being made, or one opened: the browser asks first (hunts A1-5, R2A-6).
   useEffect(() => {
-    if (!result && !busy && !opened) return;
+    // A batch asks for all its parts (CamBatch).
+    if (inBatch || (!result && !busy && !opened)) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
@@ -1042,6 +1075,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // server (the program's SHA-256); null until read, and stays so if it cannot be (the counter is then not shown).
   const [madeCount, setMadeCount] = useState<number | null>(null);
   useEffect(() => {
+    if (inBatch) return;
     let alive = true;
     api<{ count: number }>('/lab/made').then((r) => alive && setMadeCount(r.count), () => {});
     api<{ reports: { doneAt: number | null }[] }>('/lab/reports').then((r) => alive && setOpenReports(r.reports.filter((x) => x.doneAt === null).length), () => {});
@@ -1107,6 +1141,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   }, [focusTool]);
   // [ and ] fold the tool list and the inspector away (never while typing).
   useEffect(() => {
+    // Only the page shown: the batch screen over this one, or a batch part not shown, leaves the panels alone.
+    if (batchOpen || (inBatch && !inBatch.shown)) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
@@ -1153,7 +1189,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   toolDbRef.current = toolDb;
   const [dbOpen, setDbOpen] = useState(false);
   useEffect(() => {
-    loadToolDb().then(setToolDb, () => {});
+    // A batch part loads it when it is made (generate).
+    if (!inBatch) loadToolDb().then(setToolDb, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Cutting values typed and not yet in the program: it must be made again before it goes out.
   const [draft, setDraft] = useState<Record<string, CutEdit>>({});
@@ -1199,37 +1237,39 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const choose = (set: () => void) => {
     const go = () => {
       set();
-      if (result) {
-        setRun({ state: 'idle' });
-        // Later clampings' parallels were chosen on that program: their panels go with it.
-        resetLater();
-        // Every change by hand goes with it too, as the question says (hunt R2A-12).
-        setChanges([]);
-        setOpEdits({});
-        setGone({});
-        setToolSwaps({});
-        setMoves([]);
-        setOpOrder({});
-        orderRef.current = {};
-        editsRef.current = {};
-        carry.current = null;
-        setCuts({});
-        setDraft({});
-        setSkip([]);
-        setSkipDraft([]);
-        setSkipLabels({});
-        setSwap({ exclude: [], prefer: [] });
-        setShapeIgnore([]);
-        setShapeMove([]);
-        setAccepted(false);
-        // Its paths go from the view too (they stayed drawn: hunt R2C).
-        setLive(NO_LIVE);
-        setGhosts([]);
-      }
+      if (result) dropMade();
     };
     // A program made goes with a change of the part's settings: asked first (in New program, asked when it opened): hunt B1-13.
     if (result && !dialog) setLeaveAsk({ go, send: false, change: true });
     else go();
+  };
+  /** The program made put away, with every change by hand made on it. */
+  const dropMade = () => {
+    setRun({ state: 'idle' });
+    // Later clampings' parallels were chosen on that program: their panels go with it.
+    resetLater();
+    // Every change by hand goes with it too, as the question says (hunt R2A-12).
+    setChanges([]);
+    setOpEdits({});
+    setGone({});
+    setToolSwaps({});
+    setMoves([]);
+    setOpOrder({});
+    orderRef.current = {};
+    editsRef.current = {};
+    carry.current = null;
+    setCuts({});
+    setDraft({});
+    setSkip([]);
+    setSkipDraft([]);
+    setSkipLabels({});
+    setSwap({ exclude: [], prefer: [] });
+    setShapeIgnore([]);
+    setShapeMove([]);
+    setAccepted(false);
+    // Its paths go from the view too (they stayed drawn: hunt R2C).
+    setLive(NO_LIVE);
+    setGhosts([]);
   };
   // The clamping editor (3D view, keys and buttons): taller or shorter parallels (none below the lowest), the part
   // back or toward the operator between the jaws, the moving jaw open or closed (pushing the part back to the fixed one).
@@ -1298,6 +1338,37 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const shownChanges = changes.filter((c) => (c.cuts === undefined || changed.includes(c.cuts)) && (c.removed === undefined || (skipDraft.includes(c.removed) && !skip.includes(c.removed))));
   // You: every change reaches the program downloaded. Those that wait for Make again lock Download and Send until then.
   const waiting = shownChanges.some((c) => !c.now);
+
+  // A batch part (CamBatch, A088): confirmed as its program is shown (the checks Download asks for), for the batch to
+  // download; an edit or a make after it is another program, confirmed again.
+  const [confirmedOf, setConfirmedOf] = useState<CamSummary | null>(null);
+  const passedNow = !!judged && ok && passed(judged, mayAccept) && !handTool && badNumber === undefined;
+  const confirmed = !!inBatch && !!result && confirmedOf === result && passedNow && !waiting && !checking;
+  const confirmedOut = useMemo(() => (confirmed && judged ? { code: forMachine(judged.code, engineId, fileName, templatesFor ?? undefined), made: judged.code, fileName } : null), [confirmed, judged?.code, engineId, fileName, templatesFor]);
+  const runError = run.state !== 'error' ? undefined : run.error === 'failed' ? t('camAi.failed') : run.error === 'thinBlank' ? t('camAi.stock.thinRefused') : run.error === 'toolDb' ? t('camAi.db.loadFailed') : t(`camAi.modelErrors.${run.error}`);
+  const phase: BatchStatus['phase'] = !prep ? (run.state === 'error' ? 'error' : 'reading') : run.state === 'busy' ? 'busy' : result ? 'done' : 'idle';
+  const thumb = views[layout] ?? views[0];
+  useEffect(() => {
+    batchRef.current?.onStatus({ phase, ready, next, pct: live.pct, thumb, minutes: result?.minutes, passed: passedNow, error: runError, out: confirmedOut });
+  }, [phase, ready, next, live.pct, thumb, result?.minutes, passedNow, runError, confirmedOut]);
+  // Not shown and idle, its worker is freed (each holds the part's model): read or made again on a new one.
+  useEffect(() => {
+    if (!inBatch || inBatch.shown || busy || workerBusy.current || pendingEdits.current > 0) return;
+    worker.current?.terminate();
+    worker.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inBatch?.shown, busy, checking]);
+  // What the batch starts and changes from its list (always on this render's state).
+  const batchFns = useRef<BatchHandle>({ make: () => false, dropMade: () => {} });
+  batchFns.current = {
+    make: () => {
+      if (!ready || busy || result) return false;
+      makeAgain();
+      return true;
+    },
+    dropMade: () => void (result && dropMade()),
+  };
+  useImperativeHandle(inBatch?.handle, () => ({ make: () => batchFns.current.make(), dropMade: () => batchFns.current.dropMade() }), []);
   const undoLast = () => {
     const c = [...shownChanges].reverse().find((x) => x.undo);
     if (!c) return;
@@ -1436,6 +1507,13 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   };
   // Changes by hand, checked again on the plan the worker kept (the operation `key` stays picked).
   const applyEdits = (next: Record<string, OpEdit>, key: string, order = orderRef.current) => {
+    // A batch part whose worker was freed: a new one gets the plan kept, then the change.
+    if (!worker.current && keptPlan.current) {
+      const w = newWorker();
+      workerBusy.current = false;
+      w.onmessage = (e: MessageEvent<CamMessage>) => void editReply(e.data);
+      w.postMessage({ type: 'restore', plan: keptPlan.current });
+    }
     setOpEdits(next);
     editsRef.current = next;
     orderRef.current = order;
@@ -2164,7 +2242,9 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     </>
   );
 
-  if (batch) return <CamBatch settings={{ jawGap: gapMm, sideStock, fast }} onSend={onSend} onClose={() => setBatch(false)} />;
+  // A batch part not shown: its state kept, nothing drawn (its 3D views free their graphics).
+  if (inBatch && !inBatch.shown) return null;
+  if (batchOpen) return <CamBatch Workspace={CamAi} onClose={() => setBatchOpen(false)} />;
 
   if (opened)
     return (
@@ -2181,7 +2261,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
 
       {/* One bar: back to the app, the file, its stock and checks, its time, Download and Send. */}
       <header className="h-12 shrink-0 flex items-center gap-1 sm:gap-2 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-        <button type="button" onClick={() => leave(onExit)} title={t('camAi.ws.backTitle')} aria-label={t('camAi.ws.backTitle')} className="no-glass h-8 flex items-center gap-2 pl-1.5 pr-2.5 rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]">
+        {/* A batch part: back to the batch, where it stays as it is. */}
+        <button type="button" onClick={() => (inBatch ? inBatch.onBack() : leave(onExit))} title={t(inBatch ? 'camAi.batch.toList' : 'camAi.ws.backTitle')} aria-label={t(inBatch ? 'camAi.batch.toList' : 'camAi.ws.backTitle')} className="no-glass h-8 flex items-center gap-2 pl-1.5 pr-2.5 rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]">
           <ArrowLeft size={16} stroke={1.8} className="text-[var(--text-secondary)]" aria-hidden />
           <span className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 hidden sm:grid place-items-center text-white font-mono font-bold text-xs" aria-hidden>//</span>
           <span className="text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap hidden xl:inline">{t('camAi.ws.back')}</span>
@@ -2283,10 +2364,41 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
             ))}
           </select>
         </label>
-        <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
-          <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
-        </button>
-        {result ? (
+        {!inBatch && (
+          <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
+            <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
+          </button>
+        )}
+        {inBatch ? (
+          // A batch part: Done once prepared (made with the others from the batch), then Reject or Confirm once made.
+          result ? (
+            <>
+              <button type="button" className={barBtn} onClick={() => void viewShot().then(inBatch.onReject)} disabled={busy}>
+                <X size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.batch.reject')}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2"
+                onClick={() => {
+                  setConfirmedOf(result);
+                  inBatch.onBack();
+                }}
+                disabled={!passedNow || busy || checking || waiting}
+                title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : passedNow ? t('camAi.batch.confirmHint') : t('camAi.locked')}
+              >
+                {confirmed ? <CheckCircle2 size={16} stroke={1.8} aria-hidden /> : <Check size={16} stroke={1.8} aria-hidden />} {t(confirmed ? 'camAi.batch.confirmed' : 'camAi.batch.confirm')}
+              </button>
+            </>
+          ) : run.state === 'busy' ? (
+            <button type="button" className={barBtn} onClick={stop}>
+              <Square size={15} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.stop')}</span>
+            </button>
+          ) : (
+            <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={inBatch.onDone} disabled={!ready || busy} title={ready ? t('camAi.batch.doneHint') : next ? t(`camAi.ws.next.${next}`) : undefined}>
+              <Check size={16} stroke={1.8} aria-hidden /> {t('camAi.batch.done')}
+            </button>
+          )
+        ) : result ? (
           <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => { countMade(result.code, 'send'); onSend(result.code, fileName, machine.id); }, true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
             {/* Its icon alone under 1100 px (the tools a drawer), so the ⋯ menu and the file name keep their room. */}
             <Send size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[1100px]:not-sr-only">{t('camAi.send')}</span>
@@ -2309,31 +2421,39 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Content align="end" sideOffset={6} className="cam-pop z-[1000] w-72 p-1">
-              <Popover.Close asChild>
-                <button type="button" className={menuItem} onClick={() => askNew(document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]'))} disabled={busy}>
-                  <FilePlus2 size={16} stroke={1.6} aria-hidden /> {t('camAi.ws.new')}
-                </button>
-              </Popover.Close>
-              <Popover.Close asChild>
-                <button type="button" className={menuItem} onClick={() => programRef.current?.click()} disabled={busy}>
-                  <FileCode2 size={16} stroke={1.6} aria-hidden /> {t('camAi.open.menu')}
-                </button>
-              </Popover.Close>
+              {!inBatch && (
+                <>
+                  <Popover.Close asChild>
+                    <button type="button" className={menuItem} onClick={() => askNew(document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]'))} disabled={busy}>
+                      <FilePlus2 size={16} stroke={1.6} aria-hidden /> {t('camAi.ws.new')}
+                    </button>
+                  </Popover.Close>
+                  <Popover.Close asChild>
+                    <button type="button" className={menuItem} onClick={() => programRef.current?.click()} disabled={busy}>
+                      <FileCode2 size={16} stroke={1.6} aria-hidden /> {t('camAi.open.menu')}
+                    </button>
+                  </Popover.Close>
+                </>
+              )}
               <Popover.Close asChild>
                 <button type="button" className={menuItem} onClick={() => void viewShot().then((shot) => setReporting({ shot }))} disabled={!model}>
                   <AlertTriangle size={16} stroke={1.6} aria-hidden /> {t('camAi.reports.menu')}
                 </button>
               </Popover.Close>
-              <Popover.Close asChild>
-                <button type="button" className={menuItem} onClick={() => setBatch(true)} disabled={busy}>
-                  <Cpu size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.menu')}
-                </button>
-              </Popover.Close>
-              <Popover.Close asChild>
-                <button type="button" className={menuItem} onClick={() => setReportsOpen(true)}>
-                  <Database size={16} stroke={1.6} aria-hidden /> {openReports ? t('camAi.reports.listCount', { count: openReports }) : t('camAi.reports.list')}
-                </button>
-              </Popover.Close>
+              {!inBatch && (
+                <>
+                  <Popover.Close asChild>
+                    <button type="button" className={menuItem} onClick={() => setBatchOpen(true)} disabled={busy}>
+                      <Cpu size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.menu')}
+                    </button>
+                  </Popover.Close>
+                  <Popover.Close asChild>
+                    <button type="button" className={menuItem} onClick={() => setReportsOpen(true)}>
+                      <Database size={16} stroke={1.6} aria-hidden /> {openReports ? t('camAi.reports.listCount', { count: openReports }) : t('camAi.reports.list')}
+                    </button>
+                  </Popover.Close>
+                </>
+              )}
               {result && (
                 <>
                   <Popover.Close asChild>
@@ -2557,6 +2677,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <div className="w-full max-w-sm">
                 <PrepareSteps at={prepStep} />
               </div>
+            </div>
+            ) : inBatch ? (
+            <div className="absolute inset-0 grid place-items-center p-6">
+              <p className="badge-danger text-xs py-1.5 px-3 max-w-md" role="alert">{runError ?? t('camAi.failed')}</p>
             </div>
             ) : (
             <div className="absolute inset-0 grid place-items-center p-6">
