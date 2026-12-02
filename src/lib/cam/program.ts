@@ -3726,11 +3726,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
           const cs = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => apply(R, [m & 1 ? f.hi[0] : f.lo[0], m & 2 ? f.hi[1] : f.lo[1], m & 4 ? f.hi[2] : f.lo[2]]).map((v, k) => v + t[k]));
           const lo = [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k])));
           const hi = [0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])));
-          return { d: apply(R, SIDES[ci].d), lo, hi, forced: forced.has(ci) };
+          return { d: apply(R, SIDES[ci].d), lo, hi };
         }),
       )
       .filter(({ d }) => Math.abs(d[2]) < 0.01)
-      .map(({ d, lo, hi, forced: f }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi, forced: f }))
+      .map(({ d, lo, hi }) => ({ d: [Math.round(d[0]), Math.round(d[1])] as P2, lo, hi }))
       // Only where that clamping reaches the wall shallower than this one reaches its foot (a slot's back 4 mm in from a
       // side, 15 down from the top): a square-ended keyway 20 long and 5 deep is still this one's, the end's clamping
       // then only squaring its corners.
@@ -3741,13 +3741,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // it down here. Right in front of the wall only, as wide and as tall as it (a groove in it behind, a rounded notch
     // beside it are still this clamping's); a level whose band (z up to `above`) reaches the wall counts, the one under
     // the part's bottom too (measured at the part's lowest).
-    const forFace = (todo: Region, later: Region, z: number, above: number, onlyForced = false): Region => {
+    const forFace = (todo: Region, later: Region, z: number, above: number): Region => {
       let out: Region = [];
       if (!laterFace.length) return out;
       const part = slice(P, Math.max(z, -H + 0.01));
       const L = 1000;
-      for (const { d: [dx, dy], lo, hi, forced: f } of laterFace) {
-        if ((onlyForced && !f) || above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
+      for (const { d: [dx, dy], lo, hi } of laterFace) {
+        if (above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
         const half = dx < 0 ? rect(-L, lo[1], hi[0] - 0.05, hi[1]) : dx > 0 ? rect(lo[0] + 0.05, lo[1], L, hi[1]) : dy < 0 ? rect(lo[0], -L, hi[0], hi[1] - 0.05) : rect(lo[0], lo[1] + 0.05, hi[0], L);
         const reached = difference(intersection(difference(todo, union(later, out)), half), dragged(part, [-dx, -dy], L));
         for (const piece of components(reached)) if (area(piece) > 0.05) out = union(out, piece);
@@ -3970,10 +3970,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // Long enough from the stock's top, 2 mm to spare for the holder. A machine tool with no length typed
       // (0) never goes down: its holder could not be checked.
       // A later clamping (its outline made in the first): that, before even its main mill (the leftovers it has are often
-      // only what a Ø3 reaches, all down the wall's corners).
-      // The first clamping too for a side the operator asked for (forced): its main mill leaves that side to it.
+      // only what a Ø3 reaches, all down the wall's corners). The first clamping too (you, 2026-12-02: "on any part that
+      // has a shape that is exactly 90 degrees sharp, always do the milling in [...] any operation that has that side
+      // up"): its main mill was often a Ø2, the biggest that fits, chasing the corner's slot level by level.
       {
-        const early = forFace(todo, [], z, levelTop, !setups.length);
+        const early = forFace(todo, [], z, levelTop);
         if (area(early) > 0.05) todo = opened(difference(todo, early));
       }
       // You (2026-12-01, a notch's arc made by a bigger mill in the turned-over clamping, 0.2 mm left and then cut from
