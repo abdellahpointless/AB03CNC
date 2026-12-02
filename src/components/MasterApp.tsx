@@ -19,8 +19,8 @@ const CAM_SWITCH = {
 };
 /** Its programs that left the app (downloaded or sent to the remapper), each once: worded here for the same reason. */
 const CAM_MADE = {
-  en: { label: 'Codes made by CAM AI', detail: 'downloaded or sent, each program once' },
-  tr: { label: 'CAM AI ile yapılan kodlar', detail: 'indirilen veya gönderilen, her program bir kez' },
+  en: { label: 'Codes made by CAM AI', detail: 'downloaded or sent, each program once', approved: 'Parts made by CAM AI', none: 'approved in its batch: none yet', latest: 'latest: ' },
+  tr: { label: 'CAM AI ile yapılan kodlar', detail: 'indirilen veya gönderilen, her program bir kez', approved: 'CAM AI ile yapılan parçalar', none: 'toplu işte onaylanan: henüz yok', latest: 'son: ' },
 };
 import { Flag } from './Flag';
 import Login from './Login';
@@ -44,6 +44,8 @@ interface CountryMetrics {
   security: { failedSignIns7d: number; lockouts7d: number };
   /** CAM AI's programs that left the app, each once (0 where it is not used). */
   labMade: number;
+  /** The parts approved in CAM AI's batch (A088): how many, and the latest three. */
+  labApproved?: { count: number; latest: { part: string; by: string }[] };
 }
 
 type Country = { id: RegionId; name: string; nativeName: string; language: string } & (
@@ -330,6 +332,14 @@ function CountryCard({ country, index, onCreateAdmin, onChanged }: { country: Co
             <Stat icon={<Factory size={13} />} label={t('card.machines')} value={fmtNumber(country.machines.total, 0)} detail={t('card.tools', { count: country.tools.total })} />
             {uses(country, 'camAi') && (
               <Stat icon={<Cpu size={13} />} label={CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].label} value={fmtNumber(country.labMade ?? 0, 0)} detail={CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].detail} />
+            )}
+            {uses(country, 'camAi') && (
+              <Stat
+                icon={<CheckCircle2 size={13} />}
+                label={CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].approved}
+                value={fmtNumber(country.labApproved?.count ?? 0, 0)}
+                detail={country.labApproved?.latest.length ? CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].latest + country.labApproved.latest.map((p) => `${p.part} (${p.by})`).join(', ') : CAM_MADE[i18n.language === 'tr' ? 'tr' : 'en'].none}
+              />
             )}
             <Stat
               icon={<Users size={13} />}

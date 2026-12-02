@@ -14,6 +14,7 @@ import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
+import CamBatch from './CamBatch';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
@@ -392,6 +393,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   // A problem report on this part (its picture taken when asked), and the list of every report (A087).
   const [reporting, setReporting] = useState<{ shot: Blob | null } | null>(null);
   const [reportsOpen, setReportsOpen] = useState(false);
+  // Batch programming (A088): many parts at once, over this page (its own part kept).
+  const [batch, setBatch] = useState(false);
   const [openReports, setOpenReports] = useState(0);
   const typedName = outName?.part === name ? outName.typed : '';
   const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
@@ -2161,6 +2164,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     </>
   );
 
+  if (batch) return <CamBatch settings={{ jawGap: gapMm, sideStock, fast }} onSend={onSend} onClose={() => setBatch(false)} />;
+
   if (opened)
     return (
       <>
@@ -2317,6 +2322,11 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <Popover.Close asChild>
                 <button type="button" className={menuItem} onClick={() => void viewShot().then((shot) => setReporting({ shot }))} disabled={!model}>
                   <AlertTriangle size={16} stroke={1.6} aria-hidden /> {t('camAi.reports.menu')}
+                </button>
+              </Popover.Close>
+              <Popover.Close asChild>
+                <button type="button" className={menuItem} onClick={() => setBatch(true)} disabled={busy}>
+                  <Cpu size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.menu')}
                 </button>
               </Popover.Close>
               <Popover.Close asChild>

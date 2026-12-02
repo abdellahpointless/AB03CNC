@@ -56,7 +56,7 @@ import {
 } from './routes/history';
 import { handleCreateUser, handleDeleteUser, handleListUsers, handleUpdateUser } from './routes/users';
 import { handleExportLessons, handleGetTurnMemory, handleSaveLesson, handleSaveTurnMemory } from './routes/lessons';
-import { handleLabMade, handleLabMadeCount, handleListLabTools, handleResetLabTool, handleSaveLabTool } from './routes/lab';
+import { handleLabApproved, handleLabMade, handleLabMadeCount, handleListLabTools, handleResetLabTool, handleSaveLabTool } from './routes/lab';
 import { handleCreateReport, handleGetReportFile, handleListReports, handlePutReportFile, handleReportDone } from './routes/labReports';
 import { handleAnalytics, handleSetHiddenUsers, handleSetSavedSeconds, handleSync } from './routes/analytics';
 import {
@@ -139,6 +139,7 @@ route('PUT', '/lab/tools', 'user', handleSaveLabTool);
 route('DELETE', '/lab/tools', 'user', handleResetLabTool);
 route('GET', '/lab/made', 'user', handleLabMadeCount);
 route('POST', '/lab/made', 'user', handleLabMade);
+route('GET', '/lab/made/approved', 'user', handleLabApproved);
 route('GET', '/lab/reports', 'user', handleListReports);
 route('POST', '/lab/reports', 'user', handleCreateReport);
 route('POST', '/lab/reports/:id/done', 'user', handleReportDone);

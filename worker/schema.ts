@@ -456,6 +456,11 @@ export const MIGRATIONS: { version: number; statements: string[] }[] = [
       )`,
     ],
   },
+  {
+    // A part approved in the lab's batch (A088): the program's row names its part, and it says approved.
+    version: 21,
+    statements: ['ALTER TABLE lab_made ADD COLUMN part TEXT'],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

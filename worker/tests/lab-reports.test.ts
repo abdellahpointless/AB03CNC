@@ -4,6 +4,7 @@ import { ensureSchema } from '../schema';
 import { HttpError } from '../http';
 import type { AuthedUser, Ctx } from '../context';
 import { handleCreateReport, handleGetReportFile, handleListReports, handlePutReportFile, handleReportDone, MAX_SHOT } from '../routes/labReports';
+import { handleLabApproved, handleLabMade } from '../routes/lab';
 
 // Problems reported on parts (A087): every lab user sees them all and may mark one done, which deletes its files.
 let mf: Miniflare;
@@ -71,5 +72,19 @@ describe('part problem reports', () => {
     expect((await call(handleListReports, omar)).status).toBe(404);
     expect((await call(handleCreateReport, omar, { json: { part: 'P', text: 'x' } })).status).toBe(404);
     expect((await call(handleListReports, admin, { region: 'tr' })).status).toBe(404);
+  });
+});
+
+describe('parts approved in the batch (A088)', () => {
+  it('are listed with who approved them; a program downloaded before becomes approved, counted once', async () => {
+    const h = 'd'.repeat(64);
+    expect((await call(handleLabMade, admin, { json: { hash: h, via: 'download' } })).status).toBe(200);
+    const r = await call(handleLabMade, other, { json: { hash: h, via: 'approved', part: 'P-9' } });
+    expect(((await r.res!.json()) as { count: number }).count).toBe(1);
+    const list = (await (await call(handleLabApproved, admin)).res!.json()) as { parts: { part: string; by: string }[] };
+    expect(list.parts).toEqual([expect.objectContaining({ part: 'P-9', by: 'second' })]);
+    // Approved needs its part's name.
+    expect((await call(handleLabMade, admin, { json: { hash: 'e'.repeat(64), via: 'approved' } })).status).toBe(400);
+    expect((await call(handleLabApproved, omar)).status).toBe(404);
   });
 });

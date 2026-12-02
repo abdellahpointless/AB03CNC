@@ -57,7 +57,7 @@ function lastMonths(n: number, now = new Date()): string[] {
 async function countryMetrics(db: D1Database, now: number) {
   const months = lastMonths(12, new Date(now));
   const since = Date.parse(`${months[0]}-01T00:00:00Z`);
-  const [users, counters, saved, extractions, histMonthly, partsMonthly, pending, machines, checks, tools, top, last, recent, security, labMade] =
+  const [users, counters, saved, extractions, histMonthly, partsMonthly, pending, machines, checks, tools, top, last, recent, security, labMade, labApproved] =
     await db.batch([
       db.prepare('SELECT role, COUNT(*) AS n, COALESCE(SUM(mfa_enabled), 0) AS mfa FROM users GROUP BY role'),
       db.prepare("SELECT name, value FROM counters WHERE name IN ('history_total', 'tools_app_selected', 'tools_manual')"),
@@ -83,6 +83,8 @@ async function countryMetrics(db: D1Database, now: number) {
       ).bind(now - 7 * DAY),
       // The lab's programs that left the app (downloaded or sent), each counted once.
       db.prepare('SELECT COUNT(*) AS n FROM lab_made'),
+      // The parts approved in its batch (A088): how many, and the latest.
+      db.prepare("SELECT part, username, at, COUNT(*) OVER () AS n FROM lab_made WHERE via = 'approved' ORDER BY at DESC LIMIT 3"),
     ]);
 
   const roles = users.results as { role: string; n: number; mfa: number }[];
@@ -140,6 +142,7 @@ async function countryMetrics(db: D1Database, now: number) {
       lockouts7d: sec.reduce((a, r) => a + (r.locks ?? 0), 0),
     },
     labMade: (labMade.results[0] as { n: number }).n,
+    labApproved: { count: (labApproved.results[0] as { n: number } | undefined)?.n ?? 0, latest: (labApproved.results as { part: string; username: string }[]).map((r) => ({ part: r.part, by: r.username })) },
   };
 }
 

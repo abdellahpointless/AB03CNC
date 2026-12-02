@@ -78,7 +78,7 @@ export async function handleResetLabTool(ctx: Ctx): Promise<Response> {
 
 /** A program's text, hashed by the page (SHA-256, hex): the program counted once however often it leaves. */
 const HASH = /^[0-9a-f]{64}$/;
-const VIA = new Set(['download', 'send']);
+const VIA = new Set(['download', 'send', 'approved']);
 
 async function madeCount(ctx: Ctx): Promise<number> {
   const row = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM lab_made').first<{ n: number }>();
@@ -91,11 +91,27 @@ export async function handleLabMadeCount(ctx: Ctx): Promise<Response> {
   return json({ count: await madeCount(ctx) });
 }
 
-// POST /api/lab/made { hash, via }  -> one more, unless that program was counted already; the count
+// POST /api/lab/made { hash, via, part? }  -> one more, unless that program was counted already; the count. Approved (the
+// batch, A088): the part's name kept, and the row says approved even when the program had left before.
 export async function handleLabMade(ctx: Ctx): Promise<Response> {
   await requireLab(ctx);
-  const body = await readJson<{ hash?: unknown; via?: unknown }>(ctx.request, 1024);
+  const body = await readJson<{ hash?: unknown; via?: unknown; part?: unknown }>(ctx.request, 1024);
   if (typeof body?.hash !== 'string' || !HASH.test(body.hash) || typeof body.via !== 'string' || !VIA.has(body.via)) throw new HttpError(400, 'Invalid program');
-  await ctx.env.DB.prepare('INSERT OR IGNORE INTO lab_made (hash, username, via, at) VALUES (?, ?, ?, ?)').bind(body.hash, ctx.user!.username, body.via, Date.now()).run();
+  const part = typeof body.part === 'string' && body.part.trim() ? body.part.trim().slice(0, 120) : null;
+  if (body.via === 'approved' && !part) throw new HttpError(400, 'Invalid program');
+  await ctx.env.DB.prepare(
+    `INSERT INTO lab_made (hash, username, via, at, part) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (hash) DO UPDATE SET via = CASE WHEN excluded.via = 'approved' THEN 'approved' ELSE via END, part = COALESCE(excluded.part, part),
+       username = CASE WHEN excluded.via = 'approved' THEN excluded.username ELSE username END, at = CASE WHEN excluded.via = 'approved' THEN excluded.at ELSE at END`,
+  )
+    .bind(body.hash, ctx.user!.username, body.via, Date.now(), part)
+    .run();
   return json({ count: await madeCount(ctx) });
+}
+
+// GET /api/lab/made/approved  -> the parts approved (made by the lab), newest first
+export async function handleLabApproved(ctx: Ctx): Promise<Response> {
+  await requireLab(ctx);
+  const { results } = await ctx.env.DB.prepare("SELECT part, username, at FROM lab_made WHERE via = 'approved' ORDER BY at DESC LIMIT 200").all<{ part: string; username: string; at: number }>();
+  return json({ parts: results.map((r) => ({ part: r.part, by: r.username, at: r.at })) });
 }

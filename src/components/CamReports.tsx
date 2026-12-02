@@ -27,7 +27,8 @@ export async function viewShot(): Promise<Blob | null> {
   const g = out.getContext('2d');
   if (!g) return null;
   // The view is drawn on the page's own background (its canvas is see-through).
-  g.fillStyle = getComputedStyle(document.body).backgroundColor || '#ffffff';
+  const bg = getComputedStyle(document.body).backgroundColor;
+  g.fillStyle = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : document.documentElement.classList.contains('dark') ? '#0b0d12' : '#ffffff';
   g.fillRect(0, 0, out.width, out.height);
   g.drawImage(c, 0, 0, out.width, out.height);
   return new Promise((done) => out.toBlob((b) => done(b), 'image/jpeg', 0.85));
