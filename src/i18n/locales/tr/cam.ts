@@ -518,6 +518,14 @@ const cam: Translation<typeof en> = {
       label: 'CAM AI ile yapılan kodlar',
       help: 'İndirilen veya Takım eşleştiriciye gönderilen programlar, her program bir kez sayılır',
     },
+    corners: {
+      title_one: 'Hiçbir takımın çizildiği gibi yapamayacağı bir pah köşesi yüzü',
+      title_other: 'Hiçbir takımın çizildiği gibi yapamayacağı {{count}} pah köşesi yüzü',
+      body: 'Pahlı kenarların birleştiği yerde modelde hiçbir CAM yazılımının çizildiği gibi kesemeyeceği köşe yüzleri var (parçada pembe): eksen boyunca düz bir takım onları yapamaz. CAM AI onları, çevresinden geçen pah takımının bıraktığı gibi bırakır. Bu yeterliyse yok sayın ya da burada durup parçayı tasarımcısına geri gönderin.',
+      show: 'Parçada göster',
+      hide: 'Parçada gizle',
+      ignore: 'Yok say',
+    },
     prepareSteps: {
       title: 'Parçanız okunuyor',
       model: '3B model ve kesin yüzeyleri okunuyor',
@@ -535,6 +543,7 @@ const cam: Translation<typeof en> = {
       tool: 'Onu yapan takım',
       from: '{{sides}} yönünden erişilir',
       noSide: 'Hiçbir eksen boyunca düz bir takım ulaşamaz',
+      corner: 'Bu yüz, hiçbir takımın çizildiği gibi yapamayacağı bir pah köşesidir: çevresinden geçen pah takımının bıraktığı gibi kalır.',
     },
     pickTool: {
       drillThrough: 'Matkap Ø{{d}}, boydan boya ({{depth}} mm)',
@@ -866,6 +875,7 @@ const cam: Translation<typeof en> = {
       holdOther: 'Bu taraf önce yukarıdayken {{setup}}. bağlamada parçayı tutmanın iyi bir yolu yok (mengene tutamıyor). Önce {{side}} yukarı gelsin: o zaman her bağlama mengenede tutulur.',
       shapeLeft: '{{shape}} {{size}} ({{side}} tarafından): {{mm3}} mm³ kesilmedi. Planı ya da modeli kontrol edin.',
       shapeNoReach: '{{shape}} {{size}}: hiçbir eksende düz bir takım ona ulaşamıyor (parça eğik bağlanmalı ya da 5. eksen gerekir): {{mm3}} mm³ kesilmedi.',
+      chamferCorner: '{{shape}} {{size}}: pahlı kenarların birleştiği {{count}} köşe yüzü çizildiği gibi yapılamaz (eksen boyunca düz bir takım onları yapamaz): çevresinden geçen pah takımının bıraktığı gibi bırakıldı. Kabul edin veya tasarımcıdan modeli değiştirmesini isteyin.',
       chamferIgnored: '{{shape}} {{size}} ({{of}} yüzünden {{count}} tanesi): hiçbir taraftan bir takım onlara ulaşamıyor, bu yüzden yok sayıldı: o kenarlar çevresindeki kesimlerin bıraktığı gibi kalır.',
       roundLeft: '{{shape}} {{size}} ({{side}} tarafından): program bunu yapmıyor (kenarın yalnızca bir kısmı yuvarlatılmış ya da ona uygun köşe radyüslü freze yok): yaklaşık {{mm3}} mm³ keskin kalıyor. Elle yuvarlatın.',
       textOff: 'Yazı {{index}} ({{side}} üzerinde): kazınmadı. Altındaki yüzey boyunca düz değil, parçanın bir kısmı üstünde duruyor ya da 90° gravür takımı yok. Yerini değiştirin ya da küçültün',

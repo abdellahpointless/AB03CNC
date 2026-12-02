@@ -14,6 +14,7 @@ import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
 import type { Brep } from '../plan/stepBrep';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
 import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
+import { chamferCorners } from './chamferCorners';
 import { area, bounds, components, difference, dragged, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
@@ -2291,11 +2292,15 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const shapes = shapeNotes(input, r.pose, check.pieces);
   const named = new Set(shapes.map((n) => n.i!));
   const rounds = roundNotes(input, r, named);
-  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
+  const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || n.key === 'chamferIgnored' || n.key === 'chamferCorner' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
   // The chamfers no straight tool reaches: ignored (the check accepts them, above), named.
   const all = modelShapes(input) ?? [];
   const chamfers = [...(chamferReach(input)?.faces ?? [])].map(([i, f]): CamNote => ({ key: 'chamferIgnored', shape: all[i].kind, size: shapeSize(all[i]), i, count: f.off.length, of: f.of }));
-  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...chamfers], code, check };
+  // The chamfer corners no tool makes as drawn: named, for the operator to accept or take back to the designer.
+  const corners = modelCorners(input)
+    .filter((c) => !input.ignoreShapes?.includes(c.i))
+    .map((c): CamNote => ({ key: 'chamferCorner', shape: all[c.i].kind, size: shapeSize(all[c.i]), i: c.i, count: c.faces.length, faces: c.faces }));
+  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...chamfers, ...corners], code, check };
 }
 
 /**
@@ -2331,6 +2336,15 @@ export function modelShapes(input: CamInput): Feature[] | undefined {
   const f = input.faces;
   if (!f || f.length !== input.tris.length / 9) return undefined;
   return shapesOf.get(f) ?? shapesOf.set(f, recognizeFaces(input.tris, f, exactFaces(input.tris, f, input.brep)).features).get(f)!;
+}
+
+/** A STEP model's chamfer corners no tool makes as drawn (chamferCorners.ts), once per model. */
+const cornersOf = new WeakMap<Int32Array, { i: number; faces: number[] }[]>();
+function modelCorners(input: CamInput): { i: number; faces: number[] }[] {
+  const f = input.faces;
+  const shapes = modelShapes(input);
+  if (!f || !shapes) return [];
+  return cornersOf.get(f) ?? cornersOf.set(f, chamferCorners(exactFaces(input.tris, f, input.brep), faceEdges(input.tris, f), shapes)).get(f)!;
 }
 
 /** A STEP model's shapes' triangles, in their order (step 4: which clampings cut each). */
@@ -4233,9 +4247,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // 4. Chamfers on the edges facing up, with the 90° graver.
     let sloped: number[] | undefined;
     // 4b. You (2026-11-27): a flat slope this clamping sees from above, a ball end mill's from the top (never a clamping on
-    // the side cutting it as a wall). A STEP model's only (its exact faces), above the jaws, never one cut before.
+    // the side cutting it as a wall). A STEP model's only (its exact faces), above the jaws, never one cut before. Never a
+    // chamfer corner no tool makes as drawn (you, 2026-12-02: no ball end mill where an end mill and the graver do).
     if (exact) {
-      const done = new Set(setups.flatMap((x) => x.sloped ?? []));
+      const done = new Set([...setups.flatMap((x) => x.sloped ?? []), ...modelCorners(input).flatMap((c) => c.faces)]);
       const found = slopesOf(P, exact, edges).filter((x) => x.lo > jawLimit + 1 && !done.has(x.id));
       if (found.length) {
         const low = Math.min(...found.map((x) => x.lo));

@@ -10,7 +10,8 @@ import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
 import { recognize, type Shape } from './shapes';
-import { exactFaces } from './faces';
+import { exactFaces, faceEdges } from './faces';
+import { chamferCorners } from './chamferCorners';
 import { toolFor, type ToolNeed } from './shapeTool';
 import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type FeatureKind } from './recognize';
 import { bounds } from './geom';
@@ -20,7 +21,7 @@ import { partTypeOf, type PartType } from './partType';
 
 /*
  * CAM AI away from the screen (a part takes from seconds to a few minutes):
- *   { type: 'prepare', model } -> { type: 'step', step } ..., then { type: 'prepared', title, sap, partType, size, layouts, tris, shapes, features, faceOf }
+ *   { type: 'prepare', model } -> { type: 'step', step } ..., then { type: 'prepared', title, sap, partType, size, layouts, tris, shapes, features, faceOf, corners }
  *     (the model read, the name and family from its PDF, the ways it can lie in the vise), or
  *   CamRequest -> { type: 'progress', done, of } ..., then { type: 'done', result, lesson }
  *   or { type: 'error', error }.
@@ -58,6 +59,8 @@ export interface Prepared {
   features: ShapeRow[] | null;
   /** A STEP model's exact face of each triangle (-1: none), to show a shape's faces. */
   faceOf: Int32Array | null;
+  /** A STEP model's chamfer corners no tool makes as drawn (chamferCorners.ts): the page warns of them. */
+  corners: { i: number; faces: number[] }[];
 }
 
 /** A STEP model's shape as the page lists it. */
@@ -371,10 +374,13 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     const { tris, faces, brep } = mesh;
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
     let features: ShapeRow[] | null = null;
+    let corners: Prepared['corners'] = [];
     try {
       if (faces) {
         post({ type: 'step', step: 'shapes' });
-        const found = recognizeFaces(tris, faces, exactFaces(tris, faces, brep)).features;
+        const exact = exactFaces(tris, faces, brep);
+        const found = recognizeFaces(tris, faces, exact).features;
+        corners = chamferCorners(exact, faceEdges(tris, faces), found);
         const box = bounds(tris);
         features = found.map((f, i) => {
           const stack = shapeStack(found, i);
@@ -391,7 +397,7 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     const list = layouts(tris);
     const out = new Float32Array(tris);
     (postMessage as (m: CamMessage, transfer: Transferable[]) => void)(
-      { type: 'prepared', title: info?.title ?? null, sap: info?.sap ?? null, partType: partTypeOf(info?.title), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), layouts: list, tris: out, shapes: features ? [] : recognize(out), features, faceOf },
+      { type: 'prepared', title: info?.title ?? null, sap: info?.sap ?? null, partType: partTypeOf(info?.title), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), layouts: list, tris: out, shapes: features ? [] : recognize(out), features, faceOf, corners },
       faceOf ? [out.buffer, faceOf.buffer] : [out.buffer],
     );
   } catch (err) {

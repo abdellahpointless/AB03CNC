@@ -28,6 +28,10 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-hole-slot-end 30 x 20 x 16. A Ø6 hole from the bottom, 10 deep, flat-bottomed (axis X 15, Y 10); into its flat end
                   from the top a slot 2 wide with round ends (X 12 to 21, 6 deep): only a ring of the hole's end opens,
                   so the hole is not through (a Ø6 drill from the top would cut the slot's sides); its flat end is its.
+  rule-chamfer-corner 40 x 30 x 15. Its two vertical edges at X 0 chamfered 2 at 45°, then its top edges and its two
+                  vertical edges at X 40 chamfered 0.5 in one go: at X 0 the bevels' top edges are chamfered (a corner face
+                  sloping three ways, 45° only from the top, along the bevel), at X 40 three chamfers meet in a triangle no
+                  side sees at 45°. Four chamfer corners no tool makes as drawn (named, never a ball end mill's).
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
 
@@ -139,7 +143,14 @@ def lettered():
     return p
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole)):
+def chamfer_corner():
+    p = Box(40, 30, 15, align=LO)
+    p = chamfer(p.edges().filter_by(Axis.Z).filter_by(lambda e: e.center().X < 1), length=2)
+    up = p.edges().filter_by(lambda e: e.center().Z > 14.99) + p.edges().filter_by(Axis.Z).filter_by(lambda e: e.center().X > 39)
+    return chamfer(up, length=0.5)
+
+
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-chamfer-corner', chamfer_corner)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

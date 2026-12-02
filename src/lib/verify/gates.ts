@@ -48,6 +48,7 @@ const EDGE = new Set(['round', 'fillet', 'chamfer', 'slope']);
 const REASON: Partial<Record<string, ReasonCode>> = {
   shapeNoReach: 'NO_DIRECTION',
   chamferIgnored: 'NO_DIRECTION',
+  chamferCorner: 'NO_DIRECTION',
   undercut: 'NEEDS_SPECIAL_TOOL',
   roundLeft: 'NEEDS_SPECIAL_TOOL',
   holeShort: 'REACH',

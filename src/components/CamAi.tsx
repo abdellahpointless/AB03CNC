@@ -203,6 +203,19 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     for (let k = 0; k < faceOf.length; k++) if (ids.has(faceOf[k])) out.push(k);
     return out;
   }, [shapeRows, shapeHover, shapeOn, prep]);
+  // You (2026-12-02): the chamfer corners no tool makes as drawn, warned of when the part is read and shown on it until
+  // the operator ignores them (or stops and takes the part back to its designer).
+  const [cornerShow, setCornerShow] = useState(true);
+  const [cornerOff, setCornerOff] = useState(false);
+  const cornerFaces = useMemo(() => new Set(prep?.corners?.flatMap((c) => c.faces) ?? []), [prep]);
+  const cornerTris = useMemo(() => {
+    const faceOf = prep?.faceOf;
+    if (!cornerFaces.size || !faceOf) return undefined;
+    const out: number[] = [];
+    for (let k = 0; k < faceOf.length; k++) if (cornerFaces.has(faceOf[k])) out.push(k);
+    return out;
+  }, [prep, cornerFaces]);
+  const cornersOn = cornerTris && !cornerOff && cornerShow ? cornerTris : undefined;
   const [pickWalls, setPickWalls] = useState(false);
   // A top plate's white face (a side name), never faced: picked on the model.
   const [white, setWhite] = useState<string | undefined>();
@@ -593,6 +606,8 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
       if (msg.type !== 'prepared') return;
       setPrepStep(null);
       setPrep(msg);
+      setCornerShow(true);
+      setCornerOff(false);
       setPartType(msg.partType ?? '');
       const first = Math.max(0, msg.layouts.findIndex((l) => l.fits));
       setLayout(first);
@@ -2448,7 +2463,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 picking={result ? null : picking}
                 onPick={pickFace}
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
-                marked={pickedTris ?? shapeTris}
+                marked={pickedTris ?? shapeTris ?? cornersOn}
                 shapePick={shapePicking && !busy ? { onPick: pickShapeAt } : null}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
                 place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
@@ -2520,7 +2535,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                   onToggle: () => { setShapePicking((x) => !x); setShapeAt(null); setMeasuring(false); setMeasured(null); },
                   label: t('camAi.pick.button'),
                   help: t('camAi.pick.help'),
-                  card: <ShapeCard features={prep.features} at={shapeAt} />,
+                  card: <ShapeCard features={prep.features} at={shapeAt} corner={!!shapeAt && cornerFaces.has(shapeAt.face)} />,
                 }}
               />
             )}
@@ -2656,6 +2671,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     return (
       <section className="space-y-1.5" aria-labelledby="cam-shapes">
         <h4 id="cam-shapes" className="section-label">{t('camAi.shape.title')}</h4>
+        {cornersAlert()}
         {shapeRows.length ? (
           <>
             <p className="text-xs text-[var(--text-secondary)]">{t('camAi.shape.showHint')}</p>
@@ -2707,6 +2723,28 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
           <p className="text-[var(--text-secondary)]">{t('camAi.shape.none')}</p>
         )}
       </section>
+    );
+  }
+
+  /** The chamfer corners no tool makes as drawn: shown on the part (pink) until ignored. */
+  function cornersAlert() {
+    if (!cornerTris || cornerOff) return null;
+    return (
+      <div role="alert" className="badge-warning !flex flex-col !items-stretch !rounded-[var(--radius-md)] !p-3 space-y-2 text-xs">
+        <p className="flex items-center gap-1.5 font-semibold">
+          <AlertTriangle size={14} className="shrink-0" aria-hidden />
+          {t('camAi.corners.title', { count: cornerFaces.size })}
+        </p>
+        <p className="font-normal text-[var(--text-primary)]">{t('camAi.corners.body')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={cornerShow} onClick={() => setCornerShow((v) => !v)} className="btn-secondary text-xs min-h-9 px-3">
+            {t(cornerShow ? 'camAi.corners.hide' : 'camAi.corners.show')}
+          </button>
+          <button type="button" onClick={() => setCornerOff(true)} className="btn-secondary text-xs min-h-9 px-3">
+            {t('camAi.corners.ignore')}
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -3074,7 +3112,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <div className="grid gap-4 md:grid-cols-[1fr_18rem]">
                 <div className="h-64 md:h-[22rem] rounded-[var(--radius-md)] overflow-hidden border border-[var(--border-subtle)] bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
                   <Suspense fallback={null}>
-                    <CamPartView tris={prep.tris} R={IDENTITY} raw={null} picks={[]} picking={null} label={t('camAi.view3d')} className="w-full h-full" />
+                    <CamPartView tris={prep.tris} R={IDENTITY} raw={null} picks={[]} picking={null} marked={cornersOn} label={t('camAi.view3d')} className="w-full h-full" />
                   </Suspense>
                 </div>
                 <div className="space-y-3 min-w-0">
@@ -3083,6 +3121,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 </div>
               </div>
             )}
+            {prep && cornersAlert()}
             <div className="flex items-center justify-end gap-2">
               {prep && !partType && <p className="mr-auto text-xs text-[var(--text-secondary)]">{t('camAi.ws.createNeeds')}</p>}
               <Dialog.Close asChild>
@@ -3520,7 +3559,7 @@ function PrepareSteps({ at }: { at: { step: 'model' | 'shapes' | 'layouts'; shap
 }
 
 /** The shape a click picked (the Shape button): its kind and sizes, the sides that reach it, the tool that makes it. */
-function ShapeCard({ features, at }: { features: ShapeRow[] | null; at: { face: number; i: number | null } | null }) {
+function ShapeCard({ features, at, corner }: { features: ShapeRow[] | null; at: { face: number; i: number | null } | null; corner: boolean }) {
   const { t } = useTranslation('cam');
   const f = at?.i != null && features ? features[at.i] : null;
   return (
@@ -3545,6 +3584,12 @@ function ShapeCard({ features, at }: { features: ShapeRow[] | null; at: { face: 
               <div key={line} className="text-[var(--text-primary)]">{line}</div>
             ))}
           </div>
+          {corner && (
+            <p className="text-[var(--orange-text)]">
+              <AlertTriangle size={12} className="inline -mt-0.5 mr-1" aria-hidden />
+              {t('camAi.pick.corner')}
+            </p>
+          )}
         </>
       )}
     </div>

@@ -515,6 +515,14 @@ const cam = {
       label: 'Codes made by CAM AI',
       help: 'Programs downloaded or sent to the remapper, each program counted once',
     },
+    corners: {
+      title_one: 'A chamfer corner face no tool can make as drawn',
+      title_other: '{{count}} chamfer corner faces no tool can make as drawn',
+      body: 'Where chamfered edges meet, the model has corner faces (pink on the part) that no CAM software can cut as drawn: no straight tool along an axis makes them. CAM AI leaves them as the graver’s passes round them leave them. Ignore this if that is good enough, or stop here and send the part back to its designer.',
+      show: 'Show on the part',
+      hide: 'Hide on the part',
+      ignore: 'Ignore',
+    },
     prepareSteps: {
       title: 'Reading your part',
       model: 'Reading the 3D model and its exact surfaces',
@@ -532,6 +540,7 @@ const cam = {
       tool: 'Tool that makes it',
       from: 'Reached from {{sides}}',
       noSide: 'No straight tool along an axis reaches it',
+      corner: 'This face is a chamfer corner no tool can make as drawn: it is left as the graver’s passes round it leave it.',
     },
     pickTool: {
       drillThrough: 'Drill Ø{{d}}, through ({{depth}} mm)',
@@ -864,6 +873,7 @@ const cam = {
       shapeLeft: '{{shape}} {{size}} (from {{side}}): {{mm3}} mm³ of it is not cut. Check the plan or the model.',
       shapeNoReach: '{{shape}} {{size}}: no straight tool along an axis reaches it (it needs the part tilted or a 5th axis): {{mm3}} mm³ not cut.',
       chamferIgnored: '{{shape}} {{size}} ({{count}} of its {{of}} faces): no tool reaches them from any side, so they are ignored: those edges stay as the cuts round them leave them.',
+      chamferCorner: '{{shape}} {{size}}: {{count}} corner faces where chamfered edges meet cannot be made as drawn (no straight tool along an axis makes them): left as the graver’s passes round them leave them. Accept it, or ask the designer to change the model.',
       roundLeft: '{{shape}} {{size}} (from {{side}}): not made by the program (rounded on part of an edge only, or no corner-rounding mill for it): about {{mm3}} mm³ left sharp. Round it by hand.',
       textOff: 'Text {{index}} (on {{side}}): not engraved. The face under it is not flat all along it, something of the part stands over it, or there is no 90° graver. Move it or make it smaller',
       sideEmpty: 'Nothing left to cut with {{side}} up: no clamping made for it, CAM AI chose the side instead',

@@ -400,11 +400,11 @@ export interface Need {
 
 /** What CAM AI did not program (camAi.note.* on the page). */
 export interface CamNote {
-  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt' | 'textOff' | 'cutInto' | 'stepCaleRefused' | 'sideForCorners' | 'chamferIgnored' | 'sideForced' | 'setupsFewer' | 'setupsShort';
+  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt' | 'textOff' | 'cutInto' | 'stepCaleRefused' | 'sideForCorners' | 'chamferIgnored' | 'chamferCorner' | 'sideForced' | 'setupsFewer' | 'setupsShort';
   /** shapeLeft, shapeNoReach, roundLeft, holeShortAt: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
   shape?: string;
   size?: string;
-  /** shapeLeft, shapeNoReach, roundLeft, holeShortAt, chamferIgnored: the shape's index (recognizeFaces' features of the model, as the page lists them). */
+  /** shapeLeft, shapeNoReach, roundLeft, holeShortAt, chamferIgnored, chamferCorner: the shape's index (recognizeFaces' features of the model, as the page lists them). */
   i?: number;
   side?: string;
   /** textOff: the typed text's place in the list (CamInput.texts), from 1. */
@@ -417,6 +417,8 @@ export interface CamNote {
   count?: number;
   /** chamferIgnored: how many faces the chamfer shape has (count: those no tool reaches). */
   of?: number;
+  /** chamferCorner: the corner faces no tool makes as drawn (chamferCorners.ts; the model's exact face ids, count of them). */
+  faces?: number[];
   /** cutInto: how far into the part (d) the tool of Ø used goes, in clamping `setup`. temporaryTool: the Ø the hole needs, and the stand-in's (mm). orderLocked: the tool (T) moved too early (used) and the one it must follow (d). moveRefused: the drill's Ø (d), the side asked (side). */
   d?: number;
   used?: number;
