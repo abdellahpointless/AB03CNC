@@ -85,6 +85,14 @@ registerTurkish(
     'Content-Type must be application/json': 'Content-Type başlığı application/json olmalıdır.',
     'Request body too large': 'İstek çok büyük.',
     'Invalid JSON body': 'İstek içeriği geçerli bir JSON değil.',
+    'Empty body': 'İstek içeriği boş.',
+    'A part and a text are needed.': 'Bir parça ve bir metin gerekli.',
+    'Only its author adds files, while it is open.': 'Dosyaları yalnızca bildirimi yazan, bildirim açıkken ekler.',
+    'That file is there already.': 'Bu dosya zaten var.',
+    'Empty file': 'Dosya boş.',
+    'Not an image': 'Bu bir resim değil.',
+    'The reports’ storage is full: mark some reports done first.': 'Bildirimlerin deposu dolu: önce bazı bildirimleri bitti olarak işaretleyin.',
+    'The file is incomplete.': 'Dosya eksik.',
 
     // ---- security.ts (password policy, quotas) ----
     'This password is too common. Choose something harder to guess.':
