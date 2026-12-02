@@ -189,6 +189,26 @@ describe('planner rules (you, 2026-11-30)', () => {
     }
   }, 600_000);
 
+  it('mills a notch open at the free end below the turned-over clamping\'s jaw tops, from its own side (CUST-D, 2026-12-02)', async () => {
+    // In the bottom: 8 wide, 3 deep, open at X+, its other end round R4 (centre X 33, Y 15). The jaws stand higher than its
+    // floor, out of its way: its mill comes in from the free end to the floor, nothing left (no ring there before: left half deep).
+    const r = await plan('rule-end-notch', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.check.pieces.filter((p) => p.kind === 'left' && p.mm3 > 2)).toEqual([]);
+    const s = r.setups[1];
+    const { tris } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-end-notch.step')));
+    const b = bounds(tris);
+    const at = (p: number[]) => [0, 1, 2].map((k) => s.R[k * 3] * (p[0] - (b.min[0] + b.max[0]) / 2) + s.R[k * 3 + 1] * (p[1] - (b.min[1] + b.max[1]) / 2) + s.R[k * 3 + 2] * (p[2] - (b.min[2] + b.max[2]) / 2) + s.t[k]);
+    const floor = at([36, 15, 3]);
+    let deepest = Infinity;
+    for (const o of s.ops.filter((x) => ['rough', 'rest', 'finish'].includes(x.purpose)))
+      feedPoints(o.lines, (x, y, z) => {
+        if (Math.hypot(x - floor[0], y - floor[1]) < 3.5) deepest = Math.min(deepest, z);
+      });
+    expect(deepest).toBeLessThanOrEqual(floor[2] + 0.05);
+  }, 600_000);
+
   it('chamfers a rim whose ledge is too narrow for the usual graver pass: its tip deeper, a Ø4 where the Ø8 cuts the step (you, 2026-12-01)', async () => {
     // A step 1.5 deep and in it a pocket 4 deep from the top, its rim chamfered 0.5 (foot 2 down): the ledge is 1 wide.
     const r = await plan('rule-stepped-chamfer', { material: 'ALU' });

@@ -3930,6 +3930,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const inside = z < jawLimit - 0.001;
       // Below the jaw tops: inside the part, and in a later clamping what lies out of the jaws' and the stop's reach.
       if (inside) todo = setups.length ? union(intersection(todo, filled(keep)), difference(todo, nearVise)) : intersection(todo, filled(keep));
+      // The rings: in pockets only in the first clamping. A later one keeps its tools off the jaws and the stop (off,
+      // below) and may go round the outside out of their reach: CUST-D's R4 notch, open at the part's free end, was
+      // left half deep (no ring there), then cut from below in steps.
+      const pocketsOnly = inside && !setups.length;
       // A hole drilled here is no mill's work either (a Ø3 picked for a drilled Ø3.3 hole would then mill the whole level):
       // its drill's own circle, no more (the 0.15 mm above is the rings' margin, not stock the drill took).
       const drilledOut: Region = drilledHere.filter((d) => d.done <= z + 0.05).map((d) => circle(d.h.c, d.tool.diameter / 2));
@@ -4030,7 +4034,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
           // it would go straight down a whole pass. Only where the material takes that (POM; FH, RESOPAL 2 mm): else a
           // smaller mill ramps round it.
           const plunged = plungesInto(tool, mat) && cut.ap <= plungeMm(mat);
-          const rings = clearLevel(offR, todo, tool.diameter / 2, cut.ae, inside).filter((g) => plunged || !g.closed || perimeter({ ...g, pts: simplify(g.pts, 0.005, true) }) >= 1);
+          const rings = clearLevel(offR, todo, tool.diameter / 2, cut.ae, pocketsOnly).filter((g) => plunged || !g.closed || perimeter({ ...g, pts: simplify(g.pts, 0.005, true) }) >= 1);
           if (!rings.length) return null;
           const gone = swept(rings, tool.diameter / 2);
           return { tool, rings, gone, share: area(intersection(todo, gone)) / all };
@@ -4141,7 +4145,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
             const d = pointOf(g);
             return d ? { ...g, from: d.z + 0.3 * d.tool.diameter } : g;
           });
-        if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside, thin, finish: area(strip) > 0.01, zone });
+        if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside: pocketsOnly, thin, finish: area(strip) > 0.01, zone });
         level.took.push({ dia: pick.tool.diameter, gone: pick.gone });
         const rest = difference(todo, pick.gone);
         todo = union(opened(rest), onArcs(rest, z, pick.tool.diameter / 2));
