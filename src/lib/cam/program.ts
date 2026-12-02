@@ -4892,7 +4892,8 @@ function post(input: CamInput, setups: CamSetup[], size: Vec, raw: Vec): string 
   const date = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getFullYear()).slice(2)}`;
   const out: string[] = [
     PROGRAM_MARK,
-    `(DATUM DER ERSTELLUNG: ${date} / BEARBEITER: ${commentSafe(input.author, 'CNC')})`,
+    // Who made it, and that CAM AI did (the owner, 2026-12-02: A090, even though operators then see the name).
+    `(DATUM DER ERSTELLUNG: ${date} / BEARBEITER: ${commentSafe(input.author, 'CNC')} / MADE BY CAM AI)`,
     `(${commentSafe(input.name)} ${commentSafe(input.material, '')} / ${fin.map(mm).join('X')} / ZUSCHNITT:${rw.map(mm).join('X')})`,
     '(ERSTES TEIL MIT REDUZIERTEM VORSCHUB FAHREN)',
     'G40 G17 G53 G49 G80 G90',

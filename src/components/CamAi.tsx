@@ -12,7 +12,7 @@ import { MODEL_MAX_BYTES, type ModelError } from '../lib/modelLimits';
 import { speedsFor } from '../lib/toolpath';
 import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { coolingOf, engineMachineId, isLockedMachine, materialNeed } from '../regions';
-import { forMachine } from '../lib/cam/export';
+import { forMachine, safeFileName } from '../lib/cam/export';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
@@ -383,7 +383,10 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
   const machine = toolMachines.find((m) => m.id === machineId) ?? toolMachines[0];
   const tools = machine ? toolbox[machine.id] ?? [] : [];
   const name = model ? model.name.replace(/\.(pdf|stl|step|stp)$/i, '') : '';
-  const fileName = `${name || 'PROGRAMM'}.nc`;
+  // The name typed for the program's file (A091), for the part it was typed on; else the part's name.
+  const [outName, setOutName] = useState<{ part: string; typed: string } | null>(null);
+  const typedName = outName?.part === name ? outName.typed : '';
+  const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
   // The material the templates are taken for (inox waits for the operator's yes to MS).
   const templatesFor: CamMaterial | null = material === 'INOX' || material === '' ? null : material === 'OTHER' ? family : material;
   // Shop rule, for the material the program is made and labelled for (Process reads that label).
@@ -2104,6 +2107,22 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               </>
             )}
 
+            {result && sel.kind === 'program' && (
+              <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
+                {t('camAi.fileName')}
+                <input
+                  type="text"
+                  value={typedName}
+                  placeholder={`${name || 'PROGRAMM'}.nc`}
+                  onChange={(e) => setOutName({ part: name, typed: e.target.value })}
+                  spellCheck={false}
+                  autoComplete="off"
+                  maxLength={120}
+                  className="h-8 px-2 rounded-[6px] border border-[var(--border-subtle)] bg-transparent font-mono text-[13px] text-[var(--text-primary)]"
+                />
+                <span>{t('camAi.fileNameHint')}</span>
+              </label>
+            )}
             {result && sel.kind === 'program' && machine && (
               <ProgramPanel
                 result={judged ?? result}

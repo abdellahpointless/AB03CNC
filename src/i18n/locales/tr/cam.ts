@@ -478,6 +478,8 @@ const cam: Translation<typeof en> = {
     notInMachine: 'tezgahta yok',
     notInMachineLong: 'Bu tezgahta yok: CAM AI takım veritabanından aldı',
     notInMachineHand: 'Bu tezgahta yok: elle yazılmış bir takım (Takım eşleştirici ona bir tezgah takımı verir)',
+    fileName: 'Dosya adı',
+    fileNameHint: 'Her ad ve uzantı olabilir (34674365.X20, hdsa6773.R82). Boş: parçanın adı.',
     makeFirst: 'Değişiklikler Yeniden oluştur’u bekliyor: programla birlikte indirmek için yeniden oluşturun',
     toLoad: 'Takılacak',
     changedBadge: 'Değişti: yeniden oluşturun',

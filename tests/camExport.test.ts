@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forMachine } from '../src/lib/cam/export';
+import { forMachine, safeFileName } from '../src/lib/cam/export';
 import { camProgram } from '../src/lib/cam/program';
 import { catalog } from '../src/lib/cam/tools';
 import { defaultToolbox } from '../src/lib/defaultTools';
@@ -170,4 +170,15 @@ describe("CAM AI's tool numbers are the machine's (decision 9)", () => {
     expect(fin.length).toBeGreaterThan(0);
     for (const o of fin) expect(o.tool.number).toBe(21);
   }, 600_000);
+});
+
+describe('the program\'s file name as typed (you, 2026-12-02)', () => {
+  it('keeps any name and ending, takes out only what Windows refuses', () => {
+    expect(safeFileName('34674365.X20')).toBe('34674365.X20');
+    expect(safeFileName(' hdsa6773.R82 ')).toBe('hdsa6773.R82');
+    expect(safeFileName('a/b\\c:d*e?f"g<h>i|j.nc')).toBe('abcdefghij.nc');
+    expect(safeFileName('PART. . ')).toBe('PART');
+    expect(safeFileName('  ')).toBeNull();
+    expect(safeFileName('x'.repeat(200))).toHaveLength(120);
+  });
 });

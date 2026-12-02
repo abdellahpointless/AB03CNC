@@ -27,3 +27,14 @@ export function forMachine(code: string, machineId: string, fileName: string, ma
   // FANUC-1: the tool's own offsets and the two blocks before each tool change, as Send's remap gives it.
   return machineId === 'FANUC-1' ? fanucNumbers(fanuc1Rules(fanuc.split('\n'))).join('\n') : fanuc;
 }
+
+/**
+ * The name the user typed for the program's file (you, 2026-12-02: "34674365.X20", "hdsa6773.R82", anything): kept as typed
+ * but for what Windows refuses in a file name (\ / : * ? " < > |, control characters, trailing dots and spaces); null when
+ * nothing is left (the part's own name then).
+ */
+export function safeFileName(typed: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  const name = typed.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/[. ]+$/, '').slice(0, 120);
+  return name || null;
+}
