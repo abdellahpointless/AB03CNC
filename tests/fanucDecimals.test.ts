@@ -81,11 +81,17 @@ describe('FANUC programs keep every decimal point', () => {
     expect(addCoordinateDots(once)).toEqual(once);
   });
 
-  it('HAAS machines are not changed by it (their programs already keep their dots)', () => {
-    for (const p of programs.slice(0, 5)) {
-      const a = analyzeGCode(p.code, defaultToolbox['HAAS-2']!, 'HAAS-2');
-      expectNoDotLost(p.code, generateRemappedCode(a.lines, a.blocks, {}, 'HAAS-2').finalCode, p.name);
+  it('HAAS machines too (you, 2026-12-02): no dot lost, every whole-number X/Y/Z gets one before the analysis', () => {
+    for (const machine of ['HAAS-1', 'HAAS-2', 'HAAS-3', 'HAAS-4', 'HAAS-5', engineMachineId('tr', { id: 'VF2-1', brand: 'HAAS' })]) {
+      for (const p of programs.slice(0, 5)) {
+        const a = analyzeGCode(p.code, defaultToolbox['HAAS-2']!, machine);
+        const out = generateRemappedCode(a.lines, a.blocks, {}, machine).finalCode;
+        expectNoDotLost(p.code, out, `${machine} ${p.name}`);
+        expect(bareXYZ(out), `${machine} ${p.name}`).toEqual([]);
+      }
     }
+    const a = analyzeGCode('T1 M6\nG00 G90 G54 X1 Y5 Z120\nG01 Z-5 F300\nG02 X10 Y0 I5 J0', defaultToolbox['HAAS-2']!, 'HAAS-2');
+    expect(a.lines.slice(1)).toEqual(['G00 G90 G54 X1. Y5. Z120.', 'G01 Z-5. F300', 'G02 X10. Y0. I5. J0.']);
   });
 });
 
