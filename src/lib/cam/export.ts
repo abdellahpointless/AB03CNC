@@ -7,7 +7,7 @@
  * inventory, and reads the material from the program's text (a model named after another material reads
  * as that one); Download keeps CAM AI's tools and takes the material CAM AI cut.
  */
-import { addG49AfterM6, applyMachineCoolant, detectMaterial, fanuc2Limits, fanucNumbers, fhPecks, isAluOrBrass } from '../gcodeProcessor';
+import { addG49AfterM6, applyMachineCoolant, detectMaterial, fanuc1Rules, fanuc2Limits, fanucNumbers, fhPecks, isAluOrBrass } from '../gcodeProcessor';
 import { convertHaasToFanuc } from '../haasToFanucConverter';
 
 /**
@@ -22,5 +22,8 @@ export function forMachine(code: string, machineId: string, fileName: string, ma
   if ((material ?? detectMaterial(code)) === 'FH') lines = fhPecks(lines);
   if (fanuc2) lines = fanucNumbers(lines);
   const out = lines.join('\n');
-  return machineId.toUpperCase().startsWith('FANUC') && !fanuc2 ? convertHaasToFanuc(out, fileName).fanucCode : out;
+  if (!machineId.toUpperCase().startsWith('FANUC') || fanuc2) return out;
+  const fanuc = convertHaasToFanuc(out, fileName).fanucCode;
+  // FANUC-1: the tool's own offsets and the two blocks before each tool change, as Send's remap gives it.
+  return machineId === 'FANUC-1' ? fanucNumbers(fanuc1Rules(fanuc.split('\n'))).join('\n') : fanuc;
 }

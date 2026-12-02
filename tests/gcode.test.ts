@@ -5,6 +5,7 @@ import { convertFanucToHaas } from '../src/lib/fanucToHaasConverter';
 import { defaultToolbox } from '../src/lib/defaultTools';
 import { parseToolpath } from '../src/lib/toolpath';
 import type { Tool } from '../src/types';
+import { engineMachineId } from '../src/regions';
 
 const haas1 = defaultToolbox['HAAS-1']!;
 const haas2 = defaultToolbox['HAAS-2']!;
@@ -98,8 +99,36 @@ describe('code generation', () => {
   it('adds FANUC offsets without damaging comments', () => {
     const src = '%\nO1\nT06 M6 (SB_04.00_050_000_VAHS)\nG43 H06 Z50 M08 (DRILL CYCLE)\nG01 Z-10\nM30\n%';
     const { code } = remap(src, fanuc1, 'FANUC-1');
-    expect(code).toContain('G43 H#513 D#513 Z50. M08 (DRILL CYCLE) (AI-MOD: FANUC OFFSETS)');
+    // FANUC-1 (you, 2026-12-02): the tool's own number, as the HAAS machines write it.
+    const t = code.match(/(?<![A-Z])T0*(\d+) M6/)![1].padStart(2, '0');
+    expect(code).toContain(`G43 H${t} D${t} Z50. M08 (DRILL CYCLE) (AI-MOD: FANUC OFFSETS)`);
     expect(code).toContain('G01 Z-10.');
+  });
+
+  it('FANUC-1: H and D of the tool, and M05 then the safety line, numbered, before every tool change (you, 2026-12-02)', () => {
+    const src = ['%', 'O1', 'N1 G0 G53 G49 Z0 G94 M95', 'N2 (TOOLPATH PLAN)', 'N3 T3 M6', 'N4 (MESSERKOPF D40 / MK_40.00_030_000_ALHS)', 'N5 G00 G43 Z53. H#513 D#513 M254 M08', 'N6 G01 X10. F300', 'N7 (TOOLPATH BOHREN)', 'N8 T5 M6', 'N9 (5MM BOHRER/50MM LANG / SB_05.00_050_000_ALHS)', 'N10 G00 G43 Z50. H#513 D#513 M254 M08', 'N11 G01 Z-5. F100', 'N12 M30', '%'].join('\n');
+    const out = remap(src, fanuc1, 'FANUC-1').code;
+    const lines = out.split('\n');
+    const changes = lines.map((l, i) => (/(?<![A-Z])T\d+ M6/.test(l) ? i : -1)).filter((i) => i >= 0);
+    expect(changes).toHaveLength(2);
+    for (const i of changes) {
+      expect(lines[i - 2]).toMatch(/^N\d+ M05$/);
+      expect(lines[i - 1]).toMatch(/^N\d+ G0 G53 G49 Z0 G94 M95$/);
+      const t = lines[i].match(/T0*(\d+) M6/)![1].padStart(2, '0');
+      expect(lines.slice(i).find((l) => /G43/.test(l))).toMatch(new RegExp(`H${t} D${t} M254`));
+    }
+    expect(out).not.toMatch(/#513/);
+    // Numbered with the program: every line but % and O, in order.
+    const ns = lines.filter((l) => /^N\d+/.test(l)).map((l) => Number(l.match(/^N(\d+)/)![1]));
+    expect(ns).toEqual([...ns].sort((a, b) => a - b));
+    expect(new Set(ns).size).toBe(ns.length);
+    // Remapped again: nothing doubled.
+    const again = remap(out, fanuc1, 'FANUC-1').code;
+    expect(again.match(/(?<![A-Z])M05/g)).toHaveLength(2);
+    expect(again.match(/G94 M95/g)).toHaveLength(3);
+    // Only FANUC-1: FANUC-2 and a Turkish FANUC keep their code.
+    expect(remap(src, fanuc1, 'FANUC-2').code).not.toMatch(/(?<![A-Z])M05/);
+    expect(remap(src, fanuc1, engineMachineId('tr', { id: 'ROBODRILL-1', brand: 'FANUC' })).code).toMatch(/H#513 D#513/);
   });
 
   it('no G53 Y0 for the first clamping at the start of the program, only for the flips after it', () => {
@@ -190,7 +219,8 @@ describe('code generation', () => {
     expect(f2).toMatch(/^N16 T\d+ M6 G49 \(/m);
     expect(f2.match(/G49/g)?.length).toBe(1);
     expect(f2).toContain('N15 (TOOLPATH PLAN-MESSERKOPF)'); // comments untouched
-    expect(remap(src, fanuc1, 'FANUC-1').code).not.toMatch(/G49/);
+    // FANUC-1's G49 is on its safety line before the tool change, never on the M6 line.
+    expect(remap(src, fanuc1, 'FANUC-1').code).not.toMatch(/M6 G49/);
     expect(remap(src, haas2, 'HAAS-2').code).not.toMatch(/G49/);
   });
 
@@ -204,8 +234,10 @@ describe('code generation', () => {
     expect(f2).toContain('M98 P7999');
     // A HAAS program on FANUC-2 gets no FANUC offsets either.
     expect(remap('O1\nN16 T3 M6\nN17 (MESSERKOPF D93 / MK_93.00_030_000_FH)\nN18 G43 H3 Z50.\nN19 M30', fanuc1, 'FANUC-2').code).not.toMatch(/H#513/);
-    // FANUC-1 is unchanged.
-    expect(remap(src, fanuc1, 'FANUC-1').code).toMatch(/H#513 D#513/);
+    // FANUC-1 keeps M254, its H and D the tool's own number (you, 2026-12-02).
+    const f1 = remap(src, fanuc1, 'FANUC-1').code;
+    const t1 = f1.match(/(?<![A-Z])T0*(\d+) M6/)![1].padStart(2, '0');
+    expect(f1).toMatch(new RegExp(`G00 G43 H${t1} D${t1} M254 Z50\\.`));
   });
 
   it('caps the passes (Q) of FH programs at 5, leaving smaller ones and other materials alone', () => {
@@ -454,10 +486,10 @@ describe("HAAS <-> FANUC as the shop's posts write them", () => {
   it('a FANUC remap brings the table out with G53 Y0 where the program calls O7999, same N, nothing added', () => {
     const { code } = remap(SHOP_FANUC.replace(/O0999784\(X20\)/, 'O0999784'), fanuc1, 'FANUC-1');
     const out = code.split('\n');
-    expect(out).toContain('N28 G53 Y0');
-    expect(out).toContain('N35 G53 Y0');
+    // Where each M98 P7999 was (FANUC-1's blocks before each tool change move the numbers on).
     expect(out.filter((l) => /G53 Y0/.test(l))).toHaveLength(2);
-    expect(out.at(-2)).toBe('N37 M30');
+    expect(out.filter((l) => /M98 P7999/.test(l))).toHaveLength(0);
+    expect(out.at(-2)).toMatch(/^N\d+ M30$/);
   });
 
   it('FANUC-2 keeps M98 P7999 and still brings the table out with G53 Y0 at the flip and at the end', () => {

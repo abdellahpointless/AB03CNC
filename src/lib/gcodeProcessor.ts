@@ -131,6 +131,35 @@ export function fanucNumbers(lines: string[]): string[] {
   return addCoordinateDots(lines).map((l) => (labels ? l : l.replace(/^(\s*)N(\d{5,})/i, (w, s: string, n: string) => (Number(n) > FANUC_MAX_N ? `${s}N${FANUC_MAX_N}` : w))));
 }
 
+/** FANUC-1's blocks before every tool change (you, 2026-12-02): the spindle stopped, then the shop's safety line. */
+export const FANUC1_BEFORE_TOOL = ['M05', 'G0 G53 G49 Z0 G94 M95'] as const;
+
+/**
+ * FANUC-1 (you, 2026-12-02): offsets as the HAAS machines write them, the tool's own number (two digits at least) for
+ * both (H#513 D#513 -> H03 D03), and right before every tool change its two blocks, numbered with the program
+ * (FANUC1_BEFORE_TOOL). Blocks already there are not written again: running it twice changes nothing.
+ */
+export function fanuc1Rules(lines: string[]): string[] {
+  const code = (l: string) => bareCode(l).replace(/\s+/g, ' ').toUpperCase();
+  const isStop = (l: string) => /^M0*5$/.test(code(l));
+  const isSafe = (l: string) => /^G0*0 G53 G49 Z0\.? G94 M95$/.test(code(l));
+  const entries: Entry[] = [];
+  let tool: string | null = null;
+  for (const l of lines) {
+    if (!isRemoved(l) && isToolChangeLine(l)) {
+      // The lines right before it (removed ones aside): its two blocks, or the safety line alone (then M05 before it).
+      const prior = entries.map((e, i) => ({ e, i })).filter(({ e }) => !isRemoved(e.text));
+      const [a, b] = [prior[prior.length - 2], prior[prior.length - 1]];
+      if (b && isSafe(b.e.text)) {
+        if (!(a && isStop(a.e.text))) entries.splice(b.i, 0, { text: FANUC1_BEFORE_TOOL[0], inserted: true });
+      } else for (const text of FANUC1_BEFORE_TOOL) entries.push({ text, inserted: true });
+      tool = codeOnly(l).match(/(?<![A-Z])T0*(\d+)/i)?.[1].padStart(2, '0') ?? tool;
+    }
+    entries.push({ text: tool && !isRemoved(l) ? replaceInCode(l, /(?<![A-Z])([HD])#513(?![0-9])/gi, (_w: string, a: string) => `${a}${tool}`) : l, inserted: false });
+  }
+  return renumberWithInsertions(entries);
+}
+
 /** The executable part of a line, with every (comment) removed. */
 export function codeOnly(line: string): string {
   return line.replace(/\([^)]*\)?/g, ' ');
@@ -901,6 +930,7 @@ export function generateRemappedCode(lines: string[], blocks: ToolChangeBlock[],
   const { lines: linesWithG53 } = applyG53BeforeG52(outputLines, machineId !== 'FANUC-2');
   outputLines = linesWithG53;
 
+  if (machineId === 'FANUC-1') outputLines = fanuc1Rules(outputLines);
   if (machineId?.toUpperCase().startsWith('FANUC')) outputLines = fanucNumbers(outputLines);
 
   return {

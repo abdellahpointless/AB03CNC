@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeGCode, generateRemappedCode } from '../src/lib/gcodeProcessor';
+import { analyzeGCode, fanuc1Rules, fanucNumbers, generateRemappedCode } from '../src/lib/gcodeProcessor';
 import { engineMachineId, maxPocketsFor } from '../src/regions';
 import type { Tool } from '../src/types';
 
@@ -29,9 +29,10 @@ describe('machine identity given to the G-code engine', () => {
     expect(engineMachineId('tr', { id: 'X', brand: 'DMG MORI' })).toBe('OTHER~tr~X');
   });
 
-  it('a Turkish FANUC machine produces exactly the same program as Moroccan FANUC-1', () => {
+  it('a Turkish FANUC machine produces the same program as Moroccan FANUC-1, but for FANUC-1\'s own rules', () => {
     const tr = run(engineMachineId('tr', { id: 'ROBODRILL-1', brand: 'FANUC' }), FANUC_TOOLS);
-    expect(tr).toBe(run('FANUC-1', FANUC_TOOLS));
+    expect(tr).not.toMatch(/G94 M95/);
+    expect(fanucNumbers(fanuc1Rules(tr.split('\n'))).join('\n')).toBe(run('FANUC-1', FANUC_TOOLS));
   });
 
   it('the FANUC-2-only G49 rule does not fire for a Turkish machine named FANUC-2', () => {

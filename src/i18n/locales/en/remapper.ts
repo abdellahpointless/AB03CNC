@@ -34,7 +34,7 @@ const remapper = {
     installFailed:
       'The new tools could not be saved to the {{machine}} inventory:\n{{error}}\n\nCheck the connection and press "Approve & Install" again.',
     fanucOffsetsAdded:
-      "Attention: some tools of this FANUC program had no G43 line. 'H#513 D#513' was added after their tool change, but without G43 the length offset is not switched on: check those tools before running the program.",
+      "Attention: some tools of this FANUC program had no G43 line. Their offsets (H and D) were added after their tool change, but without G43 the length offset is not switched on: check those tools before running the program.",
     haasForFanuc:
       'This program is still in HAAS format (HAAS safety line or G43 without M254). Press "HAAS → FANUC" first, then "Analyze & remap".',
     fanucForHaas:

@@ -57,6 +57,14 @@ describe("CAM AI's program as each machine gets it", () => {
       expect(geometry(sent, fanuc ? 'FANUC' : 'HAAS'), machine).toEqual(own);
       // M89 (HAAS through-spindle coolant off) never reaches a Robodrill.
       if (fanuc) expect(sent).not.toMatch(/M89/);
+      // FANUC-1 (you, 2026-12-02): M05 and the safety line right before every tool change, H and D the tool's number.
+      if (fanuc) {
+        const lines = sent.split('\n');
+        const changes = lines.map((l, i) => (/(?<![A-Z])T\d+ M6/.test(l) ? i : -1)).filter((i) => i >= 0);
+        expect(changes.length).toBeGreaterThan(0);
+        for (const i of changes) expect([lines[i - 2], lines[i - 1]].map((l) => l.replace(/^N\d+ /, ''))).toEqual(['M05', 'G0 G53 G49 Z0 G94 M95']);
+        expect(sent).not.toMatch(/#513/);
+      }
     }
   });
 
