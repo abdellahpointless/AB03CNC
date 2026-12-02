@@ -21,8 +21,8 @@ const at45 = (n: Vec, a: Vec) => Math.abs(dot(n, a) - Math.SQRT1_2) < 0.02;
  * software, so CAM AI must alert the user"): where an outside edge chamfered at 45° along one side's axis (a vertical
  * corner's bevel) meets the chamfers along the edges across its end, the model fills the corner with a face sloping
  * three ways. Either no side sees it at 45° (a triangle: no 90° graver makes it), or only a side along which the bevel
- * runs (the bevel's top edge chamfered): the graver making the bevel from its own side cannot, the one that could runs
- * along a bevel it never made. By chamfer shape (its index in the recognizer's features): those faces.
+ * runs (the bevel's top edge chamfered: the graver from that side comes close, never as drawn where it meets the other
+ * chamfers; you count it as impossible). By chamfer shape (its index in the recognizer's features): those faces.
  */
 export function chamferCorners(exact: ExactFace[], edges: { a: number; b: number; concave: boolean }[], shapes: Feature[]): { i: number; faces: number[] }[] {
   const byId = new Map(exact.map((e) => [e.id, e]));

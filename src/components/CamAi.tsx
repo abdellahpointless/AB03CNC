@@ -216,6 +216,14 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
     return out;
   }, [prep, cornerFaces]);
   const cornersOn = cornerTris && !cornerOff && cornerShow ? cornerTris : undefined;
+  // Each corner face's triangles: a marker over each (some are a tenth of a mm², too small to see pink).
+  const cornerFlags = useMemo(() => {
+    const faceOf = prep?.faceOf;
+    if (!cornerTris || !faceOf) return undefined;
+    const by = new Map<number, number[]>();
+    for (const k of cornerTris) (by.get(faceOf[k]) ?? by.set(faceOf[k], []).get(faceOf[k])!).push(k);
+    return [...by.values()];
+  }, [prep, cornerTris]);
   const [pickWalls, setPickWalls] = useState(false);
   // A top plate's white face (a side name), never faced: picked on the model.
   const [white, setWhite] = useState<string | undefined>();
@@ -2464,6 +2472,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
                 onPick={pickFace}
                 finish={{ on: pickWalls && !pickWhite && !result && !busy, picked: finishTris, onToggle: toggleWall }}
                 marked={pickedTris ?? shapeTris ?? cornersOn}
+                flagged={cornersOn ? cornerFlags : undefined}
                 shapePick={shapePicking && !busy ? { onPick: pickShapeAt } : null}
                 white={{ on: pickWhite && !result && !busy, side: partType === 'topPlate' ? white : undefined, onPick: (side) => choose(() => { setWhite(side); setPickWhite(false); }) }}
                 place={{ on: placing && !pickWalls && !pickWhite && !result && !busy, onPlace: placeText }}
@@ -3112,7 +3121,7 @@ export default function CamAi({ onSend, onExit }: { onSend: (code: string, fileN
               <div className="grid gap-4 md:grid-cols-[1fr_18rem]">
                 <div className="h-64 md:h-[22rem] rounded-[var(--radius-md)] overflow-hidden border border-[var(--border-subtle)] bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
                   <Suspense fallback={null}>
-                    <CamPartView tris={prep.tris} R={IDENTITY} raw={null} picks={[]} picking={null} marked={cornersOn} label={t('camAi.view3d')} className="w-full h-full" />
+                    <CamPartView tris={prep.tris} R={IDENTITY} raw={null} picks={[]} picking={null} marked={cornersOn} flagged={cornersOn ? cornerFlags : undefined} label={t('camAi.view3d')} className="w-full h-full" />
                   </Suspense>
                 </div>
                 <div className="space-y-3 min-w-0">

@@ -325,6 +325,7 @@ export default function CamPartView({
   texts,
   textEdit,
   marked,
+  flagged,
   shapePick = null,
   paths = [],
   measure = null,
@@ -364,6 +365,8 @@ export default function CamPartView({
   textEdit?: { on: boolean; items: TextBox[]; onChange: (i: number, next: Partial<Pick<TextBox, 'at' | 'side' | 'turn' | 'height'>>) => void };
   /** A shape's triangles to show (the shapes list), pink. */
   marked?: number[];
+  /** Faces too small to see (each its triangles): an orange "!" over each, in front of the part. */
+  flagged?: number[][];
   /** Naming shapes (the Shape button): a click on the part gives the triangle under it (its exact face, its shape). */
   shapePick?: { onPick: (tri: number) => void } | null;
   paths?: LivePath[];
@@ -762,8 +765,18 @@ export default function CamPartView({
     const face = whiteSide ? faceFor(a.faces, { side: whiteSide, locked: true }) : null;
     if (face) a.walls.add(overlay(a.pos, face[1].tris, 0xffffff, 0.85));
     if (marked?.length) a.walls.add(overlay(a.pos, marked, MARKED, 0.75));
+    const h = Math.max(2.5, a.size * 0.075);
+    for (const ts of flagged ?? []) {
+      if (!ts.length) continue;
+      const at = new THREE.Vector3();
+      for (const t of ts) for (let k = 0; k < 9; k += 3) at.add(new THREE.Vector3(a.pos[t * 9 + k], a.pos[t * 9 + k + 1], a.pos[t * 9 + k + 2]));
+      const s = tag('!', '#fb923c');
+      s.scale.set(h * s.userData.aspect, h, 1);
+      s.position.copy(at.divideScalar(ts.length * 3));
+      a.walls.add(s);
+    }
     a.invalidate();
-  }, [picked, whiteSide, marked, tris]);
+  }, [picked, whiteSide, marked, flagged, tris]);
 
   // You (A062): each placed text's frame and handles while they can be moved: the round one turns it, the square one sizes it.
   useEffect(() => {
