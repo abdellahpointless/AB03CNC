@@ -2952,27 +2952,43 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
       return hi - lo;
     };
-    const corners = new Map<number, number>();
+    // You (2026-12-02): every such corner, a single one too (a step's at the part's edge), not only a slot's back between
+    // two: "make that into its own operation [...] flip the part to make that 90-degree angle look up to the tool". A
+    // side facing either of its walls, nothing of the part in front of it, makes it sharp; the fewest sides that make
+    // them all (a corner no side reaches, a closed pocket's, keeps the mill's radius).
+    const cornerSides: { si: number; f: ExactFace }[][] = [];
     for (const e of edges) {
       const [A, B] = [byId.get(e.a), byId.get(e.b)];
       if (!e.concave || A?.kind !== 'plane' || B?.kind !== 'plane') continue;
       if (Math.abs(dotv(A.n, axis)) > 0.01 || Math.abs(dotv(B.n, axis)) > 0.01 || Math.abs(dotv(A.n, B.n)) > 0.05) continue;
       if (Math.min(along(A), along(B)) < 1) continue;
-      for (const id of [A.id, B.id]) corners.set(id, (corners.get(id) ?? 0) + 1);
+      const by = [A, B].flatMap((f) => {
+        const si = SIDES.findIndex((x) => dotv(x.d, f.n) > 0.999);
+        return si >= 0 && !pair.includes(si) && open(f, si) ? [{ si, f }] : [];
+      });
+      if (by.length) cornerSides.push(by);
     }
-    const want = new Map<number, number>();
-    for (const [id, k] of corners) {
-      const f = byId.get(id)!;
-      const si = SIDES.findIndex((x) => dotv(x.d, f.n) > 0.999);
-      if (k < 2 || si < 0 || chosen.includes(si) || !open(f, si)) continue;
-      want.set(si, (want.get(si) ?? 0) + f.area);
-      (faceWalls.get(si) ?? faceWalls.set(si, []).get(si)!).push(boxOf(f));
-    }
-    for (const [si] of [...want].sort((p, q) => q[1] - p[1])) {
-      if (count && chosen.length >= count) break;
+    // Each side's walls: what stands right in front of one is that side's clamping's (earlier ones leave it).
+    const facing = (si: number) => {
+      if (!faceSides.includes(si)) faceSides.push(si);
+      for (const by of cornerSides) for (const x of by) if (x.si === si) (faceWalls.get(si) ?? faceWalls.set(si, []).get(si)!).push(boxOf(x.f));
+    };
+    // A side already taken (asked for) makes its corners sharp already.
+    for (const si of new Set(cornerSides.flatMap((by) => by.map((x) => x.si)))) if (chosen.includes(si)) facing(si);
+    let todo = cornerSides.filter((by) => !by.some((x) => chosen.includes(x.si)));
+    while (todo.length && (!count || chosen.length < count)) {
+      // The side making the most of them sharp; of two alike, the one with more wall to face.
+      const score = new Map<number, { n: number; area: number }>();
+      for (const by of todo)
+        for (const x of by) {
+          const s = score.get(x.si) ?? { n: 0, area: 0 };
+          score.set(x.si, { n: s.n + 1, area: s.area + x.f.area });
+        }
+      const [si] = [...score].sort((p, q) => q[1].n - p[1].n || q[1].area - p[1].area)[0];
       take(si);
-      faceSides.push(si);
+      facing(si);
       notes.push({ key: 'sideForCorners', side: SIDES[si].name });
+      todo = todo.filter((by) => !by.some((x) => x.si === si));
     }
   }
   // Turned over about the machine's X, as the shop mostly does (docs/knowledge: X180 in 63 of 100
@@ -4366,11 +4382,16 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // (the shop's UDM): after the walls, before the chamfers. None of that radius: asked for, the end mills' levels left.
     let rounded: number[] | undefined;
     const roundTris = new Set<number>();
+    // The part's rounds standing upright in clamping 1 (the outline's arcs, a slot's round end): its contour makes them as
+    // drawn (you, 2026-12-02: "an outside arc that could be done in the first operation with the contouring"), never a
+    // corner-rounding mill's or a ball's again in a clamping they lie flat in.
+    const firstAxis = SIDES[chosen[0]].d;
+    const flatHere = (e: ExactFace) => !(e.kind === 'cylinder' && Math.abs(dotv(e.n, firstAxis)) > 0.999);
     if (exact) {
       const doneR = new Set(setups.flatMap((x) => x.rounded ?? []));
       const udms = usable(tools, ['UDM']);
       const byTool = new Map<CamTool, { z: number; top: number; pts: P2[] }[]>();
-      for (const g of roundedLoops(P, exact, R, t, doneR)) {
+      for (const g of roundedLoops(P, exact.filter(flatHere), R, t, doneR)) {
         const zTip = g.top - g.r;
         // Every facet of its band (the rounds and the blends at its corners) is a round's, made or not: never a chamfer
         // for the graver (it ran round a round when no corner-rounding mill was there: hunt R2B-7).
@@ -4489,12 +4510,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       for (const [tool, paths] of byTool) ops.push(rounding(tool, paths, mat, limits, plane));
     }
-    // 4d. You (2026-11-30, A054): a rounded edge no corner-rounding mill takes (a loop rounded on part of its edges), facing
-    // up in this clamping, by a ball end mill from the top as a flat slope is: the end mills' levels leave it in steps, and
-    // a clamping more only to cut it as a wall is what the shop would not do. Not in aluminium, brass or PC GF (A049).
+    // 4d. You (2026-11-30, A054): a round facing up in this clamping no corner-rounding mill takes, by a ball end mill from the
+    // top as a flat slope is: the end mills' levels leave it in steps, and a clamping more only to cut it as a wall is what
+    // the shop would not do. Not in aluminium, brass or PC GF (A049). Only one too big for a corner-rounding mill (you,
+    // 2026-12-02: "ball end mill should be only used for very extreme parts"): an edge rounded up to ROUND_MAX is the
+    // corner-rounding mill's (asked for when the shop has none of its radius, left sharp meanwhile), never the ball's.
     if (exact && FAMILY[mat as CamMaterial] !== 'ALU') {
       const done = new Set([...setups.flatMap((x) => [...(x.sloped ?? []), ...(x.rounded ?? [])]), ...(rounded ?? [])]);
-      const edgesUp = roundsOf(P, exact, edges).filter((x) => !done.has(x.id));
+      const edgesUp = roundsOf(P, exact.filter(flatHere), edges).filter((x) => !done.has(x.id) && x.round!.R > ROUND_MAX + 0.01);
       if (edgesUp.length) {
         const low = Math.min(...edgesUp.map((x) => x.lo));
         // A ball no bigger than the edges' radius (a larger one reaches on down beside the part, toward the jaws), the

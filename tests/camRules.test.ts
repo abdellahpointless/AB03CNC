@@ -84,12 +84,13 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(r.setups[0].ops.some((o) => o.purpose === 'round' && o.tool.type === 'UDM')).toBe(true);
     expect(r.setups.flatMap((s) => s.ops).some((o) => o.tool.type === 'KF')).toBe(false);
     expect(r.notes.some((n) => n.key === 'shapeLeft' || n.key === 'roundLeft')).toBe(false);
-    // None of that radius in the machine: asked for, the ball end mill from the top meanwhile (plastics only).
+    // None of that radius: asked for, left sharp and named meanwhile, never the ball end mill (you, 2026-12-02: the
+    // corner-rounding tool for an arc facing up, the ball only for very hard shapes; before, plastics got the ball).
     const without = await plan('rule-edge-r5');
-    sound(without);
     expect(without.setups.length).toBe(2);
     expect(without.missing.some((m) => m.category === 'fraise rayon')).toBe(true);
-    expect(without.setups[0].ops.some((o) => o.purpose === 'slope' && o.tool.type === 'KF')).toBe(true);
+    expect(without.setups.flatMap((s) => s.ops).some((o) => o.tool.type === 'KF')).toBe(false);
+    expect(without.notes.some((n) => n.key === 'roundLeft')).toBe(true);
     // In aluminium (no ball, A049): left sharp and named on its shape, still no clamping more.
     const alu = await plan('rule-edge-r5', { material: 'ALU' });
     expect(alu.setups.length).toBe(2);
@@ -150,6 +151,39 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(two.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
     expect(two.notes.some((n) => n.key === 'sideForCorners')).toBe(false);
     expect(r.check.minutes).toBeLessThan(two.check.minutes);
+  }, 600_000);
+
+  it('turns a single sharp inside corner to the tool in a clamping of its own; a closed pocket’s corners, none reaches (you, 2026-12-02)', async () => {
+    // A step 14 x 12, 8 deep at the X+ Y+ corner (its inside corner at X 26, Y 18) and a closed pocket 10 x 8, 4 deep.
+    const r = await plan('rule-corner-notch');
+    sound(r);
+    const sides = r.setups.map((s) => s.side);
+    expect(sides.slice(0, 2)).toEqual(['Z+', 'Z-']);
+    expect(sides).toHaveLength(3);
+    expect(['X+', 'Y+']).toContain(sides[2]);
+    expect(r.notes.some((n) => n.key === 'sideForCorners')).toBe(true);
+    // That clamping's mill reaches into the corner: 0.3 mm off both walls, halfway up the step (the top's mills leave
+    // their radius there, 4 mm and more).
+    const s = r.setups[2];
+    const { tris } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-corner-notch.step')));
+    const b = bounds(tris);
+    const at = (p: number[]) => [0, 1, 2].map((k) => s.R[k * 3] * (p[0] - (b.min[0] + b.max[0]) / 2) + s.R[k * 3 + 1] * (p[1] - (b.min[1] + b.max[1]) / 2) + s.R[k * 3 + 2] * (p[2] - (b.min[2] + b.max[2]) / 2) + s.t[k]);
+    const c = at([26.3, 18.3, 11]);
+    let reached = false;
+    for (const o of s.ops.filter((x) => ['rough', 'rest', 'finish'].includes(x.purpose)))
+      feedPoints(o.lines, (x, y, z) => {
+        if (Math.hypot(x - c[0], y - c[1]) <= o.tool.diameter / 2 && z <= c[2] + 0.01) reached = true;
+      });
+    expect(reached).toBe(true);
+  }, 600_000);
+
+  it('never finishes the outline’s arcs again with a ball end mill in a clamping they lie flat in (you, 2026-12-02)', async () => {
+    // Four upright edges rounded R4 (made by clamping 1's contour) and a slot in the Y- face whose square corners take a Y-
+    // clamping: there the arcs lie flat, facing up; no ball end mill runs over them (a Ø10 did: 233 lines, twice the time).
+    const r = await plan('rule-round-slot');
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'Y-']);
+    for (const s of r.setups) for (const o of s.ops) expect(o.tool.type, `${s.side} ${o.purpose}`).not.toBe('KF');
   }, 600_000);
 
   it('leaves a square-ended keyway to the top when the end’s clamping reaches its end deeper: that one only squares its corners', async () => {

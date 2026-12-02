@@ -37,6 +37,12 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-end-notch  40 x 30 x 15. A pocket 20 x 10, 4 deep, in the top; in the bottom a notch 8 wide, 3 deep, open at the
                   X+ end, its other end round (R4, centre X 33, Y 15): the turned-over clamping's jaws stand higher than its
                   floor, out of its way, so its mill goes in from the free end (CUST-D's, left half deep then cut from below).
+  rule-corner-notch 40 x 30 x 15. From the top a step 14 x 12, 8 deep, at its X+ Y+ corner: one sharp inside corner (X 26,
+                  Y 18) between two walls each open to its side; and a pocket 10 x 8, 4 deep, its corners square (closed: no side
+                  reaches them). A clamping facing a wall of the step makes its corner sharp, none the pocket's.
+  rule-round-slot 40 x 30 x 15. Its four upright edges rounded R4 (the outline's arcs, made by clamping 1's contour); a
+                  slot 16 wide, 4 deep in from its Y- face, through its height, its back corners square (a Y- clamping for
+                  them): the arcs lie flat in that clamping, never finished again there with a ball end mill.
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
 
@@ -101,6 +107,16 @@ def end_notch():
             Circle(4)
             Rectangle(7.5, 8, align=(Align.MIN, Align.CENTER))
     return p - extrude(s.sketch, amount=3)
+
+
+def corner_notch():
+    p = Box(40, 30, 15, align=LO) - Pos(26, 18, 7) * Box(14, 12, 8, align=LO)
+    return p - Pos(6, 6, 11) * Box(10, 8, 4, align=LO)
+
+
+def round_slot():
+    p = fillet(Box(40, 30, 15, align=LO).edges().filter_by(Axis.Z), radius=4)
+    return p - Pos(12, 0, 0) * Box(16, 4, 15, align=LO)
 
 
 def stepped_chamfer():
@@ -170,7 +186,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')
