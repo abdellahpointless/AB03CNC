@@ -260,9 +260,9 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
                   const made = st === 'made' || st === 'issues' || st === 'confirmed' || st === 'downloaded' || st === 'rejected';
                   return (
                     <li key={it.id} className={`rounded-[12px] border overflow-hidden flex flex-col ${picked.has(it.id) ? 'border-[var(--blue-500)]/70' : 'border-[var(--border-subtle)]'}`}>
-                      <div className="relative h-40 bg-[rgba(var(--ov),0.03)]">
+                      <div className="relative h-40 overflow-hidden bg-[rgba(var(--ov),0.03)]">
                         <button type="button" className="no-glass absolute inset-0 grid place-items-center" onClick={() => open(it.id)} aria-label={t(made ? 'camAi.batch.checkPart' : 'camAi.batch.preparePart', { part: name })}>
-                          {s?.thumb ? <img src={s.thumb} alt="" className="w-full h-full object-contain" /> : <span className="text-xs text-[var(--text-secondary)]">{t(`camAi.batch.state.${st}`)}</span>}
+                          {s?.thumb ? <img src={s.thumb} alt="" className="absolute inset-0 w-full h-full object-contain" /> : <span className="text-xs text-[var(--text-secondary)]">{t(`camAi.batch.state.${st}`)}</span>}
                         </button>
                         <label className="absolute left-2 top-2 w-8 h-8 grid place-items-center rounded-[6px] bg-[var(--bg-panel)]/85 cursor-pointer">
                           <input
