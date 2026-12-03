@@ -4008,11 +4008,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // the drill's circle is the part's inside at every level (no outline cut opens it), clear of the part over it, all
     // stock where it starts; a blind one 0.1 mm over its floor, a through one past the bottom only between the parallels.
     const arcsFrom = toDrill.length;
+    const cyls = exact ? exactCylinders(exact, R) : [];
     if (exact)
       // You (2026-12-03: "okay", to "pre-drill slot ends and relief corners at the arc's own Ø instead of under it"): each
       // arc is tried twice, first for the drill of its own Ø (within HOLE_READ; the drilled circle is then its wall, A073:
       // no arc left to mill), then, where the shop has none that reaches or it is refused below, for the largest under it.
-      for (const [a, own] of exactCylinders(exact, R).flatMap((a) => [[a, true], [a, false]] as const)) {
+      for (const [a, own] of cyls.flatMap((a) => [[a, true], [a, false]] as const)) {
         const [lo, hi] = [a.lo - top, a.hi - top];
         // A closed hole is not (you, 2026-11-27: never a smaller drill and then a mill to size for a hole).
         if (!a.concave || a.closed || a.r > 6 || hi > 0.01) continue;
@@ -4029,6 +4030,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // meet or leave too little between them, only the first is drilled; the mill makes the other. Too little: under a
         // fifth of the drill's Ø, 1 mm at the most (two Ø1 reliefs 2 mm apart are both drilled, as the engineers do).
         if (toDrill.slice(arcsFrom).some((o) => Math.hypot(o.h.c[0] - a.c[0], o.h.c[1] - a.c[1]) < o.h.r + d.diameter / 2 + Math.min(1, 0.2 * d.diameter))) continue;
+        // Nor one of its own Ø with another arc of that Ø that close (a short slot's other end, left to the mill): all the
+        // mill had there was a ring too short to ramp along (milling's tiny ring), so it went straight down, its centre
+        // beside the drilled hole, not over it. There the largest under it, as before. (The same end at another height
+        // is no other end.)
+        if (own && cyls.some((b) => b.concave && !b.closed && Math.abs(b.r - a.r) < 0.005 && Math.hypot(b.c[0] - a.c[0], b.c[1] - a.c[1]) > 0.01 && Math.hypot(b.c[0] - a.c[0], b.c[1] - a.c[1]) < a.r + d.diameter / 2 + Math.min(1, 0.2 * d.diameter))) continue;
         const h: Hole = { c: a.c, r: d.diameter / 2, top: hi, bottom, through, closed: false };
         // Through: as a hole is (its point past the bottom, 0.95 mm into a parallel at most, never onto the table); never
         // out over a jaw (a hole's grip refusal is not worth an arc: the mill takes it).

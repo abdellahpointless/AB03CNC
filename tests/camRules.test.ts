@@ -620,18 +620,21 @@ describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
     sound(r);
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
     const ops = r.setups[0].ops;
-    // Two slots 5 wide, their round ends drilled first (A056), with the Ø5 drill (you, 2026-12-03: the arc's own Ø; it
-    // was the largest under it, Ø4.8 or Ø4.9). Centred: the short one's ends at X -16 and -10.8 (5.2 apart), the long
-    // one's at X 2 and 11.
-    const drill = ops.findIndex((o) => o.purpose === 'drill');
-    expect(ops[drill].tool.diameter).toBe(5);
-    const at = new Set<number>();
-    feedPoints(ops[drill].lines, (x) => at.add(Math.round(x * 10) / 10));
+    // Two slots 5 wide, their round ends drilled first (A056). Centred: the short one's ends at X -16 and -10.8 (5.2
+    // apart), the long one's at X 2 and 11. The long one's with the Ø5 drill (you, 2026-12-03: the arc's own Ø); the short
+    // one's with the largest under it (Ø4.8 or Ø4.9), as before: one of its own Ø would leave the mill at the other end
+    // a ring too short to ramp along, and it went straight down there.
+    const drills = ops.filter((o) => o.purpose === 'drill');
+    const at = new Map<number, number>();
+    for (const o of drills) feedPoints(o.lines, (x) => at.set(Math.round(x * 10) / 10, o.tool.diameter));
     // Both ends of the short one were drilled: 0.3 mm left between the two holes, the second drill running into the first.
-    expect([...at].filter((x) => x < -5)).toHaveLength(1);
-    expect([...at].filter((x) => x > -5).sort((p, q) => p - q)).toEqual([2, 11]);
-    // The slot's mill makes the end not drilled (nothing left there: above), after the drill.
-    expect(ops.findIndex((o) => o.kind === 'pocket' && o.purpose !== 'outline')).toBeGreaterThan(drill);
+    const short = [...at].filter(([x]) => x < -5);
+    expect(short).toHaveLength(1);
+    expect(short[0][1]).toBeGreaterThanOrEqual(4.8);
+    expect(short[0][1]).toBeLessThan(5);
+    expect([...at].filter(([x]) => x > -5).sort((p, q) => p[0] - q[0])).toEqual([[2, 5], [11, 5]]);
+    // The slot's mill makes the end not drilled (nothing left there: above), after the drills.
+    expect(ops.findIndex((o) => o.kind === 'pocket' && o.purpose !== 'outline')).toBeGreaterThan(Math.max(...drills.map((o) => ops.indexOf(o))));
   }, 600_000);
 
   it.each(['ALU', 'POM'])('drills a slot’s round ends with the drill of their own Ø, a Ø1 slot’s too, and mills no second pass round them (%s)', async (material) => {
