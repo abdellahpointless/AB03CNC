@@ -3,7 +3,7 @@
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
   "last_updated": "2026-12-03T00:30:00Z",
-  "next_id": 96,
+  "next_id": 97,
   "assumptions": [
     {
       "id": "A001",
@@ -2177,6 +2177,26 @@
       "type": "stated",
       "tier": "ESTABLISHED",
       "assumption": "A drill's shape stayed on the floor of a bore that has a smaller hole going on from its floor beside its axis (0.5 mm off): the planner read the open middle as a drawn drill point, drilled past the floor and flattened nothing. A smaller hole that starts in a bigger hole's floor, inside its circle, makes that floor flat whether it is on the axis (a counterbore's seat, milled: A023) or beside it: the bigger hole is drilled to its floor, the drill's point not in it, and an end mill flattens the floor after it, as A023 does for a plain flat-bottomed hole (built: the largest end mill under the drill's Ø that reaches; the owner named a Ø2 end mill for a drill over 3 mm, and which mill flattens is asked of him). The smaller hole is drilled first, from the solid top: a drill never starts on another drill's cone, off its middle (the engineers drill it first too).",
+      "source": "Owner, 2026-12-03",
+      "validated": "2026-12-03",
+      "context": "CAM AI",
+      "created": "2026-12-03T00:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03"
+        }
+      ]
+    },
+    {
+      "id": "A096",
+      "title": "An open counterbore is cut from inside only",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A counterbore or bore that breaks out of the part's edge is made by the mill inside it; its mouth is natural and needs no finishing from outside. A piece of a pass round the outside of the part that takes nothing the passes inside leave is not run (before, the mill also ran along the outside of the mouth, in air, on every level). A pass outside that does cut something the inside passes do not reach (a scallop in the outline, a mouth narrower than the mill) stays.",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",

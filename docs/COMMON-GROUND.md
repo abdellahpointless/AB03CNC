@@ -668,6 +668,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-03
 - **Context:** CAM AI
 
+### A096: An open counterbore is cut from inside only
+
+- **Type:** stated
+- **Assumption:** A counterbore or bore that breaks out of the part's edge is made by the mill inside it; its mouth is natural and needs no finishing from outside. A piece of a pass round the outside of the part that takes nothing the passes inside leave is not run (before, the mill also ran along the outside of the mouth, in air, on every level). A pass outside that does cut something the inside passes do not reach (a scallop in the outline, a mouth narrower than the mill) stays.
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.

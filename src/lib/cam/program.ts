@@ -4059,8 +4059,16 @@ function planFor(input: CamInput, vertical: number): CamResult {
           // it would go straight down a whole pass. Only where the material takes that (POM; FH, RESOPAL 2 mm): else a
           // smaller mill ramps round it.
           const plunged = plungesInto(tool, mat) && cut.ap <= plungeMm(mat);
-          const rings = clearLevel(offR, todo, tool.diameter / 2, cut.ae, pocketsOnly).filter((g) => plunged || !g.closed || perimeter({ ...g, pts: simplify(g.pts, 0.005, true) }) >= 1);
+          let rings = clearLevel(offR, todo, tool.diameter / 2, cut.ae, pocketsOnly).filter((g) => plunged || !g.closed || perimeter({ ...g, pts: simplify(g.pts, 0.005, true) }) >= 1);
           if (!rings.length) return null;
+          // You (2026-12-03, a counterbore open at the part's edge): "it is enough for the mill to do the counter bore
+          // directly without the need for another toolpath to finish it from the outside". A piece of a ring round the
+          // outside that takes nothing the rings inside leave (only the mouth, already cut from inside) is not run.
+          const inner = rings.filter((g) => !g.outside);
+          if (inner.length && rings.some((g) => g.outside && !g.closed)) {
+            const done = swept(inner, tool.diameter / 2);
+            rings = rings.filter((g) => !g.outside || g.closed || area(difference(intersection(todo, swept([g], tool.diameter / 2)), done)) >= 0.05);
+          }
           const gone = swept(rings, tool.diameter / 2);
           return { tool, rings, gone, share: area(intersection(todo, gone)) / all };
         };

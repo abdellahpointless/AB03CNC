@@ -330,7 +330,8 @@ describe('planner rules (you, 2026-11-30)', () => {
 });
 
 /*
- * 2026-12-03 (the owner's two pictures): a drill's shape left on a bore's flat floor.
+ * 2026-12-03 (the owner's two pictures): a drill's shape left on a bore's flat floor, and a pass outside the part for a
+ * counterbore open at its edge.
  */
 describe('planner rules (you, 2026-12-03)', () => {
   const reach = (o: { lines: string[] }) => {
@@ -357,5 +358,26 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(flat).toBeGreaterThan(drill(7));
     expect(ops[flat].tool.diameter).toBeLessThan(7);
     expect(reach(ops[flat])[2]).toBeCloseTo(-13, 2);
+  }, 600_000);
+
+  it.each(['ALU', 'POM'])('cuts a counterbore open at the part’s edge from inside only: no pass outside the part (%s)', async (material) => {
+    const r = await plan('rule-open-counterbore', { material });
+    sound(r);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    // The part's Y- face is at Y-15 (centred); the counterbore's axis 3.5 mm in. The mill's centre never leaves the part
+    // (it ran along Y-17.9 to "finish" the mouth the cut from inside had already made).
+    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.purpose !== 'outline');
+    expect(inner.length).toBeGreaterThan(0);
+    for (const o of inner) expect(reach(o)[1]).toBeGreaterThan(-15);
+  }, 600_000);
+
+  it('cuts a bore open through a mouth narrower than the mill from inside only', async () => {
+    const r = await plan('rule-open-bore', { material: 'ALU' });
+    sound(r);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    // The X- face at X-15; the Ø16 bore's axis 7.2 mm in. The Ø8 mill ran an arc along X-18.7 outside the mouth.
+    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 16);
+    expect(inner.length).toBeGreaterThan(0);
+    for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
   }, 600_000);
 });
