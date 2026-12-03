@@ -393,4 +393,16 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
   }, 600_000);
+
+  it('takes the wall under a window for no rounded edge: no corner-radius mill asked for it, none run along it', async () => {
+    const r = await plan('rule-window-sill');
+    sound(r);
+    // The window's sill is 0.5 mm over the axes of the two R2 rounds: the wall under it has nothing just inside it at
+    // the rounds' height and read as an edge rounded R2 along 10 mm. The rounds themselves are 3 mm long: no pass.
+    expect(r.missing.filter((m) => m.category === 'fraise rayon')).toEqual([]);
+    const udm = { id: 'r2', number: 98, category: 'fraise rayon' as const, description: 'Fraise rayon R2', diameter: 10, length: 30 };
+    const withMill = await plan('rule-window-sill', { tools: [...haasTools, udm] });
+    sound(withMill);
+    expect(withMill.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'round')).toEqual([]);
+  }, 600_000);
 });

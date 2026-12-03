@@ -1314,11 +1314,16 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
   }
   return [...groups.values()].map((g) => {
     const tops = slice(P, g.top - 0.26 * g.r);
+    // The rounds seen from above, with the blends at their height that are no cylinder (a round along an arc, a corner's):
+    // a stretch of wall is a rounded edge only under one. A window's sill at their height has nothing just inside the
+    // wall either (a corner-rounding mill was asked for the wall under one, the part's own rounds too short for a pass).
+    const lid = [...g.faces, ...exact.filter((e) => e.kind === 'other' && e.tris.every((q) => [2, 5, 8].every((c) => P[q * 9 + c] > g.top - g.r - 0.01 && P[q * 9 + c] < g.top + 0.01)))].flatMap((e) => e.tris.map((q): P2[] => [[P[q * 9], P[q * 9 + 1]], [P[q * 9 + 3], P[q * 9 + 4]], [P[q * 9 + 6], P[q * 9 + 7]]]));
+    const under = (q: P2) => lid.some((tri) => inside([tri], q) !== 0);
     const loops: P2[][] = [];
     const runs: P2[][] = [];
     for (const ring of slice(P, g.top - g.r - 0.05)) {
       // Every mm round the wall (on it), and whether the edge over it is rounded there.
-      const samples: { p: P2; ok: boolean }[] = [];
+      const samples: { p: P2; q: P2; ok: boolean }[] = [];
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1327,7 +1332,8 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
         const [nx, ny] = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
         for (let s = Math.min(0.5, L / 2); s < L; s += 1) {
           const p: P2 = [a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L];
-          samples.push({ p, ok: inside(tops, [p[0] - nx * 0.26 * g.r, p[1] - ny * 0.26 * g.r]) === 0 });
+          const q: P2 = [p[0] - nx * 0.26 * g.r, p[1] - ny * 0.26 * g.r];
+          samples.push({ p, q, ok: inside(tops, q) === 0 });
         }
       });
       const bad = samples.filter((x) => !x.ok).length;
@@ -1360,7 +1366,7 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
         });
       };
       for (const x of [...order, order[0]]) {
-        if (x.ok) cur.push(x.p);
+        if (x.ok && under(x.q)) cur.push(x.p);
         else {
           keep(cur);
           cur = [];
