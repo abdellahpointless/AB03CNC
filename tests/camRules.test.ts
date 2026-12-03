@@ -1082,3 +1082,21 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     passes.forEach(depths);
   }, 600_000);
 });
+
+/*
+ * 2026-12-03, the owner's answer ("ok") to "keep the one rest mill a clamping (A053) only where it costs no time": a
+ * clamping planned again with one rest mill keeps it only when its levels mill no longer than in the usual plan.
+ */
+describe('planner rules (you, 2026-12-03): one rest mill a clamping only where it mills no longer', () => {
+  it('keeps the usual mills where the one smallest would mill longer (cat-through-cutout in POM: the Ø8 and the Ø6, not the Ø6 alone)', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/cat-through-cutout.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+    const r = camProgram({ material: 'POM', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw });
+    expect(r.check.collisions).toBe(0);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    // The Ø6 alone after the Ø20 took longer than the Ø8 then the Ø6 (the planner's own timing of the two plans).
+    const mills = r.setups.map((s) => new Set(s.ops.filter((o) => o.kind === 'pocket').map((o) => o.tool.diameter)));
+    expect(mills.some((m) => m.has(8) && m.has(6))).toBe(true);
+  }, 600_000);
+});
