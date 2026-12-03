@@ -175,6 +175,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const [placing, setPlacing] = useState(false);
   // You (2026-11-30): made with the tool database's fast cutting conditions where a tool has them (the Fast button).
   const [fast, setFast] = useState(false);
+  // You (2026-12-03): finishing asked for part by part (each off unless switched on; made again when switched, as Fast):
+  // the edges deburred, the outline's finishing lap (aluminium and PC GF), a seal cage's one finishing pass (a trial).
+  const [deburr, setDeburr] = useState(false);
+  const [outlineLap, setOutlineLap] = useState(false);
+  const [oneRing, setOneRing] = useState(false);
   // You (2026-12-01): how many clampings at most (undefined: CAM AI decides, as before).
   const [setupCount, setSetupCount] = useState<number | undefined>(undefined);
   // You (2026-12-01): that many even though CAM AI needs fewer (asked when it said so).
@@ -423,6 +428,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // The material the templates are taken for (inox waits for the operator's yes to MS).
   const templatesFor: CamMaterial | null = material === 'INOX' || material === '' ? null : material === 'OTHER' ? family : material;
   const cooling = templatesFor ? coolantFor(templatesFor) : null;
+  // The outline's finishing lap is the engineers' way in aluminium and PC GF only (not offered for another material).
+  const lapOffered = material === 'ALU' || material === 'PCGF';
   // The program's machine: the brand's, written with its rules (null: FANUC with an air material, refused).
   const machine = useMemo(() => (cooling ? brandMachine(brand, cooling, toolMachines, currentRegion().id) : null), [brand, cooling, toolMachines]);
   const refusedBrand = !!cooling && !machine;
@@ -616,6 +623,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     setFace1(undefined);
     setFinishWalls([]);
     setPickWalls(false);
+    setDeburr(false);
+    setOutlineLap(false);
+    setOneRing(false);
     setTexts([]);
     setSetupCount(undefined);
     setSetupForce(false);
@@ -848,6 +858,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       finish: finishTris.length ? finishTris : undefined,
       texts: texts.length ? texts : undefined,
       fast: fast || undefined,
+      // Each only where it is offered (the planner holds to the same: the lap's materials, the trial's part type).
+      deburr: deburr || undefined,
+      outlineLap: (outlineLap && lapOffered) || undefined,
+      oneRing: (oneRing && partType === 'sealCage') || undefined,
       setupCount,
       setupForce: (setupCount !== undefined && force) || undefined,
       white: partType === 'topPlate' ? white : undefined,
@@ -3350,7 +3364,27 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
           )}
         </div>
         {result && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.finish.made')}</p>}
+        {/* You (2026-12-03): finishing asked for part by part, off unless switched on; each only where it applies. */}
+        {finishSwitch('deburr', deburr, () => setDeburr((v) => !v))}
+        {lapOffered && finishSwitch('outline', outlineLap, () => setOutlineLap((v) => !v))}
+        {partType === 'sealCage' && finishSwitch('oneRing', oneRing, () => setOneRing((v) => !v))}
       </section>
+    );
+  }
+
+  // One finishing choice: a switch with its name and, under it, what it adds (always shown, no hover needed). Switched
+  // with a program made: asked first, then made again (choose, as Fast).
+  function finishSwitch(key: 'deburr' | 'outline' | 'oneRing', on: boolean, flip: () => void) {
+    return (
+      <div>
+        <button type="button" aria-pressed={on} aria-describedby={`cam-finish-${key}-${sel.kind}`} onClick={() => choose(flip)} disabled={busy} className="no-glass flex items-center gap-2 text-left text-xs text-[var(--text-primary)] min-h-11">
+          <span className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${on ? 'bg-[var(--accent-primary)]' : 'bg-[rgba(var(--ov),0.22)]'}`} aria-hidden>
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
+          </span>
+          {t(`camAi.finish.${key}.label`)}
+        </button>
+        <p id={`cam-finish-${key}-${sel.kind}`} className="pl-11 -mt-1.5 text-[var(--text-secondary)]">{t(`camAi.finish.${key}.help`)}</p>
+      </div>
     );
   }
 

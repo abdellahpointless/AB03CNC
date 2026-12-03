@@ -366,6 +366,18 @@ const cam = {
       clear: 'Clear',
       hint: 'Click a wall to finish it, click it again to take it off. Drag to turn the view.',
       made: 'Fixed for the program made: start a New program (⋯ menu) to pick other walls.',
+      deburr: {
+        label: 'Deburr edges',
+        help: 'Each clamping that mills ends with the 90° graver round its top face’s sharp edges (0.1 mm off). One more tool where no chamfer is drawn; ¼ to ½ min a clamping, more with many holes.',
+      },
+      outline: {
+        label: 'Finish the outline',
+        help: 'Aluminium and PC GF: 0.15 mm left on the outline, then the plain mill of the same Ø once round at size. One more tool; ¼ to ¾ min.',
+      },
+      oneRing: {
+        label: 'One finishing pass (trial)',
+        help: 'One finishing pass a level on a seal cage’s walls instead of three, still gently along thin walls: a third to a half shorter. A trial: measure the walls on the first part (the simulation cannot show their size).',
+      },
     },
     legend: { hover: 'Face under the pointer', top: 'Top of a setup', stock: 'Raw block', finish: 'Walls to finish' },
     opEdit: {
