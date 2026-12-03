@@ -412,4 +412,15 @@ describe('planner rules (you, 2026-12-03)', () => {
     const seat = ops.findIndex((o) => o.kind === 'pocket' && Math.abs(edge(o) - 2) < 0.03);
     expect(seat).toBeGreaterThan(drill);
   }, 600_000);
+
+  it('names a counterbore no mill reached, where the check’s grid sees nothing missing', async () => {
+    const r = await plan('rule-side-seat');
+    expect(r.notes.filter((n) => n.key === 'shapeLeft')).toEqual([]);
+    const seat = r.setups.find((s) => s.side === 'Y-')!.ops.find((o) => o.kind === 'pocket')!;
+    // Its mill removed by the operator: the ring left round the Ø3 hole, π (2² - 1.5²) 0.5 = 2.7 mm³, is thinner than a
+    // cell of the check (no piece left, a match of 1): named on the shape all the same.
+    const less = await plan('rule-side-seat', { skip: [seat.key!] });
+    expect(less.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    expect(less.notes.filter((n) => n.key === 'shapeLeft').map((n) => ({ shape: n.shape, size: n.size, side: n.side, mm3: n.mm3 }))).toEqual([{ shape: 'counterbore', size: 'Ø4 × 0.5', side: 'Y-', mm3: 3 }]);
+  }, 600_000);
 });

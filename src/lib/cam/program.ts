@@ -19,7 +19,7 @@ import { area, bounds, components, difference, dragged, inside, intersection, of
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
-import { clearOps, cutsInto } from './depthCheck';
+import { clearOps, cutsInto, feedPoints, profileOf } from './depthCheck';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
@@ -2347,6 +2347,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const shapes = shapeNotes(input, r.pose, check.pieces);
   const named = new Set(shapes.map((n) => n.i!));
   const rounds = roundNotes(input, r, named);
+  const seats = seatNotes(input, r, named);
   const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || n.key === 'chamferIgnored' || n.key === 'chamferCorner' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
   // The chamfers no straight tool reaches: ignored (the check accepts them, above), named.
   const all = modelShapes(input) ?? [];
@@ -2355,7 +2356,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const corners = modelCorners(input)
     .filter((c) => !input.ignoreShapes?.includes(c.i))
     .map((c): CamNote => ({ key: 'chamferCorner', shape: all[c.i].kind, size: shapeSize(all[c.i]), i: c.i, count: c.faces.length, faces: c.faces }));
-  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...chamfers, ...corners], code, check };
+  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...seats, ...chamfers, ...corners], code, check };
 }
 
 /**
@@ -2382,6 +2383,49 @@ function roundNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[
       return sum + (e.area * e.r * (Math.tan(th / 2) - th / 2)) / th;
     }, 0);
     return mm3 >= 1 ? [{ key: 'roundLeft', shape: f.kind, size: shapeSize(f), side: f.from.join(' '), mm3: Math.round(mm3), i }] : [];
+  });
+}
+
+/**
+ * A STEP model's counterbores no tool is as wide as, down at their floor: the ring left round the drilled hole, named on
+ * the shape, as the check is blind to one that thin (a difference shows three of its cells thick, 2 mm on a 50 mm part;
+ * four Ø4 seats on Ø3 holes never milled read as a match of 1). From the plan's own moves, each clamping in its frame.
+ */
+function seatNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[] {
+  const shapes = modelShapes(input);
+  const tris = shapeTrisOf(input);
+  if (!shapes || !tris) return [];
+  const b = bounds(input.tris);
+  // Each one's floor's middle in the model centred on its box (as the clampings lay it), and the side it opens to.
+  const seats = shapes.flatMap((f, i) => {
+    const a = 'XYZ'.indexOf(f.axis ?? '-');
+    const d = SIDES.find((x) => x.name === f.from[0])?.d;
+    if (f.kind !== 'counterbore' || a < 0 || !f.at || !f.d || !f.depth || !d || named.has(i) || input.ignoreShapes?.includes(i)) return [];
+    const along = tris[i].flatMap((t) => [0, 1, 2].map((c) => input.tris[t * 9 + c * 3 + a]));
+    if (!along.length) return [];
+    const c = [0, 1, 2].map((k) => (k === a ? (d[a] > 0 ? Math.min(...along) : Math.max(...along)) : f.at![k > a ? k - 1 : k]) - (b.min[k] + b.max[k]) / 2) as Vec;
+    return [{ f, i, d, c, R: f.d / 2, depth: f.depth, wide: 0 }];
+  });
+  for (const s of r.setups) {
+    const here = seats.filter((x) => apply(s.R, x.d)[2] > 0.999).map((x) => ({ x, p: apply(s.R, x.c).map((v, k) => v + s.t[k]) }));
+    if (!here.length) continue;
+    for (const op of s.ops) {
+      const rad = profileOf(op.tool);
+      if (!rad) continue;
+      // A tool inside one, its tip at the floor or under it (the hole's drill): how wide it is at the counterbore's top.
+      feedPoints(op.lines, (px, py, pz) => {
+        for (const { x, p } of here) {
+          const off = Math.hypot(px - p[0], py - p[1]);
+          if (pz < p[2] + 0.05 && off < x.R) x.wide = Math.max(x.wide, off + rad(p[2] + x.depth - pz));
+        }
+      });
+    }
+  }
+  // The operator's side stock stays on its wall on purpose.
+  const short = 0.06 + (input.sideStock ?? 0);
+  return seats.flatMap(({ f, i, R, depth, wide }): CamNote[] => {
+    const mm3 = wide < R - short ? Math.PI * (R * R - wide * wide) * depth : 0;
+    return mm3 >= 1 ? [{ key: 'shapeLeft', shape: f.kind, size: shapeSize(f), side: f.from.join(' '), mm3: Math.round(mm3), i }] : [];
   });
 }
 
