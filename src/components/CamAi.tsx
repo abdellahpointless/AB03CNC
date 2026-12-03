@@ -308,6 +308,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // You (2026-12-03): of those, the ones of another Ø or kind the program shown was made with (its paths planned for
   // them: CamInput.swaps), by clamping side, the tool replaced and the new one's code.
   const [madeSwaps, setMadeSwaps] = useState<{ side: string; from: string; code: string }[]>([]);
+  // The tool to show once that make is done (the one put in, else the one it was to replace): its clamping's side, its codes.
+  const pickAfter = useRef<{ side: string; codes: string[] } | null>(null);
   // A drill's holes made in another clamping (you): by the side up it was made in and its code, the side up asked.
   const [moves, setMoves] = useState<{ from: string; code: string; to: string }[]>([]);
   // The operator's order of each clamping's tools (you: dragged in the list), by side: sent with every change by hand,
@@ -721,6 +723,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     workerBusy.current = false;
     const was = remake.current;
     remake.current = null;
+    pickAfter.current = null;
     if (!was) return setRun({ state: 'idle' });
     // The program shown before, its changes as listed and its plan (for changes by hand): on the worker kept aside, or
     // given to a new one (the one making was stopped with it).
@@ -891,6 +894,12 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         setChanges((l) => l.filter((c) => !c.tool || !off.has(c.tool)));
       }
       setMadeSwaps(planned.filter(([k]) => !off.has(k)).map(([k, x]) => ({ side: sideOf(k), from: fromOf(k), code: x.code ?? handCode(fromOf(k).split('_')[0], x.d, x.l) })));
+      // The tool just changed stays picked, under the one now in its place (its operations have that one's names).
+      const want = pickAfter.current;
+      pickAfter.current = null;
+      const wi = want ? m.result.setups.findIndex((st) => st.side === want.side) : -1;
+      const wc = want?.codes.find((c) => m.result.setups[wi]?.ops.some((o) => o.code === c));
+      if (wc) setSel({ kind: 'tool', i: wi, code: wc });
       checkedEdits.current = { edits: {}, order: {} };
       sentEdits.current = [];
       setEditRefused(false);
@@ -1402,7 +1411,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // without it (on the page as it is then: remakeRef). Not makeable as set: it waits for Make again like any change.
   const swapAndMake = (key: string, next: typeof toolSwaps, label: string) => {
     const was = toolSwaps;
+    const [side, from] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)];
+    const codeOf = (x: (typeof next)[string] | undefined) => (x ? [x.code ?? handCode(from.split('_')[0], x.d, x.l)] : []);
     setToolSwaps(next);
+    pickAfter.current = { side, codes: [...codeOf(next[key]), from] };
     if (remakeWith(setupForce, next))
       addChange({
         now: true,
@@ -1410,6 +1422,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         label,
         undo: () => {
           setToolSwaps(was);
+          pickAfter.current = { side, codes: [...codeOf(was[key]), from] };
           if (!remakeRef.current(undefined, was)) addChange({ label: t('camAi.bar.swapUndone') });
         },
       });
