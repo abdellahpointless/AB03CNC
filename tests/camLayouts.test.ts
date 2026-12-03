@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { stepMesh } from '../src/lib/step';
+import { recognizeFaces } from '../src/lib/cam/recognize';
 import { layouts, toModelAxes, toModelSides, toViseAxes } from '../src/lib/cam/layouts';
 import { camProgram, cheaper, checkProgram } from '../src/lib/cam/program';
 import { allowedCales, blankSides, blankTop, firstPick } from '../src/lib/cam/clamp';
@@ -32,6 +35,29 @@ describe('how the part lies in the vise', () => {
     const best = layouts(block)[0];
     expect(best.size.map((v) => Math.round(v))).toEqual([40, 22, 15]);
   });
+
+  // You (2026-12-03, "Which side first? The engineers put the counterbore face up first on 15 of 15 such parts": "Okay go
+  // ahead"). The three plates (make_rule_parts.py): two pockets and a blind hole in the bottom, a Ø4 hole in the top.
+  const shaped = async (name: string) => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
+    return { tris, shapes: recognizeFaces(tris, faces).features };
+  };
+  it('puts the face of a through hole’s counterbore up first, though the other face reaches more of the part', async () => {
+    const { tris, shapes } = await shaped('rule-counterbore-up');
+    expect(layouts(tris)[0].side).toBe('Z-');
+    expect(layouts(tris, shapes)[0]).toMatchObject({ side: 'Z+', fits: true });
+    // The same ways of lying, one of the two faces moved up: nothing else of the list changes.
+    expect(layouts(tris, shapes).filter((l) => l.side !== 'Z+').map((l) => [l.side, l.spin, l.score])).toEqual(layouts(tris).filter((l) => l.side !== 'Z+').map((l) => [l.side, l.spin, l.score]));
+  }, 60_000);
+
+  it.each([
+    ['a counterbore over a blind hole', 'rule-counterbore-blind'],
+    ['a countersink on a through hole, no counterbore', 'rule-countersink-far'],
+  ])('is not pulled by %s: the whole list as without the shapes', async (_, name) => {
+    const { tris, shapes } = await shaped(name);
+    expect(layouts(tris, shapes)).toEqual(layouts(tris));
+    expect(layouts(tris, shapes)[0].side).toBe('Z-');
+  }, 60_000);
 
   it('excess given along the vise goes back on the model axes', () => {
     const turned = layouts(plate).find((l) => l.side === 'Z+' && l.spin)!;

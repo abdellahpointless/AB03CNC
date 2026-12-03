@@ -3,7 +3,7 @@
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
   "last_updated": "2026-12-03T00:30:00Z",
-  "next_id": 101,
+  "next_id": 102,
   "assumptions": [
     {
       "id": "A001",
@@ -364,9 +364,9 @@
       "title": "Busiest face first",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "Clamping 1 is the face with the most pockets and holes; after the turn only the face mill, plus anything only that side reaches.",
+      "assumption": "Clamping 1 is the face with the most pockets and holes; after the turn only the face mill, plus anything only that side reaches. The owner (2026-12-03, \"Okay go ahead\"): a through hole with a counterbore comes before that: clamping 1 has the counterbore's face up (the engineers: 15 of 15 such parts; hole and counterbore are made there, the drill breaking out into the stock under the part), the side with the most such counterbores. Not a counterbore over a blind hole, not a countersink. It holds where the page picks the way the part lies and where the planner picks by itself; the operator's own pick still wins.",
       "source": "Owner, 2026-11-26",
-      "validated": "2026-11-26",
+      "validated": "2026-12-03",
       "context": "Clamping order",
       "created": "2026-11-26T13:00:00Z",
       "history": [
@@ -376,6 +376,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Answered by the owner"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answer 1 of the 27-part study)"
         }
       ]
     },
@@ -900,9 +907,9 @@
       "title": "The drill for a hole",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "A hole is drilled with a drill of its own Ø (within 0.015 mm: a drawn Ø2 can read Ø2.01 from the model's facets). Failing that, the nearest smaller drill down to 0.05 mm under it (a Ø2.95 for a Ø3), or a bigger one up to 0.12 mm over it as the engineers drill (Ø3.2 holes with Ø3.3; for now, the owner: there is a limit to it), and that drill's tool says in yellow both sizes, the drill's and the drawing's. Never a smaller drill and then a mill to bring the hole to size: a hole is milled only when no drill comes that close. Drilling stays first, before the milling (the order rule).",
+      "assumption": "A hole is drilled with a drill of its own Ø (within 0.015 mm: a drawn Ø2 can read Ø2.01 from the model's facets). Failing that, the nearest smaller drill down to 0.05 mm under it (a Ø2.95 for a Ø3), never a bigger one (the owner, 2026-12-03: \"take the next drill under, never over\"; before, up to 0.12 mm over it, as the engineers drill Ø3.2 holes with Ø3.3: such a hole is now an end mill's), and that drill's tool says in yellow both sizes, the drill's and the drawing's. Never a smaller drill and then a mill to bring the hole to size: a hole is milled only when no drill comes that close. Drilling stays first, before the milling (the order rule).",
       "source": "Owner, 2026-11-27 (an answer on the hole order)",
-      "validated": "2026-11-27",
+      "validated": "2026-12-03",
       "context": "Hole drilling",
       "created": "2026-11-27T13:50:00Z",
       "history": [
@@ -926,6 +933,13 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Owner: 0.05 under, 0.12 over (Q021, Q022)"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answer 8c of the 27-part study)"
         }
       ]
     },
@@ -934,9 +948,9 @@
       "title": "Peck depth in the plastics",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "G83 pecks 4 mm in POM, PEEK and PC GF30, at most 4 x the drill's Ø (a Ø0.5 pecks 2), or the engineers' own peck where it is deeper. Aluminium, brass and the laminates (FH, EPO, RESOPAL) keep the engineers' pecks.",
+      "assumption": "G83 pecks 4 mm in POM and PEEK, at most 4 x the drill's Ø (a Ø0.5 pecks 2), or the engineers' own peck where it is deeper. Aluminium, brass and the laminates (FH, EPO, RESOPAL) keep the engineers' pecks. The owner (2026-12-03, the 27-part study): PC GF30 keeps the engineers' pecks too (its small drills peck far under 4 mm).",
       "source": "Owner, 2026-11-27 (from an engineer's program: two Ø1 holes with Q4 in POM)",
-      "validated": "2026-11-27",
+      "validated": "2026-12-03",
       "context": "Hole drilling",
       "created": "2026-11-27T13:50:00Z",
       "history": [
@@ -946,6 +960,20 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner answered"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answer 8b of the 27-part study)"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answer 8b of the 27-part study)"
         }
       ]
     },
@@ -2283,7 +2311,7 @@
       "title": "Faults found on the 27 uploaded parts and fixed",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "From the study of 27 uploaded parts against the engineers' programs (2026-12-03), each with a test part of its own: (1) a drilled hole standing in a slot's or pocket's wall no longer keeps that shape's mill off its whole circle (a small mill ran minutes on the slivers beside it): the mill runs straight across the hole's mouth, and still no end mill goes down a drilled hole (A023); (2) of two open arcs drilled before the mill (A056) whose drills would meet or leave under a fifth of the drill's Ø between them (1 mm at the most), only the first is drilled; (3) a counterbore whose ring round its drilled hole is thinner than the stock simulation's skin is milled in a later clamping too (four seats 0.5 mm wide were not cut, with the check saying 100 %), and a counterbore no tool was as wide as at its floor is named as left whatever the check's grid sees; (4) a hole drilled on across a cavity (A023) has no floor of its own and gets no flattening pass, and a through hole whose far rim is chamfered is drilled through, not short by the chamfer; (5) a wall of the part thinner than the grid the planner chooses its sides on is not stock left: no clamping more to mill it away (two clampings that cut nothing). (6) Wrong reports gone: a corner-radius mill asked for a wall under a window (a stretch counts as a rounded edge only under a round), \"3D surface left in steps\" for a drilled hole's drawn point, a drill asked for a milled bore of a Ø the shop has no drill of at any length, and a long thin end mill asked for a through cut's far end that a clamping from the other side takes or for the stock under a hole drilled through over a parallel. (7) A mill dragged before the drill whose hole its edge crosses locks the program like any unverified order (the slot's mill runs across the mouth of a hole drilled in the slot's wall: before that drill, the drill would start in a hole open on one side).",
+      "assumption": "From the study of 27 uploaded parts against the engineers' programs (2026-12-03), each with a test part of its own: (1) a drilled hole standing in a slot's or pocket's wall no longer keeps that shape's mill off its whole circle (a small mill ran minutes on the slivers beside it): the mill runs straight across the hole's mouth, and still no end mill goes down a drilled hole (A023); (2) of two open arcs drilled before the mill (A056) whose drills would meet or leave under a fifth of the drill's Ø between them (1 mm at the most), only the first is drilled; (3) a counterbore whose ring round its drilled hole is thinner than the stock simulation's skin is milled in a later clamping too (four seats 0.5 mm wide were not cut, with the check saying 100 %), and a counterbore no tool was as wide as at its floor is named as left whatever the check's grid sees; (4) a hole drilled on across a cavity (A023) has no floor of its own and gets no flattening pass, and a through hole whose far rim is chamfered is drilled through, not short by the chamfer; (5) a wall of the part thinner than the grid the planner chooses its sides on is not stock left: no clamping more to mill it away (two clampings that cut nothing). (6) Wrong reports gone: a corner-radius mill asked for a wall under a window (a stretch counts as a rounded edge only under a round), \"3D surface left in steps\" for a drilled hole's drawn point, a drill asked for a milled bore of a Ø the shop has no drill of at any length, and a long thin end mill asked for a through cut's far end that a clamping from the other side takes or for the stock under a hole drilled through over a parallel. (7) A mill dragged before the drill whose hole its edge crosses locks the program like any unverified order (the slot's mill runs across the mouth of a hole drilled in the slot's wall: before that drill, the drill would start in a hole open on one side). (8) A rest mill under ground left above it cuts down through that ground once: what one of its rings cut on its way down is gone for its next rings too (a Ø2 ran one slot from the stock's top again at every level under it, an hour on one part).",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",
@@ -2302,6 +2330,33 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "The 27 uploaded parts, 2026-12-03 (the wrong reports and the reorder lock)"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "The 27 uploaded parts, 2026-12-03 (the rest pass that ran the blank's full depth)"
+        }
+      ]
+    },
+    {
+      "id": "A101",
+      "title": "Finishing asked for part by part: deburring, the outline's lap, a seal cage's one pass",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "Three switches in the \"Walls to finish\" panel, each off unless switched on for a part, the program made again when one is switched (as Fast); with all three off a program is exactly as before. (1) Deburr edges: each clamping that mills (not one that only drills, nor a third or later one of one or two mills) ends with the 90° graver round the sharp edges of its top face (its tip 0.3 mm under the face, 0.2 mm outside the edge: a 0.1 mm break), in the clamping's one graver visit; never a chamfered or rounded edge, lettering, or a hole that clamping does not make. (2) Finish the outline, in aluminium and PC GF only: in clamping 1 the outline as the largest mill goes round it keeps the allowance of a wall picked to finish and gets one lap of the plain mill of the roughing mill's Ø at size; no pocket's or window's wall. (3) One finishing pass (trial), on a seal cage only: one finishing ring a level instead of three, the gentle cut along thin walls unchanged; whether a thin wall keeps its size so is told by measuring the first part, not by the simulation.",
+      "source": "Owner, 2026-12-03",
+      "validated": "2026-12-03",
+      "context": "CAM AI",
+      "created": "2026-12-03T00:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03"
         }
       ]
     }

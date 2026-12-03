@@ -7,7 +7,7 @@ import { catalog } from '../src/lib/cam/tools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
 import { opParts } from '../src/lib/cam/opParts';
-import { heightPart } from './heightPart';
+import { heightPart, plateWithHoles } from './heightPart';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
@@ -538,6 +538,33 @@ describe('planner rules (you, 2026-12-03)', () => {
 });
 
 /*
+ * 2026-12-03 (the study of 27 real parts, which side goes up first): a small mill under ground left at a higher level.
+ */
+describe('planner rules (the 27-part study, 2026-12-03): a rest mill under ground left above it', () => {
+  it('runs a small mill down a gap in a wall once, not from the top again at every level', async () => {
+    const r = await plan('rule-wall-notch');
+    sound(r);
+    // The notch through the X- wall (centred: X -22 to -18, Y ±4): its top 6 mm, in front of its back wall, are left to
+    // the X- clamping (square corners); under them clamping 1's small mill cuts the gap into the cavity, level by level.
+    expect(r.setups[0].side).toBe('Z+');
+    expect(r.setups.some((s) => s.side === 'X-')).toBe(true);
+    const cuts = (lo: number, hi: number) => {
+      let n = 0;
+      for (const o of r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter <= 8))
+        feedPoints(o.lines, (x, y, z) => {
+          if (x < -17 && Math.abs(y) < 5 && z > lo && z <= hi) n++;
+        });
+      return n;
+    };
+    // The band left above is still there over every ring: each level's ring started from the stock's top again, the gap's
+    // top run once for every level under it (three times its bottom). Now the first one cuts through it, the others go on.
+    const [top, low] = [cuts(-6, 0), cuts(-30.5, -24.5)];
+    expect(low).toBeGreaterThan(0);
+    expect(top).toBeLessThanOrEqual(1.5 * low);
+  }, 600_000);
+});
+
+/*
  * 2026-12-03 (the study of 27 real parts against the engineers' programs): work the engineers do not do round drilled holes.
  */
 describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
@@ -867,4 +894,169 @@ describe('planner rules (you, 2026-12-03): the end mill of a hole’s own Ø goe
     expect([drill(other, 5.4), drill(other, 7), plunge(other, 6, -18), plunge(other, 8, -3)]).toEqual([undefined, undefined, undefined, undefined]);
     expect(other.some((o) => o.kind === 'pocket' && o.tool.diameter < 8 && inHole(o, -3, 4).some((q) => q.side))).toBe(true);
   }, 900_000);
+});
+
+/*
+ * 2026-12-03 (the owner's answers to the study): finishing the operator asks for part by part, each off unless asked.
+ */
+describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', () => {
+  const all = (r: ReturnType<typeof camProgram>) => r.setups.flatMap((s) => s.ops);
+  // 40 x 40 x 15, a 36 x 36 pocket 12 deep: 2 mm walls.
+  const cage = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 2 && i < 38 && j >= 2 && j < 38 ? 3 : 15))));
+  const made = (tris: Float32Array, edits: Partial<CamInput>) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 44, 20], orient: { side: 'Z+', spin: false }, ...edits });
+
+  it('finishes a seal cage’s walls with one ring a level when asked (the trial), as gently as its three; no other part changes', () => {
+    const three = made(cage, { partType: 'sealCage' });
+    const one = made(cage, { partType: 'sealCage', oneRing: true });
+    sound(one);
+    const thin = (r: typeof one) => all(r).filter((o) => o.purpose === 'thinWalls');
+    const cuts = (r: typeof one) => thin(r).flatMap((o) => o.lines).filter((l) => /^G0?1 /.test(l)).length;
+    // The same tools finish the thin walls, in about a third of the moves (semi-finish, finish and spring pass were three).
+    expect(thin(one).map((o) => o.tool.code)).toEqual(thin(three).map((o) => o.tool.code));
+    expect(cuts(one)).toBeGreaterThan(0);
+    expect(cuts(one)).toBeLessThan(0.5 * cuts(three));
+    // As gently: the same depths a pass, the same feeds and spindle speeds along the thin walls.
+    const words = (r: typeof one, w: RegExp) => [...new Set(thin(r).flatMap((o) => o.lines).flatMap((l) => l.match(w) ?? []))].sort();
+    for (const w of [/Z-?[\d.]+/g, /F[\d.]+/g, /S\d+/g]) expect(words(one, w)).toEqual(words(three, w));
+    // Everything before the finishing is the same program.
+    const upTo = (r: typeof one) => r.setups.map((s) => s.ops.filter((o) => o.kind !== 'finish').map((o) => o.lines.join('\n')));
+    expect(upTo(one)).toEqual(upTo(three));
+    // Not asked: today's program; asked on another kind of part: nothing changes.
+    expect(made(cage, { partType: 'sealCage', oneRing: false }).code).toBe(three.code);
+    expect(made(cage, { partType: 'other', oneRing: true }).code).toBe(made(cage, { partType: 'other' }).code);
+  }, 600_000);
+
+  it('finishes the outline with one lap of the plain mill when asked, in aluminium: no pocket wall, no deeper grip; nothing in POM', () => {
+    // 60 x 40 x 12, a 20 x 10 pocket 6 deep in its top (centred: the outline at X ±30, Y ±20).
+    const plate = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 60 }, (_, i) => (i >= 20 && i < 40 && j >= 15 && j < 25 ? 6 : 12))));
+    const raw: [number, number, number] = [64, 44, 19];
+    const off = made(plate, { raw });
+    const on = made(plate, { raw, outlineLap: true });
+    sound(on);
+    expect(on.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+    // One finishing operation more, in the clamping that cuts the outline, after its roughing; every other operation as before.
+    const names = (r: typeof on) => r.setups.map((s) => s.ops.filter((o) => o.kind !== 'finish').map((o) => `${o.name} ${o.tool.code}`));
+    expect(names(on)).toEqual(names(off));
+    expect(all(off).filter((o) => o.kind === 'finish')).toEqual([]);
+    const laps = on.setups.map((s) => s.ops.filter((o) => o.kind === 'finish'));
+    expect(laps.map((l) => l.length)).toEqual([1, ...on.setups.slice(1).map(() => 0)]);
+    const lap = laps[0][0];
+    const rough = on.setups[0].ops.find((o) => o.kind === 'pocket')!;
+    expect(on.setups[0].ops.indexOf(lap)).toBeGreaterThan(on.setups[0].ops.indexOf(rough));
+    // The plain mill of the roughing mill's Ø (the shop: SFH 16 roughs, SF 16 finishes).
+    expect(lap.tool.type).toBe('SF');
+    expect(lap.tool.diameter).toBe(rough.tool.diameter);
+    // On the wall at size, all round the outside: its centre never nearer the part than its radius, and never in the pocket.
+    const pts: number[][] = [];
+    feedPoints(lap.lines, (x, y, z) => pts.push([x, y, z]));
+    const near = Math.min(...pts.map(([x, y]) => Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0))));
+    expect(near).toBeGreaterThan(lap.tool.diameter / 2 - 0.005);
+    expect(near).toBeLessThan(lap.tool.diameter / 2 + 0.005);
+    // The whole outline, down to the roughing's lowest level: there too it passes its radius off each of the four sides
+    // (the check cannot tell: 0.13 mm left on a wall is under its grid).
+    let low = Infinity;
+    feedPoints(rough.lines, (_x, _y, z) => (low = Math.min(low, z)));
+    const deep = pts.filter((q) => q[2] < low + 0.005);
+    for (const [k, half] of [[0, 30], [1, 20]]) {
+      expect(Math.min(...deep.map((q) => q[k]))).toBeCloseTo(-half - lap.tool.diameter / 2, 2);
+      expect(Math.max(...deep.map((q) => q[k]))).toBeCloseTo(half + lap.tool.diameter / 2, 2);
+    }
+    // The turned-over clamping is held as without it.
+    expect(on.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok])).toEqual(off.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok]));
+    // Not asked: today's program. POM (the engineers finish no outline there): the same program asked or not.
+    expect(made(plate, { raw, outlineLap: false }).code).toBe(off.code);
+    expect(made(plate, { raw, material: 'POM', outlineLap: true }).code).toBe(made(plate, { raw, material: 'POM' }).code);
+  }, 600_000);
+
+  it('deburrs the sharp edges round each clamping’s top face when asked, last, with the 90° graver (the shop’s ENTGRATEN: 0.3 deep, 0.2 off the edge)', () => {
+    // 60 x 40 x 12 with two Ø8 holes through (centred: the outline at X ±30, Y ±20; the holes at X ±15, Y 0).
+    const plate = plateWithHoles(60, 40, 12, [{ c: [15, 20], d: 8 }, { c: [45, 20], d: 8 }]);
+    const raw: [number, number, number] = [64, 44, 19];
+    const off = made(plate, { raw });
+    const on = made(plate, { raw, deburr: true });
+    sound(on);
+    // A 0.1 mm break of an edge the model draws sharp: within what the exact check reads as the model's own surface.
+    expect(on.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    expect(on.missing).toEqual(off.missing);
+    // One operation more a clamping, its last; every other operation as before, the part held as before.
+    const but = (r: typeof on) => r.setups.map((s) => s.ops.filter((o) => o.name !== 'ENTGRATEN').map((o) => o.lines.join('\n')));
+    expect(but(on)).toEqual(but(off));
+    expect(all(off).some((o) => o.name === 'ENTGRATEN')).toBe(false);
+    expect(on.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok])).toEqual(off.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok]));
+    expect(on.setups).toHaveLength(2);
+    for (const s of on.setups) {
+      const last = s.ops[s.ops.length - 1];
+      expect(last.name, s.side).toBe('ENTGRATEN');
+      expect(last.tool.type).toBe('ST');
+      // Round the outline and each hole's mouth: three passes, the tip 0.3 under the face.
+      expect(last.lines.filter((l) => /^G01 Z-0\.3 F/.test(l))).toHaveLength(3);
+      // 0.2 outside the outline's edge, 0.2 inside each hole's mouth, nowhere else, never deeper than 0.3.
+      let [worst, lifted, n] = [0, 0, 0];
+      feedPoints(last.lines, (x, y, z) => {
+        if (z > -0.2) return; // on its way down
+        const out = Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0));
+        const hole = Math.min(Math.hypot(x - 15, y), Math.hypot(x + 15, y));
+        worst = Math.max(worst, Math.min(Math.abs(out - 0.2), Math.abs(hole - 3.8)), -0.3 - z);
+        n++;
+        if (z > -0.299) lifted++;
+      });
+      expect(worst, s.side).toBeLessThan(0.02);
+      // The exact check (A061) lifts a stretch a few hundredths where its 0.1 mm map reads the break as a cut (the break
+      // sits at its limit): the pass runs at its depth all the same, but for short stretches.
+      expect(lifted / n, s.side).toBeLessThan(0.25);
+    }
+    // Not asked: today's program.
+    expect(made(plate, { raw, deburr: false }).code).toBe(off.code);
+    // No 90° graver in the list: asked for as a chamfer's is, nothing cut in its place.
+    const none = made(plate, { raw, deburr: true, exclude: catalog('ALU', []).filter((t) => t.type === 'ST').map((t) => t.code) });
+    expect(all(none).some((o) => o.tool.type === 'ST')).toBe(false);
+    expect(none.missing).toContainEqual(expect.objectContaining({ category: 'chanfrein', why: expect.objectContaining({ key: 'chamfer' }) }));
+  }, 600_000);
+
+  it('deburrs in the one graver visit of a clamping’s chamfers or lettering, never a chamfered edge or a letter; not in a side clamping of one or two mills', async () => {
+    const at = (o: { lines: string[] }) => {
+      const pts: number[][] = [];
+      feedPoints(o.lines, (x, y, z) => z < -0.2 && pts.push([x, y, z]));
+      return pts;
+    };
+    // Never deeper than 0.3; lifted by the exact check, where it is, by 0.05 at the most and on short stretches only.
+    const depths = (o: { lines: string[] }) => {
+      const zs = at(o).map((q) => q[2]);
+      expect(Math.min(...zs)).toBeGreaterThan(-0.3005);
+      expect(zs.filter((z) => z > -0.299).length / zs.length).toBeLessThan(0.25);
+      expect(Math.max(...zs)).toBeLessThan(-0.199);
+    };
+    // 40 x 30 x 15, its two long top edges chamfered 0.5: the chamfers, then the deburring with their graver, straight on.
+    const r = await plan('rule-chamfer-groove', { deburr: true });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const fase = ops.findIndex((o) => o.name === 'FASE');
+    expect(fase).toBeGreaterThanOrEqual(0);
+    expect(ops[fase + 1].name).toBe('ENTGRATEN');
+    expect(ops[fase + 1].tool.code).toBe(ops[fase].tool.code);
+    // Never along the two chamfered edges (Y ±14.5 to ±15): only the short ends there and the groove's rims.
+    expect(at(ops[fase + 1]).length).toBeGreaterThan(0);
+    expect(at(ops[fase + 1]).filter(([x, y]) => Math.abs(x) < 19.5 && Math.abs(y) > 14)).toEqual([]);
+    depths(ops[fase + 1]);
+    // The turned-over clamping (faced, nothing else) too; the two side clampings of two mills each not.
+    expect(r.setups.map((s) => s.ops.filter((o) => o.name === 'ENTGRATEN').length)).toEqual([1, 1, 0, 0]);
+    // 60 x 30 x 8 with "T L 1" engraved in its top (centred: X -25 to -12.2, Y ±2.5): after the engraving, same graver,
+    // and no pass round a letter's groove (0.6 wide: the graver's own cut).
+    const l = await plan('rule-lettered', { deburr: true });
+    const top = l.setups[0].ops;
+    const engraved = top.findIndex((o) => o.purpose === 'engrave');
+    expect(top[engraved + 1].name).toBe('ENTGRATEN');
+    expect(top[engraved + 1].tool.code).toBe(top[engraved].tool.code);
+    expect(at(top[engraved + 1]).filter(([x, y]) => x > -25.6 && x < -11.6 && Math.abs(y) < 3.1)).toEqual([]);
+    depths(top[engraved + 1]);
+    expect(l.check.collisions).toBe(0);
+    expect(gougeOf(l.check)).toBe(0);
+    // 40 x 30 x 20 with round bores Ø10 and Ø7 from the top, in aluminium: round their mouths too, no cut into the part.
+    const b = await plan('rule-stepped-bore', { material: 'ALU', deburr: true });
+    sound(b);
+    expect(b.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    const passes = b.setups.flatMap((s) => s.ops).filter((o) => o.name === 'ENTGRATEN');
+    expect(passes).toHaveLength(2);
+    passes.forEach(depths);
+  }, 600_000);
 });

@@ -14,7 +14,7 @@ import { recognize, type Shape } from './shapes';
 import { exactFaces, faceEdges } from './faces';
 import { chamferCorners } from './chamferCorners';
 import { toolFor, type ToolNeed } from './shapeTool';
-import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type FeatureKind } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type FeatureKind } from './recognize';
 import { bounds } from './geom';
 import { meshBrep, type Brep } from '../plan/stepBrep';
 import { pdfInfo } from '../pdfTitle';
@@ -395,11 +395,13 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     // A STEP model's shapes as the planner finds them (the same model read the same way: the same order).
     let features: ShapeRow[] | null = null;
     let corners: Prepared['corners'] = [];
+    // The shapes, for the ways it can lie too (a counterbored through hole's face first).
+    let all: Feature[] | undefined;
     try {
       if (faces) {
         post({ type: 'step', step: 'shapes' });
         const exact = exactFaces(tris, faces, brep);
-        const found = recognizeFaces(tris, faces, exact).features;
+        const found = (all = recognizeFaces(tris, faces, exact).features);
         corners = chamferCorners(exact, faceEdges(tris, faces), found);
         const box = bounds(tris);
         features = found.map((f, i) => {
@@ -414,7 +416,7 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
     const faceOf = features && faces ? new Int32Array(faces) : null;
     const info = /\.pdf$/i.test(model.name) ? await pdfInfo(model.bytes).catch(() => null) : null;
     const b = bounds(tris);
-    const list = layouts(tris);
+    const list = layouts(tris, all);
     const out = new Float32Array(tris);
     (postMessage as (m: CamMessage, transfer: Transferable[]) => void)(
       { type: 'prepared', title: info?.title ?? null, sap: info?.sap ?? null, partType: partTypeOf(info?.title), size: [0, 1, 2].map((k) => b.max[k] - b.min[k]), layouts: list, tris: out, shapes: features ? [] : recognize(out), features, faceOf, corners },

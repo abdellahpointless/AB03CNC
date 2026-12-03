@@ -3,6 +3,7 @@ import { apply, IDENTITY, mul, type Mat3 } from '../orient';
 import { SIDES, SPIN, upTurn } from './features';
 import { bounds, turnTris } from './geom';
 import { reachable } from './program';
+import { throughCounterbores, type Feature } from './recognize';
 import { OVERHANG, VISE } from '../setups';
 
 /*
@@ -30,7 +31,11 @@ export interface Layout {
   score: number;
 }
 
-export function layouts(tris: ArrayLike<number>): Layout[] {
+/** `shapes`: a STEP model's shapes (recognize.ts): the side with the most counterbores over a through hole is put first. */
+export function layouts(tris: ArrayLike<number>, shapes?: Feature[]): Layout[] {
+  // You (2026-12-03: "Okay go ahead"): that side 8 better, more than the volume term can move (6), less than a clamping more (10).
+  const bores = throughCounterbores(shapes ?? []);
+  const most = Math.max(0, ...bores.values());
   const b = bounds(tris);
   const size = [0, 1, 2].map((k) => b.max[k] - b.min[k]) as Vec;
   const centred = turnTris(tris, IDENTITY, [0, 1, 2].map((k) => -(b.min[k] + b.max[k]) / 2) as Vec);
@@ -71,7 +76,7 @@ export function layouts(tris: ArrayLike<number>): Layout[] {
       const topShare = total ? top / total : 1;
       // The jaws hold a part best by its long faces (as later setups are turned, program.ts).
       const across = s[0] < s[1] - 0.5 && s[1] <= VISE.width + OVERHANG;
-      const score = (fits ? 0 : 1000) + setups * 10 + (twoVises ? 4 : 0) + (across ? 5 : 0) + (s[2] / Math.min(s[0], s[1])) * 3 - topShare * 6;
+      const score = (fits ? 0 : 1000) + setups * 10 + (twoVises ? 4 : 0) + (across ? 5 : 0) + (s[2] / Math.min(s[0], s[1])) * 3 - topShare * 6 - (most && bores.get(side.name) === most ? 8 : 0);
       out.push({ side: side.name, spin, R, size: s, topShare, setups, twoVises, fits, score });
     }
   });

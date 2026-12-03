@@ -369,6 +369,18 @@ const cam: Translation<typeof en> = {
       clear: 'Temizle',
       hint: 'Son paso için bir duvara tıklayın, kaldırmak için yeniden tıklayın. Görünümü çevirmek için sürükleyin.',
       made: 'Yapılan program için sabit: başka duvarlar seçmek için Yeni program başlatın (⋯ menüsü).',
+      deburr: {
+        label: 'Kenarların çapağını al',
+        help: 'Frezeleme yapan her bağlama, üst yüzünün keskin kenarları boyunca 90° gravür takımıyla biter (0,1 mm kırma). Pah çizilmemiş yerde bir takım daha; bağlama başına ¼ ila ½ dk, çok delikte daha fazla.',
+      },
+      outline: {
+        label: 'Dış kontura son paso',
+        help: 'Alüminyum ve PC GF: dış konturda 0,15 mm bırakılır, ardından aynı çaptaki düz freze ölçüsünde bir tur atar. Bir takım daha; ¼ ila ¾ dk.',
+      },
+      oneRing: {
+        label: 'Tek son paso (deneme)',
+        help: 'Sızdırmazlık kafesinin duvarlarında her seviyede üç yerine tek son paso, ince duvarlarda yine yavaşça: üçte bir ila yarı yarıya daha kısa. Deneme: duvarları ilk parçada ölçün (simülasyon ölçülerini gösteremez).',
+      },
     },
     legend: { hover: 'İmlecin altındaki yüz', top: 'Bağlamanın üst yüzü', stock: 'Ham blok', finish: 'Son paso duvarları' },
     opEdit: {
