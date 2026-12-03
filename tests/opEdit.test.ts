@@ -20,6 +20,11 @@ describe('the sizes a hand may type (the editor refuses the rest, the planner ne
     expect(editInRange({ tool: { d: 8, l: 500 } })).toBe(false);
     expect(editInRange({ off: true })).toBe(true);
   });
+  it('toolpaths off: a short list of whole numbers from 0, nothing else', () => {
+    expect(editInRange({ offParts: [] })).toBe(true);
+    expect(editInRange({ offParts: [0, 3], dz: 1 })).toBe(true);
+    for (const bad of [[-1], [1.5], [Number.NaN], [10_000], ['1'], Array.from({ length: 501 }, (_, i) => i), '0', { 0: 0, length: 1 }]) expect(editInRange({ offParts: bad as unknown as number[] })).toBe(false);
+  });
 });
 
 describe('an operation moved or taken deeper by hand (you, Beta 2: item 10)', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { editOpLines } from '../src/lib/cam/opEdit';
 import { opParts, partsShown, unitsOf, withoutParts } from '../src/lib/cam/opParts';
-import { camProgram } from '../src/lib/cam/program';
+import { camProgram, editProgram } from '../src/lib/cam/program';
 import { parseToolpath, type Move } from '../src/lib/toolpath';
 import { heightPart, plateWithHoles } from './heightPart';
 
@@ -48,7 +49,8 @@ function cuts(lines: string[]): Cut[] {
 }
 const shape = (c: Cut) => JSON.stringify([c.kind, c.points, c.depth ?? null, c.feed, c.cycle]);
 /** The rapids as straight pieces [a, b]. */
-const rapidPieces = (lines: string[]) => read(lines).filter((m) => m.kind === 'rapid').flatMap((m) => m.points.slice(1).map((p, i) => [m.points[i], p]));
+const pieces = (moves: Move[]) => moves.filter((m) => m.kind === 'rapid').flatMap((m) => m.points.slice(1).map((p, i) => [m.points[i], p]));
+const rapidPieces = (lines: string[]) => pieces(read(lines));
 
 /**
  * The four properties, for these parts off: (a) every cut of the kept parts still there, identical (points, depth,
@@ -544,6 +546,49 @@ describe('a planned program of a synthetic part: every part of every operation t
     expect(seen).toBe(1);
   }, 300_000);
 
+  it('a made program with one toolpath deleted by hand: only its lines gone, the program checked again, the rest found again; every one off is the operation deleted', () => {
+    const made = camProgram(input);
+    const was = made.setups[0].ops.find((op) => opParts(op.lines, op.tool.diameter).length === 2)!;
+    const d = was.tool.diameter;
+    const [first, second] = opParts(was.lines, d);
+    const r = editProgram(input, made, { [was.key!]: { offParts: [1] } });
+    const now = runs(r).find(({ op }) => op.key === was.key)!;
+    expect(now.op.lines).toEqual(withoutParts(was.lines, d, [1]));
+    // The other operations as made, line for line.
+    for (const s of made.setups) for (const op of s.ops) if (op !== was) expect(r.setups.flatMap((x) => x.ops).find((o) => o.key === op.key)!.lines).toBe(op.lines);
+    // In the program as it goes out: that tool cuts in the first pocket only, and its tool change is still there.
+    const feeds = now.moves.filter((m) => m.kind === 'feed');
+    expect(feeds.length).toBeGreaterThan(0);
+    for (const m of feeds) for (const p of m.points) expect(p[0]).toBeLessThanOrEqual(first.box[2] + 0.05);
+    expect(second.box[0]).toBeGreaterThan(first.box[2] + d);
+    expect(r.code).toContain(was.tool.code);
+    // Checked again: nothing hit, and what the deleted toolpath would have cut is left (the page says so, the tick accepts it).
+    expect(r.check.collisions).toBe(0);
+    expect(r.check.match).toBeLessThan(made.check.match);
+    expect(r.check.pieces.some((p) => p.kind === 'left')).toBe(true);
+    // The worker's summary: the first toolpath where it is in this program, the deleted one nowhere.
+    const shown = partsShown(was.lines, d, [1], now.op.lines, now.moves)!;
+    expect(shown.length).toBe(2);
+    expect(shown[1].lines).toEqual([]);
+    for (const m of feeds) expect(shown[0].lines.some(([a, b]) => m.line >= a && m.line <= b)).toBe(true);
+    // Then the other changes by hand, on what is left.
+    const moved = editProgram(input, made, { [was.key!]: { offParts: [1], dz: 0.5 } });
+    const lifted = runs(moved).find(({ op }) => op.key === was.key)!;
+    expect(lifted.op.lines).toEqual(editOpLines(withoutParts(was.lines, d, [1]), { dz: 0.5 }));
+    expect(partsShown(was.lines, d, [1], lifted.op.lines, lifted.moves)![0].lines.length).toBeGreaterThan(0);
+    // Every toolpath off: the operation deleted, the very program its Delete makes.
+    const none = editProgram(input, made, { [was.key!]: { offParts: [1, 0] } });
+    expect(none.setups[0].ops.some((op) => op.key === was.key)).toBe(false);
+    expect(none.code).toBe(editProgram(input, made, { [was.key!]: { off: true } }).code);
+    // A toolpath it does not have, or not a number: refused like any change out of range, nothing planned.
+    expect(() => editProgram(input, made, { [was.key!]: { offParts: [2] } })).toThrow('An edit by hand out of range.');
+    expect(() => editProgram(input, made, { [was.key!]: { offParts: [0.5] } })).toThrow('An edit by hand out of range.');
+    // An operation that is one toolpath: 0 is all of it; 1 is not there.
+    const one = made.setups[0].ops.find((op) => opParts(op.lines, op.tool.diameter).length === 1)!;
+    expect(editProgram(input, made, { [one.key!]: { offParts: [0] } }).setups[0].ops.some((op) => op.key === one.key)).toBe(false);
+    expect(() => editProgram(input, made, { [one.key!]: { offParts: [1] } })).toThrow('An edit by hand out of range.');
+  }, 900_000);
+
   it('a plate’s drills: one part a hole, each proved, each found again in the program as posted (its cycles written shorter there)', () => {
     const made = camProgram({ ...input, tris: plate });
     const drills = runs(made).filter(({ op }) => op.kind === 'drill' || op.kind === 'centre');
@@ -561,5 +606,19 @@ describe('a planned program of a synthetic part: every part of every operation t
         expect([m.points[0][0], m.points[0][1]]).toEqual(shown[k].box.slice(0, 2));
       });
     }
+    // A hole out of a chain at the R plane, through the whole of it (the edit, the check, the program as it goes out):
+    // the other holes as they were, and no rapid across under the clearance height that the made program did not have.
+    const { op: was, moves: before } = drills.find(({ op }) => op.lines.filter((l) => /^G99 /.test(l)).length >= 2)!;
+    const r = editProgram({ ...input, tris: plate }, made, { [was.key!]: { offParts: [1] } });
+    const now = runs(r).find(({ op }) => op.key === was.key)!;
+    expect(now.op.lines).toEqual(withoutParts(was.lines, was.tool.diameter, [1]));
+    expect(now.op.lines).toContain('G00 Z2.');
+    const holes = (ms: Move[]) => ms.filter((m) => m.kind === 'drill').map((m) => [...m.points[0], m.depth]);
+    expect(holes(now.moves)).toEqual(holes(before).filter((_, k) => k !== 1));
+    const had = new Set(pieces(before).map((x) => JSON.stringify(x)));
+    for (const [a, b] of pieces(now.moves)) if (Math.min(a[2], b[2]) < 2 - 1e-9 && !had.has(JSON.stringify([a, b]))) expect(a[0] === b[0] && a[1] === b[1], `across under the clearance height: ${JSON.stringify([a, b])}`).toBe(true);
+    expect(r.check.collisions).toBe(0);
+    const shown = partsShown(was.lines, was.tool.diameter, [1], now.op.lines, now.moves)!;
+    expect(shown.map((p) => p.lines.length)).toEqual(shown.map((_, k) => (k === 1 ? 0 : 1)));
   }, 300_000);
 });

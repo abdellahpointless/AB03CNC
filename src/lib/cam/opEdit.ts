@@ -15,15 +15,20 @@ export interface OpEdit {
   tool?: { d: number; l: number; code?: string };
   /** Deleted by hand (item 4): its lines out of the program, and its tool change with the tool's last operation there. */
   off?: true;
+  /** You (2026-12-03): toolpaths of it deleted by hand, the others kept (opParts.ts): their numbers in the operation as
+   * made, before any other change to it. All of them is `off`. */
+  offParts?: number[];
 }
 
 /** Only sizes a hand would type (moves up to 200 mm, deeper up to 50 mm, either way; a tool up to Ø200 and 400 mm long):
- * the editor refuses the rest, the planner never takes them (editProgram). */
+ * the editor refuses the rest, the planner never takes them (editProgram). Toolpaths off: a short list of whole numbers
+ * from 0 (whether the operation has them is the planner's to say). */
 export const editInRange = (e: OpEdit) =>
   [e.dx, e.dy, e.dz].every((v) => v === undefined || (Number.isFinite(v) && Math.abs(v) <= 200)) &&
   (e.deeper === undefined || (Number.isFinite(e.deeper) && Math.abs(e.deeper) <= 50)) &&
   (!e.tool || (e.tool.d > 0 && e.tool.d <= 200 && e.tool.l > 0 && e.tool.l <= 400)) &&
-  (e.off === undefined || e.off === true);
+  (e.off === undefined || e.off === true) &&
+  (e.offParts === undefined || (Array.isArray(e.offParts) && e.offParts.length <= 500 && e.offParts.every((v) => Number.isInteger(v) && v >= 0 && v < 10_000)));
 
 /** Spindle (S) times k and feeds (F) times kf (k < 1: slower, for a bigger Ø at the same surface speed and the same feed a turn). */
 export function scaleSpeeds(lines: string[], k: number, kf = k): string[] {
