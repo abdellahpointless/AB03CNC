@@ -121,6 +121,33 @@ describe('a mill changed to one of another Ø: its path planned for it (you, 202
   }, 600_000);
 });
 
+describe('a mill changed to an end mill of the shop of another Ø (picked in the list, the page’s usual way)', () => {
+  for (const d of [8, 4])
+    it(`the machine’s Ø${d} for the pocket’s Ø6: planned with its own cutting data, its radius off the walls, nothing cut out of the part`, async () => {
+      const base = await asMade('feat-pocket-hole');
+      const from = toolOf(base, 'Z+', 'SF', 6);
+      // The machine's own of that Ø, the shortest: a tool the planner also has among its candidates.
+      const tool = catalog('POM', haasTools).filter((x) => x.type === 'SF' && Math.abs(x.diameter - d) < 0.01 && x.inMachine).sort((p, q) => p.length - q.length)[0];
+      const r = await plan('feat-pocket-hole', { swaps: [{ side: 'Z+', from: from.code, to: { code: tool.code, d: tool.diameter, l: tool.length } }] });
+      sameLayout(r, base);
+      expect(swapNotes(r)).toEqual([]);
+      const ops = opsOf(r, 'Z+');
+      expect(ops.some((o) => o.tool.code === from.code)).toBe(false);
+      const mine = ops.filter((o) => o.tool.code === tool.code);
+      expect(mine.length).toBeGreaterThan(0);
+      // The shop's tool as it is: its own number, its own cutting data (never the Ø6's), each operation once.
+      expect(mine.every((o) => o.tool.number === tool.number && o.tool.inMachine)).toBe(true);
+      expect(mine.every((o) => o.cut.ae === cutData(tool, 'pocket', 'POM').ae)).toBe(true);
+      expect(new Set(mine.map((o) => o.lines.join('\n'))).size).toBe(mine.length);
+      const inside = mine.flatMap(points).filter((p) => p[2] < -0.01);
+      expect(inside.length).toBeGreaterThan(100);
+      expect(Math.min(...inside.map((p) => offWall(p[0], p[1])))).toBeGreaterThanOrEqual(d / 2 - 0.02 - 1e-3);
+      expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+      expect(r.check.collisions).toBe(0);
+      expect(gougeOf(r.check)).toBe(0);
+    }, 600_000);
+});
+
 describe('a drill changed to a drill of another Ø: the same holes, drilled at its own Ø', () => {
   // The through hole: 20 mm of part, the drill's point 0.3 x its Ø and half a mm past it.
   for (const d of [8, 5])
