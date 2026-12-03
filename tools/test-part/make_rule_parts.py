@@ -75,9 +75,24 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-thin-rim   30 x 19 x 16. A pocket 29.5 x 18.5, 5 deep, in the top (corners R4): a rim 0.25 thick all round it.
                   With the blank 4 mm wider, the rim's long walls lie between two rows of the 0.35 mm samples the planner
                   chooses its sides on (no sample in them): they are the part, not stock left for a side clamping.
+  rule-window-sill 40 x 24 x 12. A notch 20 wide, 10 deep in from its Y+ face, through its height (two arms); the arms'
+                  ends 3 mm lower over their last 3 mm, the inner edge of each lowered end rounded R2 (3 mm long, upright
+                  from Y+). In the notch's back wall a window 10 x 3 (R1), 3 deep, its sill 0.5 mm over the rounds' axes:
+                  the wall under it has no rounded edge, and the rounds are too short for a corner-radius mill's pass.
+  rule-drill-points 40 x 20 x 16. Two blind holes Ø6, 10 deep, from the top, each drawn with a 118° drill point (X 8
+                  and 18, Y 10), and the top's X+ Y+ corner cut off by a face sloping to all three axes (12 along X, 6
+                  along Y, 4 down): the points are the drill's own shape, the sloped face a 3D surface (45 mm²).
+  rule-side-window 40 x 30 x 20. A window 2.2 wide, 8.2 high with round ends (Y 15, Z 10) through its 40 mm along X:
+                  deeper than the Ø2 mills reach from one end, so a clamping from the other end takes its far end.
+  rule-thin-through 30 x 20 x 12. A slot 0.6 wide, 6 long (X 12 to 18, Y 10), through its 12 mm: narrower than any end
+                  mill, open to both clampings and cut by neither (43 mm³ no tool reaches).
+  rule-holes-over-parallel 30 x 20 x 12. Four Ø1.8 holes through, 3 mm in from the Y- face (X 6, 12, 18, 24), each with a
+                  counterbore Ø4, 1.5 deep, from the bottom: drilled in the turned-over clamping over a parallel (the
+                  drill's point 0.95 mm into it), their full Ø through the part.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
+import math
 import sys
 from pathlib import Path
 from build123d import Align, Axis, Box, BuildSketch, Circle, Cone, Cylinder, GeomType, Locations, Plane, Pos, Rectangle, Rot, chamfer, export_step, extrude, fillet, Unit
@@ -236,6 +251,38 @@ def far_chamfer_hole():
     return chamfer(rim, length=0.2)
 
 
+def window_sill():
+    p = Box(40, 24, 12, align=LO) - Pos(10, 14, 0) * Box(20, 10, 12, align=LO) - Pos(0, 21, 8) * Box(40, 3, 4, align=LO)
+    p = fillet([x for x in p.edges().filter_by(Axis.Y) if abs(x.center().Z - 8) < 1e-6 and min(abs(x.center().X - 10), abs(x.center().X - 30)) < 1e-6], radius=2)
+    return p - Pos(15, 11, 6.5) * fillet(Box(10, 3, 3, align=LO).edges().filter_by(Axis.Y), radius=1)
+
+
+def drill_points():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    tip = 3 / math.tan(math.radians(59))
+    hole = Pos(0, 0, tip) * Cylinder(3, 10, align=up) + Cone(0, 3, tip, align=up)
+    p = Box(40, 20, 16, align=LO) - Pos(8, 10, 6 - tip) * hole - Pos(18, 10, 6 - tip) * hole
+    return p - Plane(origin=(28, 20, 16), z_dir=(1, 2, 3)) * Box(60, 60, 30, align=up)
+
+
+def side_window():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    slot = Box(6, 2.2, 40, align=up) + Pos(-3, 0, 0) * Cylinder(1.1, 40, align=up) + Pos(3, 0, 0) * Cylinder(1.1, 40, align=up)
+    return Box(40, 30, 20, align=LO) - Pos(0, 15, 10) * Rot(0, 90, 0) * slot
+
+
+def thin_through():
+    return Box(30, 20, 12, align=LO) - Pos(15, 10, 0) * Box(6, 0.6, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def holes_over_parallel():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    p = Box(30, 20, 12, align=LO)
+    for x in (6, 12, 18, 24):
+        p -= Pos(x, 3, 0) * Cylinder(0.9, 12, align=up) + Pos(x, 3, 0) * Cylinder(2, 1.5, align=up)
+    return p
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -283,7 +330,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

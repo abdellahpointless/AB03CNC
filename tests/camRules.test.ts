@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
 import { camProgram, gougeOf, unreachedChamfers, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
+import { catalog } from '../src/lib/cam/tools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
 import { heightPart } from './heightPart';
@@ -392,6 +393,72 @@ describe('planner rules (you, 2026-12-03)', () => {
     const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 16);
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
+  }, 600_000);
+
+  it('takes the wall under a window for no rounded edge: no corner-radius mill asked for it, none run along it', async () => {
+    const r = await plan('rule-window-sill');
+    sound(r);
+    // The window's sill is 0.5 mm over the axes of the two R2 rounds: the wall under it has nothing just inside it at
+    // the rounds' height and read as an edge rounded R2 along 10 mm. The rounds themselves are 3 mm long: no pass.
+    expect(r.missing.filter((m) => m.category === 'fraise rayon')).toEqual([]);
+    const udm = { id: 'r2', number: 98, category: 'fraise rayon' as const, description: 'Fraise rayon R2', diameter: 10, length: 30 };
+    const withMill = await plan('rule-window-sill', { tools: [...haasTools, udm] });
+    sound(withMill);
+    expect(withMill.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'round')).toEqual([]);
+  }, 600_000);
+
+  it('counts a drilled hole’s drawn point as no 3D surface: the note names the sloped face only', async () => {
+    const r = await plan('rule-drill-points');
+    sound(r);
+    // Two Ø6 holes drawn with a 118° point (their cones 32 mm² each, counted too: 108) and a corner cut off by a face
+    // sloping to all three axes (45 mm²): a 3D surface, still said.
+    expect(r.setups[0].ops.some((o) => o.purpose === 'drill' && o.tool.diameter === 6)).toBe(true);
+    const said = r.notes.filter((n) => n.key === 'surface');
+    expect(said.map((n) => n.side)).toEqual(['Z+']);
+    expect(said[0].mm2).toBeGreaterThan(40);
+    expect(said[0].mm2).toBeLessThan(50);
+  }, 600_000);
+
+  it('asks for no drill of a Ø the shop has none of for a bore it mills; a drill the operator does not have is still asked for', async () => {
+    // A Ø16 bore: the shop's list has no drill near that Ø at any length. Milled as before, nothing asked.
+    const r = await plan('rule-open-bore', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill')).toBe(false);
+    expect(r.missing.filter((m) => m.category === 'foret')).toEqual([]);
+    // Ø7 bores, the shop's Ø7 drills struck off: milled too, and that drill is asked for (it would drill them).
+    const sevens = catalog('ALU', haasTools).filter((t) => t.type === 'SB' && t.diameter === 7).map((t) => t.code);
+    expect(sevens.length).toBeGreaterThan(0);
+    const without = await plan('rule-stepped-bore', { material: 'ALU', exclude: sevens });
+    expect(without.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill' && o.tool.diameter === 7)).toBe(false);
+    expect(without.missing.find((m) => m.category === 'foret' && m.diameter === 7)?.why.key).toBe('holeMilled');
+  }, 600_000);
+
+  it('asks for a thin mill for a through window’s far end only when no clamping comes from its other end', async () => {
+    // A window 2.2 wide through 40 mm along X: the Ø2 mill stops short from X+; a clamping added from X- takes the rest.
+    const r = await plan('rule-side-window', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+', 'X-']);
+    expect(r.missing).toEqual([]);
+    // Three clampings asked: none from X-, the far end stays, and the mill that would reach it is asked for.
+    const three = await plan('rule-side-window', { material: 'ALU', setupCount: 3 });
+    expect(three.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
+    expect(three.missing.filter((m) => m.why.key === 'narrow')).toHaveLength(1);
+  }, 600_000);
+
+  it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {
+    const r = await plan('rule-thin-through', { material: 'ALU' });
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    // 0.6 wide, 6 long, through 12 mm: open to the turned-over clamping too, whose grid is blind to so thin a slot.
+    expect(r.missing.filter((m) => m.why.key === 'narrow')).toHaveLength(1);
+  }, 600_000);
+
+  it('asks for no thin mill for holes drilled through over a parallel: under the part only the drill’s point is left', async () => {
+    const r = await plan('rule-holes-over-parallel', { material: 'ALU' });
+    sound(r);
+    // The turned-over clamping drills the four Ø1.8 holes from their counterbores, the point 0.95 mm into the parallel.
+    const drill = r.setups[1].ops.find((o) => o.purpose === 'drill' && o.tool.diameter === 1.8)!;
+    expect(reach(drill)[2]).toBeCloseTo(-12.95, 2);
+    expect(r.missing).toEqual([]);
   }, 600_000);
 
   it.each(['ALU', 'POM'])('mills a counterbore 0.5 mm wider than its drilled hole in a side clamping: its ring is under the grid’s skin (%s)', async (material) => {

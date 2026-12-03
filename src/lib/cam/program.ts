@@ -20,7 +20,7 @@ import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, typ
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
 import { clearOps, cutsInto, feedPoints, profileOf } from './depthCheck';
-import { catalog, cutData, DEFAULT_LIMITS, FAMILY, handCode, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
+import { catalog, cutData, DEFAULT_LIMITS, FAMILY, handCode, knowledge, LIBRARY, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
 import type { PartType } from './partType';
@@ -1343,11 +1343,16 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
   }
   return [...groups.values()].map((g) => {
     const tops = slice(P, g.top - 0.26 * g.r);
+    // The rounds seen from above, with the blends at their height that are no cylinder (a round along an arc, a corner's):
+    // a stretch of wall is a rounded edge only under one. A window's sill at their height has nothing just inside the
+    // wall either (a corner-rounding mill was asked for the wall under one, the part's own rounds too short for a pass).
+    const lid = [...g.faces, ...exact.filter((e) => e.kind === 'other' && e.tris.every((q) => [2, 5, 8].every((c) => P[q * 9 + c] > g.top - g.r - 0.01 && P[q * 9 + c] < g.top + 0.01)))].flatMap((e) => e.tris.map((q): P2[] => [[P[q * 9], P[q * 9 + 1]], [P[q * 9 + 3], P[q * 9 + 4]], [P[q * 9 + 6], P[q * 9 + 7]]]));
+    const under = (q: P2) => lid.some((tri) => inside([tri], q) !== 0);
     const loops: P2[][] = [];
     const runs: P2[][] = [];
     for (const ring of slice(P, g.top - g.r - 0.05)) {
       // Every mm round the wall (on it), and whether the edge over it is rounded there.
-      const samples: { p: P2; ok: boolean }[] = [];
+      const samples: { p: P2; q: P2; ok: boolean }[] = [];
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -1356,7 +1361,8 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
         const [nx, ny] = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
         for (let s = Math.min(0.5, L / 2); s < L; s += 1) {
           const p: P2 = [a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L];
-          samples.push({ p, ok: inside(tops, [p[0] - nx * 0.26 * g.r, p[1] - ny * 0.26 * g.r]) === 0 });
+          const q: P2 = [p[0] - nx * 0.26 * g.r, p[1] - ny * 0.26 * g.r];
+          samples.push({ p, q, ok: inside(tops, q) === 0 });
         }
       });
       const bad = samples.filter((x) => !x.ok).length;
@@ -1389,7 +1395,7 @@ function roundedLoops(P: Float32Array, exact: ExactFace[], R: Mat3, t: Vec, done
         });
       };
       for (const x of [...order, order[0]]) {
-        if (x.ok) cur.push(x.p);
+        if (x.ok && under(x.q)) cur.push(x.p);
         else {
           keep(cur);
           cur = [];
@@ -2928,6 +2934,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
   };
 
+  // A later clamping's narrow rest open to its opposite side (a through window's far end past its mills): the mill is asked
+  // for at the end, only when no clamping came from that side (one planned later, or added for what is left, cuts it).
+  const farEnds: { side: string; need: Need }[] = [];
+
   // The model centred on its box.
   const b0 = bounds(input.tris);
   const c0: Vec = [0, 1, 2].map((k) => -(b0.min[k] + b0.max[k]) / 2) as Vec;
@@ -3844,9 +3854,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (d !== own) handHoles.add(h);
         drilled.set(k, rest);
       } else {
-        // No drill: milled when an end mill fits (slower); the drill is listed either way.
+        // No drill: milled when an end mill fits (slower). The drill is listed where the shop's list has one of that Ø (too
+        // short for this hole, or one the operator does not have); a Ø the shop has no drill of at any length (a Ø16
+        // bore) is an end mill's work and nothing is asked: its engineers neither have nor ask for such a drill.
         const millable = mills.length && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
-        needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
+        const D = h.r * 2;
+        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + 0.12);
+        if (!millable || owned) needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
         if (!millable) {
           keepHoles.push(h);
           drilled.set(k, 0);
@@ -4178,6 +4192,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     let narrow = 0;
     let narrowDepth = 0;
+    let far = 0;
+    let farDepth = 0;
     let zAbove = Math.max(millTop, 0);
     // Each level's ground and what each end mill took of it. The mills run largest first, each
     // top down: one coming to a level can meet, above it, ground a smaller one takes there later.
@@ -4477,13 +4493,23 @@ function planFor(input: CamInput, vertical: number): CamResult {
           todo = past;
         }
       }
-      // What no end mill here could reach: listed once it adds up to more than slivers.
-      if (area(todo) > 0.5) {
-        narrow += area(todo) * (levelTop - z);
-        narrowDepth = Math.max(narrowDepth, -z);
+      // What no end mill here could reach: listed once it adds up to more than slivers. Not, under the part's bottom, a
+      // hole drilled through it (only its drill's point is left there, never cleaned: above).
+      const rest = z < -H - 1e-6 && area(todo) > 0.5 ? difference(todo, drilledHere.filter((x) => x.z < -H).map((x) => circle(x.h.c, x.tool.diameter / 2 + 0.15))) : todo;
+      if (area(rest) > 0.5) {
+        // With nothing of the part under it and no clamping from the opposite side yet, it is that side's (farEnds). Only
+        // what is seen through the grid's skin, as that clamping will see it: the first clamping's rest, at its true width,
+        // can be too thin for a later one's grid, and is asked for here as before.
+        const open = !left.skin || setups.some((st) => st.side === oppName) ? 0 : z < -H - 1e-6 ? area(rest) : area(difference(rest, belowOf(z)));
+        far += open * (levelTop - z);
+        if (open > 0.5) farDepth = Math.max(farDepth, -z);
+        narrow += (area(rest) - open) * (levelTop - z);
+        if (area(rest) - open > 0.5) narrowDepth = Math.max(narrowDepth, -z);
       }
     }
-    if (narrow > 5) needOnce({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(narrowDepth + 2), why: { key: 'narrow', mm3: Math.round(narrow) } });
+    const thinMill = (mm3: number, depth: number): Need => ({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(depth + 2), why: { key: 'narrow', mm3: Math.round(mm3) } });
+    if (narrow > 5) needOnce(thinMill(narrow, narrowDepth));
+    if (far > 0 && narrow + far > 5) farEnds.push({ side: oppName, need: thinMill(narrow + far, Math.max(narrowDepth, farDepth)) });
     // A053 (you, 2026-11-30): one rest mill a clamping, not one a level: planned again once with the smallest any level
     // needed (the operator prepares one tool, not three of sizes in between).
     // Where the smallest cannot cut every level the others come back for those: when that saves no tool, planned the
@@ -4966,9 +4992,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const thinLevels = [...perTool.values()].flat().filter((w) => w.thin && area(w.thin) > 0.5);
       if (thinLevels.length) zones.push({ kind: 'thinWall', loops: union(thinLevels.flatMap((w) => w.thin!)), lo: Math.min(...thinLevels.map((w) => w.z)), hi: Math.max(...thinLevels.map((w) => w.above)) });
     }
-    // Less the rounded loops the corner-rounding mill finished (their facets counted as 3D surface).
+    // Less the rounded loops the corner-rounding mill finished (their facets counted as 3D surface), and the drawn points
+    // of the model's holes: a point is the drill's own shape, seen from the hole's side and half of it from the sides
+    // across (two Ø6 points said 63 mm² of "3D surface" more).
     let freeform = f.freeform;
-    for (const k of roundTris) {
+    const pointTris = (shapes ?? []).filter((x) => x.point !== undefined).flatMap((x) => x.faces).flatMap((id) => exact!.filter((e) => e.id === id && e.kind === 'cone').flatMap((e) => e.tris));
+    for (const k of new Set([...roundTris, ...pointTris])) {
       const [u, v] = [[P[k * 9 + 3] - P[k * 9], P[k * 9 + 4] - P[k * 9 + 1], P[k * 9 + 5] - P[k * 9 + 2]], [P[k * 9 + 6] - P[k * 9], P[k * 9 + 7] - P[k * 9 + 1], P[k * 9 + 8] - P[k * 9 + 2]]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       const len = Math.hypot(n[0], n[1], n[2]);
@@ -5205,6 +5234,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       h.number = n;
     }
   }
+  for (const f of farEnds) if (!setups.some((st) => st.side === f.side)) needOnce(f.need);
   // You (2026-12-01): the clampings asked are made, or the operator is asked (fewer needed: N anyway, or those?) or told
   // (asked again for N, a side had nothing left to cut: the blank has no stock that side).
   if (count && setups.length < count) notes.push({ key: input.setupForce ? 'setupsShort' : 'setupsFewer', count, used: setups.length });
