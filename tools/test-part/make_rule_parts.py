@@ -89,6 +89,21 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-holes-over-parallel 30 x 20 x 12. Four Ø1.8 holes through, 3 mm in from the Y- face (X 6, 12, 18, 24), each with a
                   counterbore Ø4, 1.5 deep, from the bottom: drilled in the turned-over clamping over a parallel (the
                   drill's point 0.95 mm into it), their full Ø through the part.
+  rule-slot-ends  30 x 20 x 10. Two blind slots with round ends from the top: one 4.5 wide, 6 deep (its ends' axes at
+                  X 8 and 22, Y 13), one 1 wide, 4 deep (X 10 and 16, Y 5). The shop has a Ø4.5 and a Ø1 drill: each
+                  round end is drilled at its own Ø before its slot is milled (Ø1 is the smallest drill: none under it).
+  rule-plunged-jaw  56 x 24 x 16. From the top two Ø8 counterbores 12 deep, each over a Ø3 hole through, along X: one
+                  closed (X 14, Y 12), one breaking out of the Y+ face by 0.5 mm (X 42, Y 20.5). Turned over, they are the
+                  second clamping's, their floors under its jaw tops: the open one's end mill would go down into the jaw.
+  rule-plunged-bores 56 x 24 x 16. Along Y 12 from the top: a counterbore Ø8, 5 deep, over a Ø3 hole through (X 9); a
+                  flat-bottomed blind hole Ø4, 10 deep (X 21); a counterbore Ø7, 5 deep, over a Ø3 hole through (X 32:
+                  the shop has no Ø7 end mill); a flat-bottomed blind hole Ø4.5, 8 deep (X 43: a Ø4.5 drill, no Ø4.5
+                  end mill); a flat-bottomed blind hole Ø3, 8 deep (X 51: a pin's Ø on a pin plate, drilled Ø2.96 there).
+                  And a counterbore Ø8, 5 deep, over a Ø3 hole through at X 43, Y 20.5: it breaks out of the Y+ face
+                  by 0.5 mm (open at the part's edge).
+  rule-pin-plate  60 x 40 x 12. Four holes through along Y 20: Ø6 (X 12), Ø8 (X 27), Ø3 (X 41) and Ø10 (X 51). On a pin
+                  plate the Ø6 and the Ø8 are fit holes (a pilot drill, then the end mill of their Ø straight down it), the
+                  Ø3 its pin hole and the Ø10 a plain drilled hole; on any other part each takes its own drill.
   rule-wall-notch 44 x 30 x 30. A cavity 30 x 22, 24 deep, from the bottom (a 6 mm top, walls 4 thick); a notch 8 wide
                   through the X- wall over its whole height: in the top 6 mm it has a back wall with two square corners
                   (a clamping facing X- makes them), under that it is a gap in the wall into the cavity. Three ledges 1 mm
@@ -295,6 +310,37 @@ def holes_over_parallel():
     return p
 
 
+def slot_ends():
+    def slot(x0, x1, y, w, depth):
+        with BuildSketch(Plane.XY.offset(10)) as s:
+            with Locations(((x0 + x1) / 2, y)):
+                Rectangle(x1 - x0, w)
+            with Locations((x0, y), (x1, y)):
+                Circle(w / 2)
+        return extrude(s.sketch, amount=-depth)
+    return Box(30, 20, 10, align=LO) - slot(8, 22, 13, 4.5, 6) - slot(10, 16, 5, 1, 4)
+
+
+def plunged_bores():
+    def down(x, d, depth, y=12):
+        return Pos(x, y, 16 - depth) * Cylinder(d / 2, depth, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    p = Box(56, 24, 16, align=LO) - down(9, 8, 5) - down(9, 3, 16) - down(21, 4, 10) - down(32, 7, 5) - down(32, 3, 16)
+    return p - down(43, 4.5, 8) - down(51, 3, 8) - down(43, 8, 5, 20.5) - down(43, 3, 16, 20.5)
+
+
+def plunged_jaw():
+    def down(x, y, d, depth):
+        return Pos(x, y, 16 - depth) * Cylinder(d / 2, depth, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return Box(56, 24, 16, align=LO) - down(14, 12, 8, 14) - down(14, 12, 3, 16) - down(42, 20.5, 8, 14) - down(42, 20.5, 3, 16)
+
+
+def pin_plate():
+    p = Box(60, 40, 12, align=LO)
+    for x, d in ((12, 6), (27, 8), (41, 3), (51, 10)):
+        p -= Pos(x, 20, 0) * Cylinder(d / 2, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return p
+
+
 def wall_notch():
     p = Box(44, 30, 30, align=LO) - Pos(4, 4, 0) * Box(30, 22, 24, align=LO) - Pos(0, 11, 0) * Box(4, 8, 30, align=LO)
     for k in (1, 2, 3):
@@ -356,7 +402,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel), ('rule-wall-notch', wall_notch), ('rule-counterbore-up', lambda: first_side('through')), ('rule-counterbore-blind', lambda: first_side('blind')), ('rule-countersink-far', lambda: first_side('countersink'))):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel), ('rule-slot-ends', slot_ends), ('rule-plunged-bores', plunged_bores), ('rule-plunged-jaw', plunged_jaw), ('rule-pin-plate', pin_plate), ('rule-wall-notch', wall_notch), ('rule-counterbore-up', lambda: first_side('through')), ('rule-counterbore-blind', lambda: first_side('blind')), ('rule-countersink-far', lambda: first_side('countersink'))):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

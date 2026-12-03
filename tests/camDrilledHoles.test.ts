@@ -7,21 +7,21 @@ import { haasTools } from '../src/lib/defaultTools';
 // You: no end mill in a hole a drill already made (drilled at its own Ø): not to mill it again. A flat bottom is
 // flattened after the drill (you, 2026-12-01: the operator removes that operation to leave the point). A counterbore is made by an end mill, no drill of its Ø, after its smaller hole is drilled.
 
-/** The mills' feed points inside a hole (the mill wholly in it), per hole, in clamping `i`. */
+/** The mills' feed points inside a hole (the mill wholly in it; one of the hole's own Ø on its axis), per hole, in clamping `i`. */
 function millsIn(s: CamSetup, holes: { c: [number, number]; d: number }[]) {
   // The plate's middle is X0 Y0 in clamping 1 (held as it is, centred), as in the tolerance tests.
   return holes.map((h) =>
     s.ops
       .filter((o) => o.kind !== 'drill' && o.kind !== 'face')
-      .flatMap((o) =>
-        o.lines.flatMap((l) => {
-          const x = l.match(/X(-?[\d.]+)/);
-          const y = l.match(/Y(-?[\d.]+)/);
-          const z = l.match(/Z(-?[\d.]+)/);
-          if (!/^G0?[123]/.test(l) || !x || !y || !z || Number(z[1]) > -0.1) return [];
-          return Math.hypot(Number(x[1]) - h.c[0], Number(y[1]) - h.c[1]) < h.d / 2 - o.tool.diameter / 2 + 0.05 && o.tool.diameter < h.d ? [`${o.name} ${l}`] : [];
-        }),
-      ),
+      .flatMap((o) => {
+        // The position is modal: a feed straight down writes only its Z (then given with the line, for the depth checks).
+        let [x, y, z] = [NaN, NaN, NaN];
+        return o.lines.flatMap((l) => {
+          [x, y, z] = ['X', 'Y', 'Z'].map((a, k) => Number(l.match(new RegExp(`${a}(-?[\\d.]+)`))?.[1] ?? [x, y, z][k]));
+          if (!/^G0?[123]/.test(l) || !(z <= -0.1)) return [];
+          return Math.hypot(x - h.c[0], y - h.c[1]) < h.d / 2 - o.tool.diameter / 2 + 0.05 && o.tool.diameter <= h.d + 0.015 ? [`${o.name} ${/Z-?[\d.]/.test(l) ? l : `${l} Z${z}`}`] : [];
+        });
+      }),
   );
 }
 
@@ -50,12 +50,14 @@ describe('a hole a drill made', () => {
   }, 600_000);
 
   it('flattens a flat-bottomed blind hole\'s bottom with an end mill after the drill (you, 2026-12-01), never under it', () => {
-    // A Ø1.5 hole 6 deep, drawn flat: the Ø1.5 drill's tip at its bottom, then a smaller end mill takes the point.
+    // A Ø1.5 hole 6 deep, drawn flat: the Ø1.5 drill's tip at its bottom, then an end mill takes the point: the Ø1.5 one
+    // straight down (you, 2026-12-03: the hole's own Ø when the shop has that mill; it was a smaller one going round).
     const tris = plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 1.5, depth: 6, point: false });
     const r = camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 17.5], orient: { side: 'Z+', spin: false } });
     expect(r.setups[0].ops.some((o) => o.kind === 'drill' && o.purpose === 'drill' && o.tool.diameter === 1.5)).toBe(true);
     const [inHole] = millsIn(r.setups[0], [{ c: [0, 0], d: 1.5 }]);
     expect(inHole.length).toBeGreaterThan(0);
+    expect(r.setups[0].ops.find((o) => o.purpose === 'flatten')!.tool.diameter).toBe(1.5);
     expect(Math.min(...inHole.map((l) => Number(l.match(/Z(-?[\d.]+)/)![1])))).toBeGreaterThanOrEqual(-6.001);
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
   }, 600_000);

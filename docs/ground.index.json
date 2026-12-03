@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-03T00:30:00Z",
+  "last_updated": "2026-12-03T16:00:00Z",
   "next_id": 102,
   "assumptions": [
     {
@@ -478,9 +478,9 @@
       "title": "A drilled hole is not milled again",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "No end mill in a hole its drill made (no re-milling, no point cleaning under the part; a plain flat-bottomed blind hole's point flattened after the drill, in an operation of its own the operator removes to leave it: owner, 2026-12-01); a counterbore is milled after its smaller hole is drilled; a blind hole open on down in the model is drilled to where it closes (or through).",
+      "assumption": "No end mill in a hole its drill made (no re-milling, no point cleaning under the part; a plain flat-bottomed blind hole's point flattened after the drill, in an operation of its own the operator removes to leave it: owner, 2026-12-01); a counterbore is milled after its smaller hole is drilled; a blind hole open on down in the model is drilled to where it closes (or through). The owner (2026-12-03, \"do as you recommend\"): in aluminium and PC GF too, the end mill of a hole's own Ø goes straight down onto a hole drilled under its centre, nothing sideways: a counterbore's mill onto its smaller hole (drilled past the seat, at least a third of the mill's Ø; never one open onto a held face under the jaw tops, where the mill would reach the jaw: the levels make that one), a flat floor's mill down the hole its drill of the same Ø made (before, a smaller mill went round it). A plain end mill, never a roughing one, Ø8 at the most. That mill locks Download and Send when its hole is no longer drilled before it (the drill moved, deleted or changed to a thinner one, or its toolpath deleted). A flat bore with no mill of its Ø keeps its drill and the largest mill under it.",
       "source": "Owner, 2026-11-26",
-      "validated": "2026-11-26",
+      "validated": "2026-12-03",
       "context": "Planner (holes)",
       "created": "2026-11-26T20:00:00Z",
       "history": [
@@ -504,6 +504,13 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-01: the mill may flatten the bottom, the user removes that operation if he wants"
+        },
+        {
+          "date": "2026-12-03T16:00:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answers 2, 4 and 8 of the 27-part study)"
         }
       ]
     },
@@ -1404,9 +1411,9 @@
       "title": "Open arcs drilled first",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured.",
+      "assumption": "An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured. The owner (2026-12-03, \"okay\"): the drill of the arc's own Ø first (within 0.015 mm: the drilled circle is then the wall), the largest under it only where the shop has none that reaches; and under it at a short slot's end whose other end is that close (an own-Ø drill there left the mill going straight down beside the drilled hole at the other end).",
       "source": "Owner, 2026-11-30",
-      "validated": "2026-11-30",
+      "validated": "2026-12-03",
       "context": "Planner, shape engine, measure tool",
       "created": "2026-11-30T12:00:00Z",
       "history": [
@@ -1421,6 +1428,13 @@
           "date": "2026-11-30T18:00:00Z",
           "action": "refined",
           "note": "As built: the largest drill under the arc's Ø; closed holes keep A036."
+        },
+        {
+          "date": "2026-12-03T16:00:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answers 2, 4 and 8 of the 27-part study)"
         }
       ]
     },
@@ -1636,9 +1650,9 @@
       "title": "Holes of Ø2 and up: a drill up to 0.1 mm under",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled.",
+      "assumption": "A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled. Pin plates (the owner, 2026-12-03, \"do as you recommend\", built on the condition that they are fit holes): a closed Ø6 or Ø8 through hole not over a jaw gets a pilot drill (the largest of 0.68 to 0.9 x its Ø), then the end mill of its Ø straight down it, its flat end 0.5 mm under the part, where both end in the stock; else as above.",
       "source": "Owner, 2026-12-01 (an uploaded part whose holes were milled)",
-      "validated": "2026-12-01",
+      "validated": "2026-12-03",
       "context": "CAM AI",
       "created": "2026-12-01T18:00:00Z",
       "history": [
@@ -1648,6 +1662,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-01 (an uploaded part whose holes were milled)"
+        },
+        {
+          "date": "2026-12-03T16:00:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03 (answers 2, 4 and 8 of the 27-part study)"
         }
       ]
     },

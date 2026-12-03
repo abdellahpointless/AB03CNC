@@ -156,7 +156,8 @@ export function feedPoints(lines: string[], each: (x: number, y: number, z: numb
     }
     const [nx, ny, nz] = [num(l, 'X') ?? x, num(l, 'Y') ?? y, num(l, 'Z') ?? z];
     if (cycle && (num(l, 'X') !== undefined || num(l, 'Y') !== undefined || gs.some((g) => g >= 73 && g <= 83))) {
-      if (num(l, 'Z') !== undefined && gs.some((g) => g >= 73 && g <= 83)) cycle.z = num(l, 'Z')!;
+      // A hole's own Z (the planner's spot drilling gives each hole its own) is the cycle's depth from there on.
+      if (num(l, 'Z') !== undefined) cycle.z = num(l, 'Z')!;
       [x, y] = [nx, ny];
       if (Number.isFinite(cycle.z)) each(x, y, cycle.z, li);
       return;
@@ -278,6 +279,9 @@ export function liftClear(lines: string[], f: Field, tool: CamOp['tool'], accept
     const [nx, ny, nz] = [num(l, 'X') ?? x, num(l, 'Y') ?? y, num(l, 'Z') ?? z];
     if (cycle && (hasXY || drillCode)) {
       [x, y] = [nx, ny];
+      // A hole's own Z is the cycle's depth from there on (read at the first hole's, a Ø1 hole's spot drilling written
+      // 0.4 deep after a Ø2 hole's at 0.8 was "lifted" to 0.57: deeper than written, into its rim).
+      if (num(l, 'Z') !== undefined) cycle.z = num(l, 'Z')!;
       const ok = Number.isFinite(cycle.z) ? clearZ(x, y, cycle.z) : cycle.z;
       if (ok > cycle.z + 1e-9) {
         // This hole only as deep as the drill clears; a later one with no Z of its own back to the cycle's depth.
