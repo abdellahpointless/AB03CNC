@@ -3512,9 +3512,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // A blind hole CAD draws with a drill point (its middle open under where the wall ends, no smaller hole on
       // from there, and solid 0.75 r off its middle at that height, under a point's cone: not a cross hole or a
       // cavity): drilled to that point, 0.3 x its Ø lower, as the engineers do (the study's E3).
+      // You (2026-12-03, a drill's shape left in a bore): a point starts as wide as the hole. Just under where the wall
+      // ends (0.1 r: a cone of 90° to 140° is 0.7 r wide or more there) the middle is open 0.35 r round; a narrow hole or
+      // slot going on from a flat floor is not (four pin holes each over a 1 mm slot were drilled past their floors).
       const pointedAt = (g: Hole) => {
         const under = slice(P, g.bottom - 0.3 * g.r);
-        return inside(under, g.c) === 0 && [[1, 0], [0, 1], [-1, 0], [0, -1]].every(([dx, dy]) => inside(under, [g.c[0] + 0.75 * g.r * dx, g.c[1] + 0.75 * g.r * dy]) !== 0);
+        const near = slice(P, g.bottom - 0.1 * g.r);
+        const round = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+        return inside(under, g.c) === 0 && round.every(([dx, dy]) => inside(under, [g.c[0] + 0.75 * g.r * dx, g.c[1] + 0.75 * g.r * dy]) !== 0 && inside(near, [g.c[0] + 0.35 * g.r * dx, g.c[1] + 0.35 * g.r * dy]) === 0);
       };
       // A counterbore's floor: a smaller hole goes on from its bottom (a seat, kept flat).
       const seat = holes.some((o) => o !== h && o.r < h.r && Math.hypot(o.c[0] - h.c[0], o.c[1] - h.c[1]) < 0.05 && Math.abs(o.top - h.bottom) < 0.05);

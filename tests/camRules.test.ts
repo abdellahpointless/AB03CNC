@@ -360,6 +360,19 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(reach(ops[flat])[2]).toBeCloseTo(-13, 2);
   }, 600_000);
 
+  it('drills a flat-bottomed hole with a short narrow slot under its middle to its floor and flattens it (no drawn point)', async () => {
+    const r = await plan('rule-hole-over-slot', { material: 'ALU' });
+    sound(r);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    // The floor is 8 under the top: the drill's tip on it (it went 0.37 past, into the floor round the slot), then the mill.
+    expect(reach(ops[drill])[2]).toBeCloseTo(-8, 2);
+    const flat = ops.findIndex((o) => o.purpose === 'flatten');
+    expect(flat).toBeGreaterThan(drill);
+    expect(reach(ops[flat])[2]).toBeCloseTo(-8, 2);
+  }, 600_000);
+
   it.each(['ALU', 'POM'])('cuts a counterbore open at the part’s edge from inside only: no pass outside the part (%s)', async (material) => {
     const r = await plan('rule-open-counterbore', { material });
     sound(r);

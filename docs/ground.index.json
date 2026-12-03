@@ -2176,7 +2176,7 @@
       "title": "A bore with a small hole in its floor is flat",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "A drill's shape stayed on the floor of a bore that has a smaller hole going on from its floor beside its axis (0.5 mm off): the planner read the open middle as a drawn drill point, drilled past the floor and flattened nothing. A smaller hole that starts in a bigger hole's floor, inside its circle, makes that floor flat whether it is on the axis (a counterbore's seat, milled: A023) or beside it: the bigger hole is drilled to its floor, the drill's point not in it, and an end mill flattens the floor after it, as A023 does for a plain flat-bottomed hole (built: the largest end mill under the drill's Ø that reaches; the owner named a Ø2 end mill for a drill over 3 mm, and which mill flattens is asked of him). The smaller hole is drilled first, from the solid top: a drill never starts on another drill's cone, off its middle (the engineers drill it first too).",
+      "assumption": "A drill's shape stayed on the floor of a bore that has a smaller hole going on from its floor beside its axis (0.5 mm off): the planner read the open middle as a drawn drill point, drilled past the floor and flattened nothing. A smaller hole that starts in a bigger hole's floor, inside its circle, makes that floor flat whether it is on the axis (a counterbore's seat, milled: A023) or beside it: the bigger hole is drilled to its floor, the drill's point not in it, and an end mill flattens the floor after it, as A023 does for a plain flat-bottomed hole (built: the largest end mill under the drill's Ø that reaches; the owner named a Ø2 end mill for a drill over 3 mm, and which mill flattens is asked of him). The smaller hole is drilled first, from the solid top: a drill never starts on another drill's cone, off its middle (the engineers drill it first too). The same holds for anything narrow going on from the floor's middle that is not in the list of holes (a 1 mm slot from the other face under each of four pin holes, drilled 0.3 mm past their floors and never flattened): a drawn point starts as wide as the hole, so just under where the wall ends the middle must be open a third of the radius round, or the floor is flat.",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",
@@ -2188,6 +2188,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-03"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "The 27 uploaded parts, 2026-12-03 (a second case of picture 1)"
         }
       ]
     },

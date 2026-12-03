@@ -51,6 +51,9 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   the Y- face by 0.5 mm (an open counterbore): made from inside the part, never by a pass outside it.
   rule-open-bore  30 x 22 x 10. A blind bore Ø16, 7 deep, from the top, its axis 7.2 mm in from the X- face (X 7.2, Y 11):
                   it breaks out of that face through a mouth 7 wide, narrower than the big mills.
+  rule-hole-over-slot 24 x 20 x 12. A flat-bottomed blind hole Ø4, 8 deep, from the top (X 12, Y 10); from the bottom a
+                  slot 1.2 wide, 2.4 long with round ends, 4 deep, under its middle (shorter than the hole is wide):
+                  the floor round the slot is drawn flat, no drill point.
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
 
@@ -157,6 +160,12 @@ def open_bore():
     return Box(30, 22, 10, align=LO) - Pos(7.2, 11, 3) * Cylinder(8, 7, align=up)
 
 
+def hole_over_slot():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    slot = Pos(12, 10, 0) * Box(1.2, 1.2, 4, align=up) + Pos(11.4, 10, 0) * Cylinder(0.6, 4, align=up) + Pos(12.6, 10, 0) * Cylinder(0.6, 4, align=up)
+    return Box(24, 20, 12, align=LO) - Pos(12, 10, 4) * Cylinder(2, 8, align=up) - slot
+
+
 def slot_over_hole():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
     slot = Pos(10, 10, 11) * Box(2, 2, 7, align=up) + Pos(9, 10, 11) * Cylinder(1, 7, align=up) + Pos(11, 10, 11) * Cylinder(1, 7, align=up)
@@ -210,7 +219,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')
