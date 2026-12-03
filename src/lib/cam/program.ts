@@ -804,6 +804,16 @@ const PLUNGES = new Set(['POM', 'FH', 'RESOPAL']);
  */
 const plungeMm = (mat: string) => (mat === 'POM' ? Infinity : 2);
 const plungesInto = (tool: CamTool, mat: string) => PLUNGES.has(mat) && steepOf(tool, mat);
+/**
+ * You (2026-12-03: "do as you recommend", asked "may an end mill of the hole's own Ø plunge straight down in aluminium
+ * and PC GF? [...] I recommend allowing it when a drilled hole is underneath"): there too an end mill of a hole's own Ø
+ * goes straight down onto a hole this clamping's drills made under its centre (a counterbore over its hole, a flat
+ * floor's drill point), as the engineers do 51 times of 51. An allowance of its own for that mill on that hole: never
+ * into solid material, which PLUNGES alone allows.
+ */
+const ONTO_HOLE = new Set(['ALU', 'PCGF']);
+/** One point as a ring: milling() feeds straight down there pass by pass, lifted out between two, nothing sideways. */
+const downAt = (c: P2, from?: number): Ring => ({ pts: [c], closed: false, outside: false, ...(from === undefined ? {} : { from }) });
 type P3 = [number, number, number];
 const dist2 = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
@@ -2124,6 +2134,69 @@ function frameAt(input: CamInput, k: number): Mat3 | undefined {
 /** Milling made for what the mills before it left: their order is the plan's own (a rest or finish mill first would cut full stock). */
 const MILLING: Purpose[] = ['outline', 'rough', 'rest', 'finish', 'contour', 'thinWalls', 'chamfer', 'engrave', 'flatten'];
 
+/** Where a drilling operation's cycles drill (X, Y), hole by hole. */
+function drilledAt(lines: string[]): P2[] {
+  const out: P2[] = [];
+  let [x, y, cycle] = [NaN, NaN, false];
+  for (const l of lines) {
+    if (l.startsWith('(')) continue;
+    x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
+    y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
+    if (/G8[1-3]|G73/.test(l)) {
+      cycle = true;
+      out.push([x, y]);
+    } else if (/G80/.test(l)) cycle = false;
+    else if (cycle && /[XY]-?[\d.]/.test(l)) out.push([x, y]);
+  }
+  return out;
+}
+
+/**
+ * You (2026-12-03): an end mill made to go straight down in a hole a drill makes before it (a counterbore's mill onto its
+ * smaller hole, a flat floor's down its drilled hole) goes straight into solid material once that hole is no longer
+ * drilled there before it: its toolpath deleted by hand, its drill deleted or moved. No check sees that (a feed into
+ * material is a cut), so that mill locks the program like one dragged before its drill, by the same note (orderLocked).
+ * `made`: the clamping's operations as planned; `ops`: as they are now. A straight feed down counts where the mill is
+ * wholly in the drilled hole or on its axis over it, deeper than the mill itself has cut there.
+ */
+function plungeLocks(made: CamOp[], ops: CamOp[], setup: number): { ops: CamOp[]; notes: CamNote[] } {
+  const onto = (mill: CamOp, at: P2[], r: number): P2[] => {
+    const out = new Set<P2>();
+    const low = new Map<P2, number>();
+    let [x, y, z, g] = [NaN, NaN, NaN, 0];
+    for (const l of mill.lines) {
+      if (l.startsWith('(')) continue;
+      const [px, py] = [x, y];
+      g = Number(l.match(/\bG0?([0-3])\b/)?.[1] ?? g);
+      x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
+      y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
+      z = Number(l.match(/Z(-?[\d.]+)/)?.[1] ?? z);
+      if (g < 1) continue;
+      for (const h of at) {
+        if (!(Math.hypot(x - h[0], y - h[1]) < Math.max(r - mill.tool.diameter / 2, 0) + 0.05)) continue;
+        if (g === 1 && x === px && y === py && z < (low.get(h) ?? 0) - 0.05) out.add(h);
+        low.set(h, Math.min(low.get(h) ?? 0, z));
+      }
+    }
+    return [...out];
+  };
+  const notes: CamNote[] = [];
+  const drills = made.filter((o) => o.purpose === 'drill' || o.purpose === 'pinHoles');
+  const out = ops.map((m, i) => {
+    if (m.orderLocked !== undefined || !MILLING.includes(m.purpose)) return m;
+    for (const d of drills) {
+      const need = onto(m, drilledAt(d.lines), d.tool.diameter / 2);
+      // Still drilled before it: the same operation (by key), a hole of it within 0.05 mm.
+      const still = drilledAt(ops.slice(0, i).find((o) => o.key === d.key)?.lines ?? []);
+      if (need.every((h) => still.some((q) => Math.hypot(q[0] - h[0], q[1] - h[1]) < 0.05))) continue;
+      if (!notes.some((n) => n.used === m.tool.number)) notes.push({ key: 'orderLocked', setup, used: m.tool.number, d: d.tool.number });
+      return { ...m, orderLocked: d.tool.number };
+    }
+    return m;
+  });
+  return { ops: out, notes };
+}
+
 /**
  * A clamping's operations in the operator's order (you: tools dragged in the list), `want` their keys: those listed run
  * in that order in the places they hold, the others stay where they were made. By key, never by tool: a tool changed by
@@ -2146,21 +2219,7 @@ export function reorderOps(ops: CamOp[], want: string[] | undefined, setup: numb
   const holes = new Map<CamOp, P2[]>();
   const holesOf = (op: CamOp) => {
     let out = holes.get(op);
-    if (!out) {
-      out = [];
-      let [x, y, cycle] = [NaN, NaN, false];
-      for (const l of op.lines) {
-        if (l.startsWith('(')) continue;
-        x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
-        y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
-        if (/G8[1-3]|G73/.test(l)) {
-          cycle = true;
-          out.push([x, y]);
-        } else if (/G80/.test(l)) cycle = false;
-        else if (cycle && /[XY]-?[\d.]/.test(l)) out.push([x, y]);
-      }
-      holes.set(op, out);
-    }
+    if (!out) holes.set(op, (out = drilledAt(op.lines)));
     return out;
   };
   const entersHoles = (mill: CamOp, drill: CamOp) => {
@@ -2264,8 +2323,10 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
     });
     // Then the operator's order (the edits above went by the made keys).
     const re = reorderOps(edited, order?.[s.side], si + 1);
-    const ops = re.ops;
-    orderNotes.push(...re.notes);
+    // And a mill that goes straight down onto a drilled hole no longer drilled before it (plungeLocks).
+    const pl = plungeLocks(s.ops, re.ops, si + 1);
+    const ops = pl.ops;
+    orderNotes.push(...re.notes, ...pl.notes);
     touched ||= ops.some((o, i) => o !== s.ops[i]) || ops.length !== s.ops.length;
     if (!touched || !s.vise) return touched ? { ...s, ops } : s;
     const v = s.vise;
@@ -3653,6 +3714,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // enough that its holder (Ø50 from the typed length) stays above the stock's top down to zEnd.
     const stockTop = Math.max(sb.hi[2], 0);
     const reachTo = (zEnd: number) => stockTop - zEnd + 2;
+    // The end mill that goes straight down onto a drilled hole of Ø D (you, 2026-12-03): a plain one (SF) of that very Ø
+    // (HOLE_READ) that reaches, Ø8 at the most (the widest the engineers plunge, and the library sends into material: STEEP).
+    const plunger = (D: number, zEnd: number) => mills.find((m) => m.type === 'SF' && m.diameter <= 8 + 1e-6 && Math.abs(m.diameter - D) <= HOLE_READ && m.length >= reachTo(zEnd));
     const pinOf = (h: Hole) => (input.partType === 'pinPlate' ? PIN_DRILLS.find(([n]) => Math.abs(h.r * 2 - n) < 0.03)?.[1] : undefined);
     const drillFor = (h: Hole, zEnd: number) => {
       const long = drills.filter((x) => x.length >= reachTo(zEnd));
@@ -3687,6 +3751,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // place of the mill that makes them would drill (drillHoles). And the holes whose drill was changed to an end mill.
     const milled: Hole[] = [];
     const milledBy: { h: Hole; tool: CamTool; rings: Ring[]; keep: Region }[] = [];
+    // The holes an end mill of their own Ø goes straight down into, onto a hole drilled under its centre (below).
+    const plunges: { h: Hole; tool: CamTool }[] = [];
     // An end mill's rings in a round hole it makes alone (the planner's own way into one: down its first ring, out to
     // the wall); none when it does not go in (nothing to ramp along, as attempt() below refuses it).
     const holeRings = (h: Hole, tool: CamTool) => {
@@ -4167,6 +4233,24 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const worth = new Set<CamTool>();
     // The round holes each mill made here (hole keys, by `side|code`), for a mill a drill was put in the place of.
     const holesOf = new Map<string, Set<string>>();
+    // You (2026-12-03: "do as you recommend"): a counterbore of an end mill's own Ø, in aluminium or PC GF, is made by that
+    // mill going straight down at its centre to the seat, nothing sideways, in an operation of its own after the levels
+    // (plunges, below). The levels are planned as before and choose their mills as before; only the rings that would
+    // cut nothing but such a counterbore are not run. Only onto its smaller hole really drilled here before it (not
+    // removed, moved or the other side's: drilledHere), its full Ø down past the seat (not left short over a jaw or a
+    // parallel), and a third of the mill's Ø wide or more for the mill's centre (the study's narrowest: Ø2.96 under a
+    // Ø8, 0.37). Else left to the levels as before (a smaller mill ramps round it).
+    if (ONTO_HOLE.has(mat))
+      for (const h of seats) {
+        const own = plunger(h.r * 2, h.bottom);
+        // (The mill put in its place by hand plunges when it is of that Ø and reaches; another Ø is the levels' work.)
+        const tool = own && Math.abs(put(own).diameter - own.diameter) <= HOLE_READ && put(own).length >= reachTo(h.bottom) ? put(own) : undefined;
+        if (!tool || !drilledHere.some((x) => Math.hypot(x.h.c[0] - h.c[0], x.h.c[1] - h.c[1]) < 0.05 && Math.abs(x.h.top - h.bottom) < 0.05 && x.z + 0.3 * x.tool.diameter <= h.bottom + 1e-6 && x.tool.diameter >= tool.diameter / 3)) continue;
+        plunges.push({ h, tool });
+        // A drill put in that mill's place by hand drills it, as any round hole a mill makes (drillHoles, below).
+        const at = `${side.name}|${own!.code}`;
+        if (!live && swaps.get(at)?.way === 'drill') (holesOf.get(at) ?? holesOf.set(at, new Set()).get(at)!).add(keyOf(h));
+      }
     // The walls the operator picked to finish: the roughing leaves ALLOW on them for the finishing (that
     // strip counts as done for the smaller tools that follow). Every other wall is roughed to size (0.02 mm
     // in): leaving ALLOW everywhere kept the largest mill out of pockets of its own width, and finishing
@@ -4482,7 +4566,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (round > 0) restUsed.add(pick.tool.diameter);
         const r = used.diameter / 2;
         const pointOf = (g: Ring) => drilledHere.find((x) => x.done > z + 1e-6 && area(difference(swept([g], r), [circle(x.h.c, x.tool.diameter / 2 + 0.15)])) < 0.05);
+        // Nor a ring that would cut nothing of this level's ground but a hole the mill of its Ø goes straight down
+        // (plunges: that mill's work, after the levels).
+        const seatsDown: Region = plunges.filter(({ h }) => h.bottom < z + 0.001 && h.top > z + 0.001).map(({ h }) => circle(h.c, h.r + 0.15));
         const rings = (bored.length ? pick.rings.filter((g) => area(difference(swept([g], r), bored)) > 0.05) : pick.rings)
+          .filter((g) => !seatsDown.length || area(difference(intersection(todo, swept([g], r)), seatsDown)) > 0.05)
           // You: no end mill after a drill where nothing of the part is left to cut: a drill's point under the part's
           // bottom (a through hole drilled over a parallel, the stock under the part) is never cleaned.
           .filter((g) => z >= -H - 1e-6 || !pointOf(g))
@@ -4623,18 +4711,29 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // (a press fit is not opened at its bottom).
     for (const d of drilledHere.filter((x) => x.flat && !x.pin && x.z > -H + 0.01)) {
       const D = d.tool.diameter;
-      const slot = mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
+      // You (2026-12-03: "do as you recommend", to "the flatten tool would then be the hole's own Ø when the shop has that
+      // mill, else the largest under it"): on the drill of the hole's own Ø (HOLE_READ; never on one under it, whose
+      // smaller hole no mill opens), in the materials that take it, the end mill of that Ø goes straight down at the
+      // centre to the floor, nothing sideways (a smaller mill going round swept Ø2.536 in a Ø2.5 fit hole).
+      const own = Math.abs(D - d.h.r * 2) <= HOLE_READ && (ONTO_HOLE.has(mat) || PLUNGES.has(mat)) ? plunger(D, d.z) : undefined;
+      const slot = own ?? mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
       if (!slot) continue;
       // The mill put in its place by hand, where that one goes into the hole and reaches its bottom.
-      const tool = put(slot).diameter < D - 0.1 && put(slot).length >= Math.max(0, sb.hi[2]) - d.z + 2 ? put(slot) : slot;
+      const tool = (own ? Math.abs(put(slot).diameter - D) <= HOLE_READ : put(slot).diameter < D - 0.1) && put(slot).length >= Math.max(0, sb.hi[2]) - d.z + 2 ? put(slot) : slot;
       const full = d.z + 0.3 * d.tool.diameter;
       // Everything round the hole as drilled is kept (keepAt keeps a drilled hole solid, and walks the levels top down only).
       const [cx, cy] = d.h.c;
       const keepHere = difference(rect(cx - D, cy - D, cx + D, cy + D), [circle(d.h.c, D / 2)]);
-      const rings = clearLevel(keepHere, [circle(d.h.c, D / 2)], tool.diameter / 2, cutData(tool, 'pocket', mat, limits).ae, true).map((g) => ({ ...g, from: full }));
+      const rings = own ? [downAt(d.h.c, full)] : clearLevel(keepHere, [circle(d.h.c, D / 2)], tool.diameter / 2, cutData(tool, 'pocket', mat, limits).ae, true).map((g) => ({ ...g, from: full }));
       if (rings.length) (flats.get(tool) ?? flats.set(tool, []).get(tool)!).push({ z: d.z, above: full, rings, keep: keepHere, inside: true });
     }
     for (const [tool, work] of flats) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, 'flatten', undefined, undefined, !input.holes?.legacy));
+    // You (2026-12-03): the holes an end mill of their own Ø goes straight down into (plunges), each from where its
+    // material starts to its seat, after the levels' mills and the flattening (a mill that does both keeps its two
+    // runs together).
+    const down = new Map<CamTool, Work[]>();
+    for (const { h, tool } of plunges) (down.get(tool) ?? down.set(tool, []).get(tool)!).push({ z: h.bottom, above: surface(h), rings: [downAt(h.c)], keep: [], inside: true });
+    for (const [tool, work] of down) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, ops.some((o) => o.kind === 'pocket') ? 'rest' : 'rough', undefined, undefined, !input.holes?.legacy));
     // 3b. The walls are finished from the side out of their roughing: one pass (shop rule: more cost
     // too much time); a top plate's or contour insert's pockets only. A seal cage's
     // walls, gently: semi-finish (0.05 left all round), finish, a spring pass (what the tool's bending
