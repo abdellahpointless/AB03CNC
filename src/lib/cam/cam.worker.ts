@@ -94,6 +94,9 @@ export interface CamSummary {
   lost?: number;
   /** Moved by hand (X, Y, Z, deeper): the check sees no cut into the part under about 1 mm, so never 'like the model' alone. */
   blind?: boolean;
+  /** The page's too (2026-12-03): a drill put in by hand drills its holes at its own Ø, not the drawn one: under about
+   * half a mm the check does not see it, so never 'like the model' alone either. */
+  offSize?: boolean;
   minutes: number;
   toolChanges: number;
   collisions: number;

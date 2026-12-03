@@ -20,7 +20,7 @@ import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, typ
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
 import { clearOps, cutsInto, feedPoints, profileOf } from './depthCheck';
-import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
+import { catalog, cutData, DEFAULT_LIMITS, FAMILY, handCode, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
 import type { PartType } from './partType';
@@ -77,6 +77,15 @@ export interface CamInput {
   /** A drill's holes made in another clamping (you): the clamping's side up it was made in, the drill's code, the side up of
    * the clamping to drill them in. Left where that clamping reaches the hole (the same hole from its side), else refused (moveRefused). */
   moves?: { from: string; code: string; to: string }[];
+  /**
+   * You (2026-12-03): a tool put in another's place by hand. In the clamping with `side` up, wherever the planner would use
+   * the tool with code `from`, it uses this one: a tool of the shop by its code (the machine's or the tool database's), or
+   * a Ø and length typed (a tool of the same type as `from`, numbered and coded as a hand tool: handCode). Of the same
+   * kind and another Ø, its paths are planned for its own radius; a drill for a drill drills the same holes, whatever
+   * its Ø (its tool says so: sizes); a drill for a mill drills the round holes that mill made, nothing else; a mill for
+   * a drill mills its holes where it fits. What cannot be done so is said (the swap… notes), never dropped silently.
+   */
+  swaps?: { side: string; from: string; to: { code?: string; d: number; l: number } }[];
   /**
    * Step 4 (you): a STEP model's shapes (recognizeFaces' features, by index) left as they are: never cut, their room
    * kept as stock (the check accepts what is left in them, nothing cut into them).
@@ -298,6 +307,10 @@ export interface CamSetup {
   steps?: { depth: number; cale: number }[];
   /** The lowest of what is left of the part here (setup frame Z). */
   bottom?: number;
+  /** You (2026-12-03): the holes a drill put in by hand makes here, whatever its Ø: its axis, from its point up (a tenth
+   * of a mm round it: the drill's own feed points, no other tool's cut beside them). A cut into the part there is asked
+   * for, never lifted clear of it (clearOfPart); the check still shows it. */
+  asked?: { z: number; above: number; region: Region }[];
   /** What the vise check was made with (its cuts aside): to check it again when an operation is edited (editProgram). */
   vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact; squeeze: number; left: number; limits: Limits; floor: number; span?: number };
 }
@@ -308,6 +321,10 @@ export interface Zone {
   lo: number;
   hi: number;
 }
+
+/** The kinds of tool one can stand in for another of (CamInput.swaps): a ball, corner-rounding or T-slot cutter's paths
+ * are its own shape's, never planned for another's. */
+const SWAP_KIND: Record<string, string> = { SF: 'mill', SFH: 'mill', SB: 'drill', ST: 'graver', MK: 'face', ZB: 'spot', AB: 'spot' };
 
 /** Pin plates: the pins' holes are drilled a little under (Ø1, Ø2, Ø3 with the shop's 0.98, 1.97, 2.96). */
 const PIN_DRILLS: [number, number][] = [[1, 0.98], [2, 1.97], [3, 2.96]];
@@ -2222,7 +2239,7 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
       // The shop's tool keeps its own number in the machine; one from the database gets one nothing else in the program uses.
       const tool: CamTool = pick
         ? { ...pick, number: pick.inMachine ? pick.number : free() }
-        : { ...op.tool, id: `hand-${e.tool.d}-${e.tool.l}`, number: free(), diameter: e.tool.d, length: e.tool.l, code: `${op.tool.type}_${e.tool.d.toFixed(2).padStart(5, '0')}_${String(Math.round(e.tool.l)).padStart(3, '0')}_000_HAND`, inMachine: false, template: null };
+        : { ...op.tool, id: `hand-${e.tool.d}-${e.tool.l}`, number: free(), diameter: e.tool.d, length: e.tool.l, code: handCode(op.tool.type, e.tool.d, e.tool.l), inMachine: false, template: null };
       // The made step-down and step-over on a smaller tool: more than its Ø is too much for it (the program locks).
       const unsafe = !!op.cut.unsafe || (op.kind !== 'drill' && op.kind !== 'centre' && (moved.cut.ap > d || op.cut.ae > d));
       return [{ ...moved, tool, lines: scaleSpeeds(lines, k2, kf), cut: { ...moved.cut, s: s2, f: Math.round(op.cut.f * kf), fz: Math.round(op.cut.fz * kf), unsafe } }];
@@ -2263,7 +2280,15 @@ const lowest = (lines: string[]) => Math.min(...lines.flatMap((l) => (/^\s*(T\d|
 function clearOfPart<T extends CamResult & { check: CamCheck }>(input: CamInput, r: T): T {
   if (!r.pose || !r.setups.length) return r;
   const rooms = textRooms(input.texts ?? [], r.pose);
-  const sinks = (r.corners ?? []).filter((c) => c.cut).map((c) => ({ ...c, region: offset(c.region, 0.1) }));
+  // The holes of a drill put in by hand (CamSetup.asked), each from its clamping's frame as the corners are.
+  const asked = r.setups.flatMap((s) =>
+    (s.asked ?? []).map((a) => {
+      const M = mul(s.R, transpose(r.setups[0].R));
+      const Mt = apply(M, r.setups[0].t);
+      return { ...a, M, b: s.t.map((v, k) => v - Mt[k]) as Vec };
+    }),
+  );
+  const sinks = [...(r.corners ?? []).filter((c) => c.cut), ...asked].map((c) => ({ ...c, region: offset(c.region, 0.1) }));
   const accepted = (p: number[]) =>
     rooms.some((b) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k])) ||
     sinks.some((c) => {
@@ -2801,7 +2826,7 @@ export function holdTries(input: CamInput, r: CamResult): { weak: number; sides:
   const up = SIDES.find((x) => x.name === input.orient!.side)!;
   const flip = SIDES.find((x) => x.d.every((v, k) => v === -up.d[k]))!.name;
   const sides = [flip, ...SIDES.map((x) => x.name).filter((x) => x !== flip && x !== up.name)];
-  const inputs = sides.map((side): CamInput => ({ ...input, orient: { side, spin: false }, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }));
+  const inputs = sides.map((side): CamInput => ({ ...input, orient: { side, spin: false }, noSuggest: true, live: undefined, second: undefined, sides: undefined, clamps: undefined, jawRests: undefined, steps: undefined, stops: undefined, spacersY: undefined, spacersYp: undefined, turns: undefined, frames: undefined, moves: undefined, swaps: undefined, moveShapes: undefined, skip: undefined, finish: undefined, reserve: undefined }));
   return { weak, sides, inputs };
 }
 
@@ -2813,7 +2838,11 @@ export function goodPlan(r: CamResult & { check: CamCheck }): boolean {
   return r.check.match >= 0.99 && r.check.collisions === 0 && r.check.misplaced === 0 && gougeOf(r.check) < GOUGE_MM3 && r.setups.every((x) => x.physics.ok);
 }
 
-function planOnce(input: CamInput, progress: (done: number, of: number) => void): CamResult & { check: CamCheck } {
+function planOnce(asked: CamInput, progress: (done: number, of: number) => void): CamResult & { check: CamCheck } {
+  // You (2026-12-03): a tool put in by hand may leave the part unlike the model on purpose (a drill of another Ø): that
+  // never chooses the plan. The way it is planned (the blank, a face left to one clamping) is found without the swaps,
+  // as the program was made before them; then that plan is made once with them.
+  const input: CamInput = asked.swaps?.length ? { ...asked, swaps: undefined } : asked;
   const b = bounds(input.tris);
   // The operator's layout is planned alone; else each side as the height, thinnest first.
   const order = input.orient ? [SIDES.find((s) => s.name === input.orient!.side)!.d.findIndex((v) => v !== 0)] : [0, 1, 2].sort((p, q) => b.max[p] - b.min[p] - (b.max[q] - b.min[q]));
@@ -2864,6 +2893,15 @@ function planOnce(input: CamInput, progress: (done: number, of: number) => void)
       // Never for stock left on a face (a reserved skin no clamping cut): the check's grid is too coarse to see 1 mm.
       if (good(now) && after && after.splitMm2 < was.splitMm2 && after.uncutMm2 <= was.uncutMm2 + 1 && now.check.minutes <= best!.check.minutes * 1.1) [best, bestInput] = [now, inp];
     }
+  }
+  if (asked.swaps?.length) {
+    const inp = { ...bestInput, swaps: asked.swaps };
+    progress(0, 1);
+    const r = planFor(inp, bestAxis);
+    input.live?.({ kind: 'stage', stage: 'check' });
+    best = checked(inp, r);
+    input.live?.({ kind: 'stage', stage: 'post' });
+    progress(1, 1);
   }
   // Written the shop's way at the end: the same moves in the shop's words (style.ts proves them
   // alike, the check holds), then circles as arcs, checked again in the simulation and taken only
@@ -3140,6 +3178,53 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const role = (t: CamTool) => (t.role === 'rough' || t.category === 'fraise ebauche' ? 0 : t.role === 'finish' || t.category === 'fraise finition' ? 2 : 1);
   // You (2026-11-30, A060): of one Ø, the machine's first, then (a finishing-only one last) the shortest that reaches.
   const allMills = usable(tools, MILLS).sort((a, b) => b.diameter - a.diameter || Number(b.inMachine) - Number(a.inMachine) || Number(finishOnly(a)) - Number(finishOnly(b)) || role(a) - role(b) || a.length - b.length);
+  // You (2026-12-03): "it should compensate for that diameter change by actually changing the toolpath to be wider or
+  // narrower depending on the tool. And if that tool was a drill [...] the app must just recreate that hole by drilling
+  // using that exact diameter". The tools put in others' places by hand (CamInput.swaps), by clamping side and the code of
+  // the tool the planner would use: `same`, one of its kind, planned in its place; `drill`, a drill for a mill; `mill`, a
+  // mill for a drill. Only a tool of the shop or a size a hand would type, of a kind that can: the rest is said, not planned.
+  const swaps = new Map<string, { to: CamTool; way: 'same' | 'drill' | 'mill' }>();
+  const swapNote = (key: 'swapUnknown' | 'swapKind' | 'swapNoHole' | 'swapRefused' | 'swapShort', at: string, d: number) => {
+    const [side, code] = [at.slice(0, at.indexOf('|')), at.slice(at.indexOf('|') + 1)];
+    if (!notes.some((n) => n.key === key && n.side === side && n.code === code)) notes.push({ key, side, code, d });
+  };
+  // A tool typed by hand: a code no inventory has (handCode: only the remapper gives it a machine tool), the cutting data
+  // the planner gives a tool of that type and Ø (no template: cutData's learned values), never the old tool's. While
+  // planning, a T number no tool of the shop or the machine has; in the program, editProgram's (below).
+  const hands = new Map<string, CamTool>();
+  {
+    const taken = new Set([...tools, ...input.tools].map((x) => x.number));
+    const typed = (from: CamTool, d: number, l: number): CamTool => {
+      const code = handCode(from.type, d, l);
+      let h = hands.get(code);
+      if (!h) {
+        const n = [...Array.from({ length: 99 }, (_, i) => 99 - i), ...Array.from({ length: 101 }, (_, i) => 200 - i)].find((x) => !taken.has(x)) ?? 0;
+        taken.add(n);
+        hands.set(code, (h = { id: `hand-${d}-${l}`, number: n, category: from.category, description: code, diameter: d, length: l, code, type: from.type, template: null, inMachine: false, ...(input.cuts?.[code] ? { edit: input.cuts[code] } : {}) }));
+      }
+      return h;
+    };
+    for (const s of input.swaps ?? []) {
+      const at = `${s.side}|${s.from}`;
+      const from = tools.find((x) => x.code === s.from);
+      const sane = !!s.to && editInRange({ tool: s.to }) && SIDES.some((x) => x.name === s.side);
+      const to = !sane || !from ? undefined : s.to.code ? tools.find((x) => x.code === s.to.code) : typed(from, s.to.d, s.to.l);
+      if (!from || !to) {
+        swapNote('swapUnknown', at, sane ? s.to.d : 0);
+        continue;
+      }
+      if (to === from) continue;
+      const [a, b] = [SWAP_KIND[from.type], SWAP_KIND[to.type]];
+      const way = a && a === b ? 'same' : a === 'mill' && b === 'drill' ? 'drill' : a === 'drill' && b === 'mill' ? 'mill' : null;
+      // A graver of another angle than the 90° one the chamfers are planned for is no stand-in for it.
+      if (!way || (b === 'graver' && !!to.template && to.template.shape !== 'G45')) swapNote('swapKind', at, to.diameter);
+      else swaps.set(at, { to, way });
+    }
+  }
+  // Swaps a clamping could not use (the note to say it with): that clamping is planned without them. And the round
+  // holes a mill made in its clamping, found by planning it once: what a drill put in its place drills (by hole key).
+  const swapOff = new Map<string, 'swapNoHole' | 'swapRefused'>();
+  const drillHoles = new Map<string, Set<string>>();
   // Sides planned again turned a quarter (no grip held them as they lay): once each.
   const quartered = new Set<number>();
   // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
@@ -3164,7 +3249,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // Sides whose rest on a step did not hold: planned again on their bottom; and those turned a quarter for a step.
   const stepless = new Set<number>();
   const turnedForStep = new Set<number>();
-  const addSetup = (si: number, fixed?: number, cap?: number, rest?: number): boolean => {
+  // live: planned with the tools put in by hand (swaps). A clamping is first planned without them, until its own plan
+  // stands (its one rest mill, A053); then once more with them, each cutting where the tool it replaces was chosen. So
+  // the planner's choices stay its own, and a swap that comes to nothing leaves the clamping exactly as it was.
+  // listed: how many tools were listed as missing before this clamping's plan began: planned again with or without a tool
+  // put in by hand, it lists its own afresh (a hole a drill then makes is no longer one milled for want of its drill).
+  const addSetup = (si: number, fixed?: number, cap?: number, rest?: number, live = false, listed = missing.length): boolean => {
     // Never a tool the tool database keeps for finishing (item 14): it finishes (below), it does not rough.
     const mills = (cap === undefined ? allMills : allMills.filter((m) => m.diameter <= cap + 1e-6)).filter((m) => m.role !== 'finish');
     // The designer's turn for this clamping, checked as given (flip X or Y, quarter 1 to 3; anything else ignored).
@@ -3204,6 +3294,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const was = { drilled: new Map(drilled), notes: notes.length, corners: corners.length };
     input.live?.({ kind: 'stage', stage: 'setup', setup: setups.length, of: Math.max(chosen.length, setups.length + 1), side: SIDES[si].name });
     const side = SIDES[si];
+    // The swap of a tool in this clamping (CamInput.swaps) when it is planned with them (live), unless this clamping could
+    // not use it (swapOff: said again on every try, as a try planned again resets the notes); `put`: the tool of its own
+    // kind put in its place, else itself.
+    const swapOf = (tool: CamTool | undefined) => (live && tool && !swapOff.has(`${side.name}|${tool.code}`) ? swaps.get(`${side.name}|${tool.code}`) : undefined);
+    const put = (tool: CamTool): CamTool => {
+      const s = swapOf(tool);
+      return s?.way === 'same' ? s.to : tool;
+    };
+    for (const [at, key] of swapOff) if (at.startsWith(`${side.name}|`)) swapNote(key, at, swaps.get(at)!.to.diameter);
     const f = feats[si];
     const R = f.R;
     const top = f.max[2];
@@ -3310,7 +3409,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       jaw = held3 - sb.lo[2] >= GRIP_MIN ? held3 : under(nearOf(sb));
       // Its chamfers within a graver's reach (and 1 mm) of the faces it holds, outside or in: the graver's cone
       // stands beside the jaws there (the validation found one 0.95 mm into a jaw, from an inner edge).
-      const reach = Math.max(4, ...usable(tools, ['ST']).map((g) => g.diameter / 2)) + 1;
+      const reach = Math.max(4, ...usable(tools, ['ST']).map((g) => put(g).diameter / 2)) + 1;
       for (const c of f.chamfers) {
         const lo = c.lo - top;
         if (lo < jaw + 1 && (!e3 || c.min[1] < e3.lo[1] + reach || c.max[1] > e3.hi[1] - reach || c.min[0] < e3.lo[0] + reach)) jaw = Math.min(jaw, lo - 1);
@@ -3506,7 +3605,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (sb.hi[2] > 0.01) {
       const fm = usable(tools, ['MK'])[0] ?? mills[0];
       if (!fm) needOnce({ category: 'tourteau', diameter: 50, minLength: 0, why: { key: 'face' } });
-      else ops.push(facing(fm, mat, limits, sb, cy, clear));
+      else ops.push(facing(put(fm), mat, limits, sb, cy, clear));
     }
     // Its passes at Z0 cover the whole stock: nothing stands above Z0 after it, so the end mills start
     // there (the shop faces first: strategy.faceFirst). From the raw top only if the operator removed it.
@@ -3542,7 +3641,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
     // flattened apart, below: flat); else to where its full Ø ends.
-    const toDrill: { h: Hole; tool: CamTool; z: number; pin?: boolean; done: number; flat?: boolean }[] = [];
+    // hand: by a drill put in by hand (its hole its own Ø, the user's call).
+    const toDrill: { h: Hole; tool: CamTool; z: number; pin?: boolean; done: number; flat?: boolean; hand?: boolean }[] = [];
     let drillAtJaws = false;
     // The parallels stand under the held Y faces, 0.3 mm in, as wide as the app's reader puts them
     // (setups.ts placeCales), where the underside lies flat on them; else the reader may move them in.
@@ -3558,6 +3658,22 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const otherSide = new Set<Hole>();
     // The counterbores left to the milling (below): exact circles in stock no clamping before cut.
     const seats: Hole[] = [];
+    // A hole made by a tool put in by hand (a drill of another Ø, a mill for its drill) is that tool's alone: no mill
+    // makes it the drawn size or flattens its point after it, from its top to its bottom (what goes on under it is still made).
+    const handHoles = new Set<Hole>();
+    // The round holes left to the end mills here (a counterbore, a hole with no drill of its Ø): what a drill put in the
+    // place of the mill that makes them would drill (drillHoles). And the holes whose drill was changed to an end mill.
+    const milled: Hole[] = [];
+    const milledBy: { h: Hole; tool: CamTool; rings: Ring[]; keep: Region }[] = [];
+    // An end mill's rings in a round hole it makes alone (the planner's own way into one: down its first ring, out to
+    // the wall); none when it does not go in (nothing to ramp along, as attempt() below refuses it).
+    const holeRings = (h: Hole, tool: CamTool) => {
+      const cut = cutData(tool, 'pocket', mat, limits);
+      const D = 2 * h.r;
+      const keep = difference(rect(h.c[0] - D, h.c[1] - D, h.c[0] + D, h.c[1] + D), [circle(h.c, h.r)]);
+      const plunged = plungesInto(tool, mat) && cut.ap <= plungeMm(mat);
+      return { keep, rings: clearLevel(keep, [circle(h.c, h.r)], tool.diameter / 2, cut.ae, true).filter((g) => plunged || !g.closed || perimeter({ ...g, pts: simplify(g.pts, 0.005, true) }) >= 1) };
+    };
     // You: a hole with a bigger one round it (a counterbore) is made in the same clamping as that one. One opening
     // in the opposite face, on its axis, down to where this hole ends: both are made from there, never one from
     // either side after a turn (they would not meet on one axis).
@@ -3638,21 +3754,39 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // Neither a drill of its Ø nor an end mill to mill it (item 15): the nearest smaller drill of the shop, down to
       // 80 % of its Ø, flagged temporary (the right drill stays listed as missing); the hole is that much smaller.
       const millsIt = mills.length > 0 && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
+      // You (2026-12-03): a drill put in by hand "just recreate[s] that hole by drilling using that exact diameter",
+      // "even if it is smaller or wider than what is supposed to be". To the depth a drill of that Ø gets here: its
+      // point past a through hole's end, a blind hole's never deeper than drawn. Too short for it: said, the planner's own.
+      const tipOf = (x: CamTool) => (h.through ? h.bottom - (0.3 * x.diameter + 0.5) : pointed ? h.bottom - 0.3 * Math.min(x.diameter, 2 * h.r) : h.bottom);
+      const byHand = (at: string, x: CamTool) => {
+        if (x.length >= reachTo(tipOf(x))) return x;
+        swapNote('swapShort', at, x.diameter);
+        return undefined;
+      };
+      // In the place of the mill that made this hole (drillHoles: found as the clamping was planned without the swaps).
+      const forMill = live ? [...drillHoles].find(([at, keys]) => at.startsWith(`${side.name}|`) && !swapOff.has(at) && keys.has(k))?.[0] : undefined;
+      const instead = forMill ? byHand(forMill, swaps.get(forMill)!.to) : undefined;
       // You: a counterbore is made by an end mill after its smaller hole is drilled, never by a drill of its Ø (whose
       // point the mill then had to flatten): left to the milling, no drill listed for it.
-      if (seat && millsIt) {
+      if (seat && millsIt && !instead) {
         seats.push(h);
+        milled.push(h);
         continue;
       }
-      const exact = drillFor(h, h.top - depth);
-      const stand = exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
-      const d = exact ?? stand;
+      const exact = instead ? undefined : drillFor(h, h.top - depth);
+      const stand0 = instead || exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
+      // The planner's own drill for it, and the one put in its place by hand (the same hole, its Ø the user's call).
+      const own = exact ?? stand0;
+      const sw = swapOf(own);
+      const d = instead ?? (own && sw?.way === 'same' ? byHand(`${side.name}|${own.code}`, sw.to) : undefined) ?? own;
+      const stand = d === stand0 ? stand0 : undefined;
       if (stand) {
         needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: 'holeSmaller', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10, used: stand.diameter } });
         const note = { key: 'temporaryTool' as const, setup: setups.length + 1, d: Math.round(h.r * 200) / 100, used: stand.diameter };
         if (!notes.some((n) => n.key === note.key && n.setup === note.setup && n.d === note.d)) notes.push(note);
       }
-      const move = d ? moveOf(d.code, k) : null;
+      // (Asked for its drill as made, or for the one the drill put in by hand stands for.)
+      const move = d ? (moveOf(d.code, k) ?? (own ? moveOf(own.code, k) : null)) : null;
       if (move?.ok) {
         // Kept here, solid down through its bottom (no mill into it or under it): the clamping asked drills it.
         movedIn.add(k);
@@ -3661,11 +3795,24 @@ function planFor(input: CamInput, vertical: number): CamResult {
         continue;
       }
       if (move && !notes.some((n) => n.key === 'moveRefused' && n.side === move.to && n.d === d!.diameter)) notes.push({ key: 'moveRefused', setup: setups.length + 1, side: move.to, d: d!.diameter });
+      // You (2026-12-03): an end mill put in its drill's place by hand mills the hole (below: milledBy), where it goes
+      // into it and reaches its bottom, never out over a jaw; else said, and the hole is drilled as before.
+      if (own && sw?.way === 'mill') {
+        const { keep, rings } = holeRings(h, sw.to);
+        if (rings.length && sw.to.length >= reachTo(h.through ? -H - 0.5 : h.bottom) && !(h.through && overJaw(h, band))) {
+          milledBy.push({ h, tool: sw.to, rings, keep });
+          keepHoles.push(h);
+          handHoles.add(h);
+          drilled.set(k, 0);
+          continue;
+        }
+        swapNote('swapShort', `${side.name}|${own.code}`, sw.to.diameter);
+      }
       if (d) {
         // Through the part and past the stock's bottom: between the parallels it comes out at full size; over
         // one its point goes 0.95 mm in (the shop allows 1: CALE_TOUCH).
         // What that leaves narrow at the far end is noted (never drilled from the other side).
-        let z = h.through ? h.bottom - (0.3 * d.diameter + 0.5) : pointed ? h.bottom - 0.6 * h.r : h.bottom;
+        let z = d !== own ? tipOf(d) : h.through ? h.bottom - (0.3 * d.diameter + 0.5) : pointed ? h.bottom - 0.6 * h.r : h.bottom;
         let rest = 0;
         if (h.through && z < base + 0.1) {
           // You: the shop's full 1 mm into a parallel (0.95: the check's margin); a narrow end under 0.05 mm is nothing.
@@ -3689,9 +3836,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // floor is no room: the part stands all round it a hole's width out, the drill's cone on that floor is the bore's.
         const end = slice(P, h.bottom + 0.1 * h.r);
         const solidAt = (d: number) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => inside(end, [h.c[0] + d * Math.cos((i * Math.PI) / 4), h.c[1] + d * Math.sin((i * Math.PI) / 4)]) !== 0).length;
-        const walled = solidAt(h.r + 0.05) > 0 || solidAt(2 * h.r) === 8;
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && walled ? { flat: true } : {}) });
+        const ownFloor = solidAt(h.r + 0.05) > 0 || solidAt(2 * h.r) === 8;
+        // A drill put in by hand only drills (you: "just recreate that hole by drilling"): no end mill flattens its point
+        // after it (one sized to a wider drill would cut the drawn wall, and be lifted out of the hole for it).
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && ownFloor && d === own ? { flat: true } : {}), ...(d !== own ? { hand: true } : {}) });
         keepHoles.push(h);
+        if (d !== own) handHoles.add(h);
         drilled.set(k, rest);
       } else {
         // No drill: milled when an end mill fits (slower); the drill is listed either way.
@@ -3700,7 +3850,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if (!millable) {
           keepHoles.push(h);
           drilled.set(k, 0);
-        }
+        } else milled.push(h);
       }
     }
     // You (2026-11-30, A056): an open arc a mill would go into (a pocket's or a closed slot's round end, 120° round or
@@ -3718,8 +3868,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if ([...keepHoles, ...toDrill.map((x) => x.h)].some((h) => Math.hypot(h.c[0] - a.c[0], h.c[1] - a.c[1]) < h.r + a.r)) continue;
         const through = lo <= -H + 0.01;
         const bottom = through ? lo : lo + 0.1;
-        const d = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
-        if (!d) continue;
+        const d0 = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
+        if (!d0) continue;
+        // The drill put in its place by hand, where it reaches (its own circle then checked like any, below).
+        const d = put(d0).length >= reachTo(through ? bottom - (0.3 * put(d0).diameter + 0.5) : bottom) ? put(d0) : d0;
         // The 27-part study (2026-12-03: a short slot's two round ends both drilled, 0.3 mm left between the two holes, the
         // second drill running into the first one's side; the engineers drill one end): of two arcs whose drills would
         // meet or leave too little between them, only the first is drilled; the mill makes the other. Too little: under a
@@ -3777,7 +3929,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // its drill would start on the bigger drill's cone, off its middle, and walk (the engineers drill it first too).
     const onFloor = toDrill.filter((a) => toDrill.some((b) => onFloorOf(a.h, b.h))).sort((p, q) => p.h.top - q.h.top);
     if (onFloor.length) toDrill.splice(0, toDrill.length, ...onFloor, ...toDrill.filter((d) => !onFloor.includes(d)));
-    if (toDrill.length) ops.push(...drilling(toDrill, usable(tools, ['ZB'])[0] ?? usable(tools, ['AB'])[0], mat, limits, plane, stockTop, surface, input.holes, clearAt, unsure));
+    const spot = usable(tools, ['ZB'])[0] ?? usable(tools, ['AB'])[0];
+    if (toDrill.length) ops.push(...drilling(toDrill, spot && put(spot), mat, limits, plane, stockTop, surface, input.holes, clearAt, unsure));
     // The holes this clamping's drills make: not one whose drilling the operator removed (its op goes after planning).
     // Such a hole stays solid down through its bottom: no mill is sent under it (nothing drilled to reach it by).
     const drilledHere = toDrill.filter((d) => !input.skip?.some((k) => k.startsWith(`${side.name}|BOHREN_${mm(d.tool.diameter)}MM|${d.tool.code}|`)));
@@ -3787,7 +3940,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // grooves 0.6 mm deep at most (a top plate's 1, as before), of two letters or more each 12 mm across at most, each
     // beside one of about its size (one groove alone, a ring or a short slot, is an end mill's). The 90° graver engraves them (step 5) and no end mill goes
     // into them, where the graver's cone and body stand clear of the part, above the jaws, its holder over the stock.
-    const graver = usable(tools, ['ST']).find((g) => g.template?.shape === 'G45' || !g.template);
+    // The 90° graver (the lettering here, the chamfers and the typed texts below): the one put in its place by hand when
+    // one is, its paths then its own cone's.
+    const graver0 = usable(tools, ['ST']).find((g) => g.template?.shape === 'G45' || !g.template);
+    const graver = graver0 && put(graver0);
     const graverClear = (band: Region, face: number, tip: number): boolean => {
       if (!graver || tip < jawTop + 0.6 || graver.length < stockTop - tip + 2) return false;
       for (let z = face + 0.05; z <= 0.001; z += 0.5) if (area(intersection(offset(band, Math.min(graver.diameter / 2, z - tip)), slice(P, Math.min(z, -0.01)))) > 0.01) return false;
@@ -3921,8 +4077,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // wall, where the engineers' Ø8 runs across it): what the drill took is air, not something to keep off. A hole made
       // by a drill keeps only what the part closes in (walled): the mill of the shape beside it runs straight across its
       // mouth, and still none goes down it (A023). One no drill has made yet (its drilling removed, or a clamping still
-      // to come's) stays whole.
-      const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h))).flatMap((h) => (undrilled.has(h) || otherSide.has(h) ? [circle(h.c, h.r)] : walled(h, k)));
+      // to come's) stays whole, and one made by a tool put in by hand (its own, above).
+      const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h) || (handHoles.has(h) && zAbove > h.bottom + 0.001))).flatMap((h) => (undrilled.has(h) || otherSide.has(h) || handHoles.has(h) ? [circle(h.c, h.r)] : walled(h, k)));
       if (disks.length) k = union(k, disks);
       // The operator's side stock: the walls are left that much out.
       return input.sideStock ? offset(k, input.sideStock) : k;
@@ -3976,6 +4132,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const perTool = new Map<CamTool, Work[]>();
     // The mills that took enough of some level to be worth their tool change.
     const worth = new Set<CamTool>();
+    // The round holes each mill made here (hole keys, by `side|code`), for a mill a drill was put in the place of.
+    const holesOf = new Map<string, Set<string>>();
     // The walls the operator picked to finish: the roughing leaves ALLOW on them for the finishing (that
     // strip counts as done for the smaller tools that follow). Every other wall is roughed to size (0.02 mm
     // in): leaving ALLOW everywhere kept the largest mill out of pockets of its own width, and finishing
@@ -4157,7 +4315,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
           if (area(todo) <= 0.5 && area(onArcs(todo, z, mainR)) <= 0.005) break;
         }
         const all = area(todo);
-        const attempt = (tool: CamTool) => {
+        // `slot`: the candidate it is tried as (the planner's choice), when another tool cuts in its place (by hand, below).
+        const attempt = (tool: CamTool, slot = tool) => {
           const cut = cutData(tool, 'pocket', mat, limits);
           // A closed ring under 1 mm round (a hole the tool's size, as milling() simplifies it) has nothing to ramp along:
           // it would go straight down a whole pass. Only where the material takes that (POM; FH, RESOPAL 2 mm): else a
@@ -4174,9 +4333,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
             rings = rings.filter((g) => !g.outside || g.closed || area(difference(intersection(todo, swept([g], tool.diameter / 2)), done)) >= 0.05);
           }
           const gone = swept(rings, tool.diameter / 2);
-          return { tool, rings, gone, share: area(intersection(todo, gone)) / all };
+          return { tool: slot, use: tool, rings, gone, share: area(intersection(todo, gone)) / all };
         };
-        let pick: { tool: CamTool; rings: Ring[]; gone: Region; share: number } | null = null;
+        let pick: { tool: CamTool; use: CamTool; rings: Ring[]; gone: Region; share: number } | null = null;
         // This round's pick is the level's smallest mill (A053: one a clamping), not its main or a bulk one.
         let finisher = false;
         if (round === 0) {
@@ -4246,7 +4405,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
             if (tries.length) break;
           }
           const enough = tries.filter((x) => x.left <= least + 0.5).map((x) => x.a);
-          const small = enough.find((a) => worth.has(a.tool)) ?? enough[enough.length - 1] ?? null;
+          const small = enough.find((a) => worth.has(a.tool) || worth.has(put(a.tool))) ?? enough[enough.length - 1] ?? null;
           // Open ground left (more than 10 d² of the small mill's): a mill that takes 80 % of it first, the largest such,
           // as the shop clears a pocket before its corners (a Ø3 clearing a whole pocket is the slowest program there is).
           let bulk: ReturnType<typeof attempt> = null;
@@ -4263,15 +4422,28 @@ function planFor(input: CamInput, vertical: number): CamResult {
           finisher = !bulk;
         }
         if (!pick) break;
-        if (round === 0) mainR = pick.tool.diameter / 2;
+        // You (2026-12-03): "compensate for that diameter change by actually changing the toolpath to be wider or narrower
+        // depending on the tool". Where the planner picks a mill another was put in the place of by hand, that one cuts
+        // instead, its rings planned for its own radius and step-over on what is left here: a bigger one stays off the
+        // walls and leaves what it cannot enter to the mills after it, a smaller one takes more rings. Where it is too
+        // short or does not go in at all, the planner's own mill does this level (said: swapShort).
+        if (put(pick.tool) !== pick.tool) {
+          const a = put(pick.tool).length >= Math.max(0, sb.hi[2]) - z + 2 ? attempt(put(pick.tool), pick.tool) : null;
+          if (a) pick = a;
+        }
+        // The tool that cuts it: from here on, its sizes.
+        const used = pick.use;
+        if (round === 0) mainR = used.diameter / 2;
         // Smaller tools only from here on (a bigger one cannot do better on what is left).
-        cands = cands.filter((m) => m.diameter < pick!.tool.diameter);
+        cands = cands.filter((m) => m.diameter < Math.min(pick!.tool.diameter, used.diameter));
         // A tool not used yet in this setup must take enough to be worth its tool change.
-        if (!worth.has(pick.tool) && pick.share * all < 0.5 && area(intersection(onArcs(todo, z, lastR), pick.gone)) < 0.005) continue;
-        worth.add(pick.tool);
+        if (!worth.has(used) && pick.share * all < 0.5 && area(intersection(onArcs(todo, z, lastR), pick.gone)) < 0.005) continue;
+        worth.add(used);
+        if (used === pick.tool && put(used) !== used) swapNote('swapShort', `${side.name}|${used.code}`, put(used).diameter);
+        // (The one rest mill of a clamping is looked up among the candidates: by the picked one's Ø.)
         if (finisher) restDias.add(pick.tool.diameter);
         if (round > 0) restUsed.add(pick.tool.diameter);
-        const r = pick.tool.diameter / 2;
+        const r = used.diameter / 2;
         const pointOf = (g: Ring) => drilledHere.find((x) => x.done > z + 1e-6 && area(difference(swept([g], r), [circle(x.h.c, x.tool.diameter / 2 + 0.15)])) < 0.05);
         const rings = (bored.length ? pick.rings.filter((g) => area(difference(swept([g], r), bored)) > 0.05) : pick.rings)
           // You: no end mill after a drill where nothing of the part is left to cut: a drill's point under the part's
@@ -4282,13 +4454,24 @@ function planFor(input: CamInput, vertical: number): CamResult {
             const d = pointOf(g);
             return d ? { ...g, from: d.z + 0.3 * d.tool.diameter } : g;
           });
-        if (rings.length) (perTool.get(pick.tool) ?? perTool.set(pick.tool, []).get(pick.tool)!).push({ z, above: levelTop, rings, keep: off, inside: pocketsOnly, thin, finish: area(strip) > 0.01, zone });
-        level.took.push({ dia: pick.tool.diameter, gone: pick.gone });
+        if (rings.length) (perTool.get(used) ?? perTool.set(used, []).get(used)!).push({ z, above: levelTop, rings, keep: off, inside: pocketsOnly, thin, finish: area(strip) > 0.01, zone });
+        // A drill put in this mill's place by hand drills the round holes it makes: which ones (drillHoles, below). A
+        // hole left to the mills at one of its levels, where this mill takes most of what is to cut in its circle (a
+        // counterbore open at the part's edge too: its rings run out of its mouth).
+        if (!live && rings.length && swaps.get(`${side.name}|${pick.tool.code}`)?.way === 'drill')
+          for (const h of milled) {
+            if (z > h.top - 1e-6 || levelTop < h.bottom + 1e-6) continue;
+            const inHole = intersection(todo, [circle(h.c, h.r)]);
+            if (area(inHole) < 0.05 || area(intersection(inHole, pick.gone)) < 0.5 * area(inHole)) continue;
+            const at = `${side.name}|${pick.tool.code}`;
+            (holesOf.get(at) ?? holesOf.set(at, new Set()).get(at)!).add(keyOf(h));
+          }
+        level.took.push({ dia: used.diameter, gone: pick.gone });
         const rest = difference(todo, pick.gone);
-        todo = union(opened(rest), onArcs(rest, z, pick.tool.diameter / 2));
-        lastR = pick.tool.diameter / 2;
-        if (pick.tool.diameter / 2 <= CORNER_R + 1e-6) {
-          const past = pastCorners(todo, pick.gone, pick.tool.diameter / 2, keep, drawnAt(z));
+        todo = union(opened(rest), onArcs(rest, z, used.diameter / 2));
+        lastR = used.diameter / 2;
+        if (used.diameter / 2 <= CORNER_R + 1e-6) {
+          const past = pastCorners(todo, pick.gone, used.diameter / 2, keep, drawnAt(z));
           const dropped = difference(todo, past);
           if (area(dropped) > 0.01) myCorners.push({ z, above: levelTop, region: dropped });
           todo = past;
@@ -4307,7 +4490,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // usual way again (0: none chosen), as the smallest one doing more of the work would only be slower.
     // Judged on every end mill the clamping uses (a rest mill saved is no gain if another takes its place on the levels).
     const millsUsed = new Set([...perTool.keys()].map((m) => m.diameter)).size;
-    const again = restUsed.size > 1 && !onlyRest.has(si) ? Math.min(...restDias) : onlyRest.get(si) && millsUsed >= (restsBefore.get(si) ?? Infinity) ? 0 : undefined;
+    // (Not when planned with the tools put in by hand: the clamping's own plan stands by then, they only cut in it.)
+    const again = live ? undefined : restUsed.size > 1 && !onlyRest.has(si) ? Math.min(...restDias) : onlyRest.get(si) && millsUsed >= (restsBefore.get(si) ?? Infinity) ? 0 : undefined;
     if (again !== undefined) {
       if (!onlyRest.has(si)) restsBefore.set(si, millsUsed);
       onlyRest.set(si, again);
@@ -4315,14 +4499,41 @@ function planFor(input: CamInput, vertical: number): CamResult {
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
       corners.length = was.corners; // planned again: they would be pushed twice
-      return addSetup(si, fixed, cap, rest);
+      return addSetup(si, fixed, cap, rest, false, listed);
+    }
+    // This try put away and the clamping planned again: with the tools put in by hand (toLive), or without one it could not use.
+    const planAgain = (toLive: boolean) => {
+      drilled.clear();
+      was.drilled.forEach((v, k) => drilled.set(k, v));
+      notes.length = was.notes;
+      corners.length = was.corners;
+      missing.length = listed;
+      return addSetup(si, fixed, cap, rest, toLive, listed);
+    };
+    // You (2026-12-03): the clamping's own plan stands: now once more with the tools put in by hand for it. A drill put
+    // in the place of a mill drills the round holes that mill made here (holesOf: holes, counterbores, bores it cut
+    // inside), nothing else, what else the mill did still its own; it made no round hole here: said, nothing changed.
+    if (!live) {
+      const mine = [...swaps].filter(([at]) => at.startsWith(`${side.name}|`) && !swapOff.has(at));
+      for (const [at, s] of mine) {
+        if (s.way !== 'drill') continue;
+        const found = holesOf.get(at);
+        if (found) drillHoles.set(at, found);
+        else {
+          swapOff.set(at, 'swapNoHole');
+          swapNote('swapNoHole', at, s.to.diameter);
+        }
+      }
+      if (mine.some(([at]) => !swapOff.has(at))) return planAgain(true);
     }
     // One tool per Ø in a setup: the longest one needed does all the levels of that Ø (one tool
     // change instead of two; the levels stay top down).
     const byDia = new Map<number, CamTool[]>();
     for (const tool of perTool.keys()) (byDia.get(tool.diameter) ?? byDia.set(tool.diameter, []).get(tool.diameter)!).push(tool);
-    for (const tool of mills) {
-      const same = byDia.get(tool.diameter);
+    // A mill put in by hand is its own tool, in its Ø's place among them, never joined with another of its Ø (it was asked for).
+    const hand = new Set(mills.map(put).filter((m, i) => m !== mills[i]));
+    for (const tool of hand.size ? [...new Set([...mills, ...hand])].sort((p, q) => q.diameter - p.diameter) : mills) {
+      const same = !hand.size ? byDia.get(tool.diameter) : byDia.get(tool.diameter)?.filter((o) => (hand.has(tool) ? o === tool : !hand.has(o)));
       if (!same?.includes(tool) || same.some((o) => o.length > tool.length)) continue;
       const work = same.flatMap((o) => perTool.get(o)!).sort((p, q) => q.z - p.z);
       // What is still there when this Ø comes: each level's ground less what this Ø and the larger
@@ -4349,6 +4560,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // the mill is called once. Before: the first mill's passes outside the part first, then the drills.
       ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
     }
+    // You (2026-12-03): a hole whose drill was changed to an end mill by hand: milled by that mill alone, in an operation of
+    // its own after the levels (what stands over the hole is cut by then), from where its material starts down to its
+    // bottom (a through hole's as the levels go: half a mm under the part), the planner's own way into a hole.
+    const holeWork = new Map<CamTool, Work[]>();
+    for (const { h, tool, rings, keep } of milledBy) (holeWork.get(tool) ?? holeWork.set(tool, []).get(tool)!).push({ z: h.through ? -H - 0.5 : h.bottom, above: surface(h), rings, keep, inside: true });
+    for (const [tool, work] of holeWork) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, ops.some((o) => o.kind === 'pocket') ? 'rest' : 'rough', undefined, undefined, !input.holes?.legacy));
     // You (2026-12-01: "the app can add the mill to flatten the bottom since the user can still just remove that
     // operation"): a plain flat-bottomed blind hole's drill point, flattened after its drill by the largest end mill under
     // its Ø that reaches its bottom, from where the drill's full Ø ends, in an operation of its own (removed alone, the
@@ -4359,8 +4576,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // (a press fit is not opened at its bottom).
     for (const d of drilledHere.filter((x) => x.flat && !x.pin && x.z > -H + 0.01)) {
       const D = d.tool.diameter;
-      const tool = mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
-      if (!tool) continue;
+      const slot = mills.find((m) => m.diameter < D - 0.1 && m.length >= Math.max(0, sb.hi[2]) - d.z + 2);
+      if (!slot) continue;
+      // The mill put in its place by hand, where that one goes into the hole and reaches its bottom.
+      const tool = put(slot).diameter < D - 0.1 && put(slot).length >= Math.max(0, sb.hi[2]) - d.z + 2 ? put(slot) : slot;
       const full = d.z + 0.3 * d.tool.diameter;
       // Everything round the hole as drilled is kept (keepAt keeps a drilled hole solid, and walks the levels top down only).
       const [cx, cy] = d.h.c;
@@ -4384,7 +4603,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // Of the shop's templates, the one with its usual finishing data: the SF 16's SCHLICHT at 1,200 mm/min
       // and 10 mm deep (90 % of its SF 16 finishing operations), not the one at 850 and 5.
       const fin = (m: CamTool) => m.template?.ops.filter((o) => o.kind === 'finish').reduce((b, o) => Math.max(b, o.feed * (o.ap ?? 0)), 0) ?? 0;
-      const tool = plain.find((m) => m.role === 'finish') ?? plain.find((m) => m.inMachine && m.category === 'fraise finition') ?? plain.find((m) => m.inMachine && m.category !== 'fraise ebauche') ?? [...plain].sort((p, q) => fin(q) - fin(p)).find((m) => fin(m) > 0) ?? op.tool;
+      const fin0 = plain.find((m) => m.role === 'finish') ?? plain.find((m) => m.inMachine && m.category === 'fraise finition') ?? plain.find((m) => m.inMachine && m.category !== 'fraise ebauche') ?? [...plain].sort((p, q) => fin(q) - fin(p)).find((m) => fin(m) > 0) ?? op.tool;
+      // A mill put in the finishing one's place by hand finishes when it is of its Ø (the finishing rings lie along the
+      // roughing's: another Ø's would not meet them).
+      const tool = Math.abs(put(fin0).diameter - fin0.diameter) < 0.01 ? put(fin0) : fin0;
       const r = tool.diameter / 2;
       const work: Work[] = [];
       let thinAny = false;
@@ -4661,7 +4883,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
       });
     }
     if (fresh.length || sinks.length) {
-      const graver = usable(tools, ['ST']).find((t) => t.template?.shape === 'G45' || !t.template);
       // Only the chamfers the graver reaches with its holder above the stock's top.
       const reachable = fresh.filter((c) => !graver || graver.length >= stockTop - (c.lo - top - 0.3) + 2);
       const bands = reachable.map((c) => ({ lo: c.lo - top, hi: c.hi - top }));
@@ -4690,7 +4911,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // You (2026-12-01): what that graver cannot reach without touching more than the chamfer (its cone too wide by a
       // step beside it), the shop's next smaller one where it can, long enough for its deepest tip.
       let missed = first.missed;
-      for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template)) : []) {
+      // (Never the graver another was put in the place of by hand: it is out of this clamping.)
+      for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template) && put(x) === x) : []) {
         const ok = bands.map((b, i) => area(missed[i] ?? []) >= 0.25 && g.length >= stockTop - (b.lo - 0.3) + 2);
         if (!ok.some(Boolean)) continue;
         const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])), stockTop + 2 - g.length, tipIn);
@@ -4756,6 +4978,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     if (freeform > 20) notes.push({ key: 'surface', side: side.name, mm2: Math.round(freeform) });
 
+    // You (2026-12-03): a tool put in by hand that cuts nothing here after all (too big to go in, too short, nothing the
+    // planner gives its place): said (swapRefused), and the clamping planned again as it is without it.
+    const idle = live ? [...swaps].filter(([at, s]) => at.startsWith(`${side.name}|`) && !swapOff.has(at) && !ops.some((o) => o.tool === s.to)) : [];
+    if (idle.length) {
+      for (const [at] of idle) swapOff.set(at, 'swapRefused');
+      return planAgain(false);
+    }
     // Each operation gets its name in the program, then the ones the operator removed go.
     const seen = new Map<string, number>();
     for (const o of ops) {
@@ -4897,9 +5126,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // face) leaves the note standing. Decide it after the last clamping if one ever does.
     if (wallMm3 > 0.5) notes.push({ key: 'jawWall', side: side.name, mm3: Math.max(1, Math.round(wallMm3)) });
     walls.push(...mine.map((w) => ({ R, t, ...w })));
+    // What a drill put in by hand leaves in its hole (a smaller Ø, its point on a flat floor) is the user's call: no clamping more for it.
+    walls.push(...drilledHere.filter((x) => x.hand).map((x) => ({ R, t, z: Math.min(x.z, x.h.bottom), above: x.h.top, region: [circle(x.h.c, Math.max(x.h.r, x.tool.diameter / 2))] })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
     const viseIn = { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact: contact!, squeeze, left: sb.lo[0] - spacerX, limits, floor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), cales, ledges, stepLedges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), ...(drilledHere.some((x) => x.hand) ? { asked: drilledHere.filter((x) => x.hand).map((x) => ({ z: x.z - 0.1, above: stockTop + 1, region: [circle(x.h.c, 0.05)] })) } : {}), cales, ledges, stepLedges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);
@@ -4959,6 +5190,20 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const best = gain.map((v, si) => ({ v, si })).filter((x) => !setups.some((st) => st.side === SIDES[x.si].name)).sort((a2, b2) => b2.v - a2.v)[0];
     if (!best || best.v * cell < 5) break;
     if (!addSetup(best.si)) break;
+  }
+  // A tool put in by hand for a clamping this plan does not have: said too.
+  for (const [at, s] of swaps) if (!setups.some((st) => at.startsWith(`${st.side}|`))) swapNote('swapRefused', at, s.to.diameter);
+  // The tools typed by hand, numbered as editProgram numbers one: from 99 down, a T number nothing else in the program
+  // uses, nor the machine has (the operator would load the tool sitting there).
+  const typedHere = new Set(setups.flatMap((st) => st.ops.map((o) => o.tool)).filter((x) => hands.get(x.code) === x));
+  if (typedHere.size) {
+    const numbers = new Set([...setups.flatMap((st) => st.ops.map((o) => o.tool)).filter((x) => !typedHere.has(x)), ...input.tools].map((x) => x.number));
+    for (const h of typedHere) {
+      let n = 99;
+      while (numbers.has(n)) n--;
+      numbers.add(n);
+      h.number = n;
+    }
   }
   // You (2026-12-01): the clampings asked are made, or the operator is asked (fewer needed: N anyway, or those?) or told
   // (asked again for N, a side had nothing left to cut: the blank has no stock that side).
