@@ -4255,31 +4255,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
         for (const g of ground) if (g.z > z + 1e-6 && g.above <= from + 1e-6) g.took.push({ dia: tool.diameter, gone });
       };
       const purpose = ops.some((o) => o.kind === 'pocket') ? 'rest' : 'rough';
-      // You: the outline first, then the spot drill and the drills, then inside the part (the engineers' order).
-      // The first mill's rings outside the part's outline seen from the top, top down, as long as nothing over one
-      // is left for later (a ring under ground cut later would take it all at once). Nothing drilled: one operation.
-      const drillAt = ops.findIndex((o) => o.kind === 'centre' || o.kind === 'drill');
-      const early: Work[] = [];
-      const late: Work[] = [];
-      if (purpose === 'rough' && drillAt >= 0) {
-        while (si2 < samples.length) above = union(above, slice(P, samples[si2++]));
-        const outline = filled(above);
-        // Nor over a hole to drill here: the spot drill would then meet only air where it expects the stock's top.
-        const spots: Region = union(toDrill.map((d) => circle(d.h.c, d.h.r + 0.5)));
-        let after: Region = [];
-        for (const w of work) {
-          const go = w.rings.filter((g) => {
-            const sw = swept([g], r);
-            return g.pts.every((p) => inside(outline, p) === 0) && area(intersection(sw, after)) < 0.01 && area(intersection(sw, spots)) < 0.01;
-          });
-          const stay = w.rings.filter((g) => !go.includes(g));
-          if (go.length) early.push({ ...w, rings: go });
-          if (stay.length) late.push({ ...w, rings: stay });
-          if (stay.length) after = union(after, swept(stay, r));
-        }
-      }
-      if (early.length) ops.splice(drillAt, 0, milling(tool, early, mat, limits, millTop, plane, left.at, 'outline', upTo, raised, !input.holes?.legacy));
-      if (!early.length || late.length) ops.push(milling(tool, early.length ? late : work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
+      // You (2026-12-03: "compare the operations sequencing [...] if you decide that an engineer solution is better,
+      // then use it"): every spot drill and drill of a clamping before its first mill, the outline included (the
+      // engineers: 40 of 47 clampings that drill and mill on the 27 parts, 132 of 166 in the library). The drill stands
+      // in the solid block, never beside a thin free wall near the edge; the spot drill always meets the faced top;
+      // the mill is called once. Before: the first mill's passes outside the part first, then the drills.
+      ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, purpose, upTo, raised, !input.holes?.legacy));
     }
     // You (2026-12-01: "the app can add the mill to flatten the bottom since the user can still just remove that
     // operation"): a plain flat-bottomed blind hole's drill point, flattened after its drill by the largest end mill under

@@ -3,7 +3,7 @@
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
   "last_updated": "2026-12-03T00:30:00Z",
-  "next_id": 97,
+  "next_id": 98,
   "assumptions": [
     {
       "id": "A001",
@@ -2204,6 +2204,26 @@
       "type": "stated",
       "tier": "ESTABLISHED",
       "assumption": "A counterbore or bore that breaks out of the part's edge is made by the mill inside it; its mouth is natural and needs no finishing from outside. A piece of a pass round the outside of the part that takes nothing the passes inside leave is not run (before, the mill also ran along the outside of the mouth, in air, on every level). A pass outside that does cut something the inside passes do not reach (a scallop in the outline, a mouth narrower than the mill) stays.",
+      "source": "Owner, 2026-12-03",
+      "validated": "2026-12-03",
+      "context": "CAM AI",
+      "created": "2026-12-03T00:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03"
+        }
+      ]
+    },
+    {
+      "id": "A097",
+      "title": "Drills before the first mill",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "In a clamping that drills and mills, every spot drill and drill comes before the first mill, the outline included: facing, spot drill, drills, then the mills. This replaces the earlier order (the first mill's passes outside the part, then the drills, then the inside), which was asked for as the engineers' order: on the 27 uploaded parts their programs drill first in 40 of 47 such clampings (21 of the 23 with an outline), and in 132 of 166 in the library. The drill stands in the solid block, never beside a thin free wall near the edge (holes 1.5 mm or less from the outline on 5 of the parts), the spot drill always meets the faced top, and the first mill is called once (it was called twice in 7 clampings, for a pass of 9 to 136 mm). The operator can still drag a mill before the drills; the program is checked again as for any order. Decided by the assistant on the owner's word of 2026-12-03 (compare the order of operations with the engineers' and use theirs where it is better): his to reverse.",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",

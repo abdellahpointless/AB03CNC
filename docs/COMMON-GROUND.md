@@ -676,6 +676,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-03
 - **Context:** CAM AI
 
+### A097: Drills before the first mill
+
+- **Type:** stated
+- **Assumption:** In a clamping that drills and mills, every spot drill and drill comes before the first mill, the outline included: facing, spot drill, drills, then the mills. This replaces the earlier order (the first mill's passes outside the part, then the drills, then the inside), which was asked for as the engineers' order: on the 27 uploaded parts their programs drill first in 40 of 47 such clampings (21 of the 23 with an outline), and in 132 of 166 in the library. The drill stands in the solid block, never beside a thin free wall near the edge (holes 1.5 mm or less from the outline on 5 of the parts), the spot drill always meets the faced top, and the first mill is called once (it was called twice in 7 clampings, for a pass of 9 to 136 mm). The operator can still drag a mill before the drills; the program is checked again as for any order. Decided by the assistant on the owner's word of 2026-12-03 (compare the order of operations with the engineers' and use theirs where it is better): his to reverse.
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.

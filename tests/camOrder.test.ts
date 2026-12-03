@@ -7,7 +7,7 @@ import { plateWithCounterbore, plateWithHoles, pocketPart, pocketWithHole, round
 // whose cuts are not verified (an operation before the facing, a drill before its spot drill, a mill before the one
 // whose material it was made for) stays locked and says why.
 
-// A: 40 x 30 x 12 from a 44 x 34 blank, a Ø3.3 and a Ø5 hole through: facing, outside, spot drill, the two drills.
+// A: 40 x 30 x 12 from a 44 x 34 blank, a Ø3.3 and a Ø5 hole through: facing, spot drill, the two drills, outside.
 const input: CamInput = { tris: plateWithHoles(40, 30, 12, [{ c: [8, 8], d: 3.3 }, { c: [32, 22], d: 5 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 34, 17.5], orient: { side: 'Z+', spin: false } };
 // B: 40 x 30 x 12, a 28 x 18 pocket 5 deep with R1.5 corners: facing, the Ø16 roughing, then smaller mills for the rest.
 const pocket: CamInput = { ...input, tris: pocketPart(40, 30, 12, roundedRect([6, 6, 34, 24], 1.5), 5), raw: [40, 30, 17.5] };
@@ -25,9 +25,11 @@ const side = () => made.setups[0].side;
 const keysOf = (r: ReturnType<typeof camProgram>, tools: string[]) => tools.flatMap((c) => r.setups[0].ops.filter((o) => o.tool.code === c).map((o) => o.key!));
 
 describe('operations in the order the operator gives', () => {
-  it('runs the drills before the outside when dragged there: checked again, every tool change whole, still unlocked', () => {
+  it('runs the outside before the drills when dragged there: checked again, every tool change whole, still unlocked', () => {
     const drills = made.setups[0].ops.filter((o) => o.purpose === 'centre' || o.purpose === 'drill').map((o) => o.tool.code);
-    const order = [byPurpose('face'), ...drills, byPurpose('outline')];
+    // As made (you, 2026-12-03): facing, the drills, then the mill. Dragged: the mill before the drills.
+    expect(codes()).toEqual([byPurpose('face'), ...drills, byPurpose('rough')]);
+    const order = [byPurpose('face'), byPurpose('rough'), ...drills];
     expect(codes().slice().sort()).toEqual(order.slice().sort());
     const r = editProgram(input, made, {}, { [side()]: keysOf(made, order) });
     const got = [...new Set(r.setups[0].ops.map((o) => o.tool.code))];
@@ -38,7 +40,7 @@ describe('operations in the order the operator gives', () => {
     expect(r.check.match).toBeGreaterThanOrEqual(made.check.match - 0.002);
     // The downloaded text in that order: each operation its own tool change (T, M6, G43 H, coolant) and spindle start.
     const names = [...r.code.matchAll(/\(TOOLPATH ([^)]+)\)/g)].map((m) => m[1].split('_')[0]);
-    expect(names.slice(0, 5)).toEqual(['PLAN', 'ZENTRIERBOHREN', 'BOHREN', 'BOHREN', 'FRAESEN']);
+    expect(names.slice(0, 5)).toEqual(['PLAN', 'FRAESEN', 'ZENTRIERBOHREN', 'BOHREN', 'BOHREN']);
     const ops = r.setups.reduce((a, s) => a + s.ops.length, 0);
     expect(r.code.match(/T\d+ M6/g)!.length).toBe(ops);
     expect(r.code.match(/G43 H\d+ Z\d+\. M0?8/g)!.length).toBe(ops);
@@ -135,24 +137,22 @@ describe('operations in the order the operator gives', () => {
 
 // Hunt B1-6: an operation deleted (or moved) between two of one tool's runs left that tool changed in twice in a row.
 describe('one tool change for a tool whose runs come together', () => {
-  it('goes on with the same tool, its spindle set again, when the drill between its two runs is deleted', async () => {
-    const { readFileSync } = await import('node:fs');
-    const { stepMesh } = await import('../src/lib/step');
-    const { bounds } = await import('../src/lib/cam/geom');
-    const { haasTools } = await import('../src/lib/defaultTools');
-    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/feat-pocket-hole.step')));
-    const b = bounds(tris);
-    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 8.5 : 4)) as [number, number, number];
-    const part: CamInput = { tris, faces, raw, material: 'POM', brand: 'HAAS', orient: { side: 'Z+', spin: false }, tools: [...haasTools, { id: 'd6', number: 39, category: 'foret', description: 'Foret 6', diameter: 6, length: 50 }] };
+  it('goes on with the same tool, its spindle set again, when the operation between its two runs is deleted', async () => {
+    // A seal cage, 40 x 40 x 15 with a 36 x 36 pocket 12 deep (2 mm walls): the rest mill, the outside walls' finishing
+    // with another mill, then the rest mill again for the inside walls (you, 2026-12-03: the drills now come before
+    // every mill, so a drill no longer stands between a mill's two runs).
+    const { heightPart } = await import('./heightPart');
+    const cage = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 2 && i < 38 && j >= 2 && j < 38 ? 3 : 15))));
+    const part: CamInput = { tris: cage, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 44, 20], orient: { side: 'Z+', spin: false }, partType: 'sealCage' };
     const r0 = camProgram(part);
     const ops = r0.setups[0].ops;
-    const k = ops.findIndex((o) => o.purpose === 'drill');
+    // The operation between two runs of one tool.
+    const k = ops.findIndex((o, i) => i > 0 && i < ops.length - 1 && ops[i - 1].tool.code === ops[i + 1].tool.code && o.tool.code !== ops[i - 1].tool.code);
     expect(k).toBeGreaterThan(0);
     const twice = ops[k - 1].tool;
-    expect(ops.slice(k + 1).some((o) => o.tool.code === twice.code)).toBe(true);
     const r = editProgram(part, r0, { [ops[k].key!]: { off: true } });
     const changes = (code: string) => (code.match(new RegExp(`^N\\d+ T${twice.number} M6$`, 'gm')) ?? []).length;
-    // Its two runs now one after the other (the drill gone): one tool change, not two.
+    // Its two runs now one after the other (the one between gone): one tool change, not two.
     const runs = r.setups[0].ops.flatMap((o, i) => (o.tool.code === twice.code ? [i] : []));
     expect(runs).toEqual([runs[0], runs[0] + 1]);
     expect(changes(r.code)).toBe(1);

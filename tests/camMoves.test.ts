@@ -132,8 +132,9 @@ describe('the plane between cuts', () => {
 });
 
 describe('the order of the operations', () => {
-  // You: the engineers cut the outline first, then spot-drill, then drill, and only then mill inside the part.
-  it('faces, cuts the outline, spot-drills, drills, then mills inside', () => {
+  // You (2026-12-03): the engineers spot-drill and drill before any mill, the outline included (40 of 47 clampings on
+  // the 27 parts, 132 of 166 in the library). Before: the outline first, then the drills.
+  it('faces, spot-drills, drills, then mills: the outline too, each mill called once', () => {
     // A 60 x 40 x 10 plate: a Ø3.3 hole (drilled) and a Ø16 one (no drill: milled inside).
     const holed = plateWithHoles(60, 40, 10, [{ c: [15, 20], d: 3.3 }, { c: [40, 20], d: 16 }]);
     const r = camProgram({ ...base, tris: holed, raw: [64, 44, 17] });
@@ -142,35 +143,29 @@ describe('the order of the operations', () => {
     const ops = r.setups[0].ops;
     const at = (k: string) => ops.findIndex((o) => o.kind === k);
     expect(ops[0].kind).toBe('face');
-    expect(ops[1]).toMatchObject({ kind: 'pocket', purpose: 'outline' });
-    expect(at('centre')).toBe(2);
-    expect(at('drill')).toBe(3);
-    // Every other milling after the drills.
-    expect(ops.slice(4).filter((o) => o.kind === 'pocket').length).toBeGreaterThan(0);
-    expect(ops.slice(0, 4).filter((o) => o.kind === 'pocket')).toHaveLength(1);
+    expect(at('centre')).toBe(1);
+    expect(at('drill')).toBe(2);
+    // No mill before the drills; the first one after them cuts the outline (out past the part) in one operation.
+    expect(at('pocket')).toBe(3);
+    expect(ops.some((o) => o.purpose === 'outline')).toBe(false);
+    const mills = ops.filter((o) => o.kind === 'pocket' && o.purpose !== 'flatten').map((o) => o.tool.diameter);
+    expect(new Set(mills).size).toBe(mills.length);
+    let far = 0;
+    for (const l of ops[3].lines) far = Math.max(far, Math.abs(Number(l.match(/X(-?[\d.]+)/)?.[1] ?? 0)));
+    expect(far).toBeGreaterThan(30);
   }, 300_000);
 
-  it('leaves for after the drills any outline pass over a hole (the spot drill would meet only air)', () => {
-    // A 60 x 40 x 6 plate with a 30 x 20 boss 8 high, two Ø3.3 holes 5 mm from the plate's corners: the outline
-    // passes round the plate above its top (beside the boss) sweep 8 mm in, over the holes.
+  it('drills a hole under a boss\u2019s shoulder from the faced top, before any pass round the plate', () => {
+    // A 60 x 40 x 6 plate with a 30 x 20 boss 8 high, two Ø3.3 holes 5 mm from the plate's corners: the passes round
+    // the plate above its top (beside the boss) sweep over the holes; drilled first, the spot drill meets the stock.
     const tris = plateWithBoss(60, 40, 6, { lo: [15, 10], hi: [45, 30], h: 8 }, [{ c: [5, 5], d: 3.3 }, { c: [55, 35], d: 3.3 }]);
     const r = camProgram({ ...base, tris, raw: [64, 44, 21] });
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.check.collisions).toBe(0);
     const ops = r.setups[0].ops;
-    const outline = ops.find((o) => o.purpose === 'outline');
-    expect(outline).toBeDefined();
-    // Every point the outline cuts above the plate's top (Z-8) stays a tool radius and a hole radius off the holes.
-    let [x, y, z, mode] = [0, 0, 0, 0];
-    const near: number[] = [];
-    for (const l of outline!.lines) {
-      const g = l.match(/\bG0?([0123])\b/);
-      if (g) mode = Number(g[1]);
-      x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
-      y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
-      z = Number(l.match(/ Z(-?[\d.]+)/)?.[1] ?? z);
-      if (mode > 0 && z > -8 + 0.01) near.push(Math.min(...[[-25, -15], [25, 15]].map(([hx, hy]) => Math.hypot(x - hx, y - hy))));
-    }
-    expect(Math.min(...near)).toBeGreaterThan(outline!.tool.diameter / 2 + 3.3 / 2);
+    const drill = ops.findIndex((o) => o.kind === 'drill');
+    expect(drill).toBeGreaterThan(0);
+    expect(ops.slice(0, drill).some((o) => o.kind === 'pocket')).toBe(false);
   }, 300_000);
 
   it('keeps one operation per mill where nothing is drilled between (no tool change for nothing)', () => {

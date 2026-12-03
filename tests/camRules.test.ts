@@ -142,7 +142,7 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(r.notes.some((n) => n.key === 'sideForCorners')).toBe(true);
     // The top's outline mill and the hole only: no rest mill chases the slot's corners down from above or below, the
     // side clamping takes the slot down to its wall.
-    for (const s of r.setups.slice(0, 2)) for (const o of s.ops) expect(['face', 'outline', 'centre', 'drill']).toContain(o.purpose);
+    for (const s of r.setups.slice(0, 2)) for (const o of s.ops) expect(['face', 'rough', 'centre', 'drill']).toContain(o.purpose);
     expect(r.setups[2].ops.some((o) => o.purpose === 'rough' || o.purpose === 'rest')).toBe(true);
     // The Ø3.6 hole drilled with the Ø3.5 (0.1 under, 2 mm and up), not milled.
     expect(r.setups[0].ops.some((o) => o.purpose === 'drill' && o.tool.diameter === 3.5)).toBe(true);
@@ -379,7 +379,7 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
     // The part's Y- face is at Y-15 (centred); the counterbore's axis 3.5 mm in. The mill's centre never leaves the part
     // (it ran along Y-17.9 to "finish" the mouth the cut from inside had already made).
-    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.purpose !== 'outline');
+    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 16);
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[1]).toBeGreaterThan(-15);
   }, 600_000);
