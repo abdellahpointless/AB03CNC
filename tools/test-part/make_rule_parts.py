@@ -43,6 +43,14 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-round-slot 40 x 30 x 15. Its four upright edges rounded R4 (the outline's arcs, made by clamping 1's contour); a
                   slot 16 wide, 4 deep in from its Y- face, through its height, its back corners square (a Y- clamping for
                   them): the arcs lie flat in that clamping, never finished again there with a ball end mill.
+  rule-stepped-bore 40 x 30 x 20. From the top a counterbore Ø9, 5 deep (axis X 12, Y 15), under it a flat-bottomed blind
+                  bore Ø7 down to 13 under the top, and in its floor a Ø2 hole through, 0.5 mm off the axis (X 12.5): the
+                  floor round the small hole is drawn flat, so a drill's cone may not stay on it. Beside it a plain
+                  flat-bottomed blind hole Ø7, 10 deep (X 28, Y 15).
+  rule-open-counterbore 40 x 30 x 15. A Ø3 hole through (X 20, Y 3.5) with a counterbore Ø8, 5 deep, that breaks out of
+                  the Y- face by 0.5 mm (an open counterbore): made from inside the part, never by a pass outside it.
+  rule-open-bore  30 x 22 x 10. A blind bore Ø16, 7 deep, from the top, its axis 7.2 mm in from the X- face (X 7.2, Y 11):
+                  it breaks out of that face through a mouth 7 wide, narrower than the big mills.
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
 
@@ -133,6 +141,22 @@ def hole_slot_end():
     return Box(30, 20, 16, align=LO) - Pos(15, 10, 0) * Cylinder(3, 10, align=up) - slot
 
 
+def stepped_bore():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    p = Box(40, 30, 20, align=LO) - Pos(12, 15, 15) * Cylinder(4.5, 5, align=up) - Pos(12, 15, 7) * Cylinder(3.5, 8, align=up) - Pos(12.5, 15, 0) * Cylinder(1, 7, align=up)
+    return p - Pos(28, 15, 10) * Cylinder(3.5, 10, align=up)
+
+
+def open_counterbore():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Box(40, 30, 15, align=LO) - Pos(20, 3.5, 0) * Cylinder(1.5, 15, align=up) - Pos(20, 3.5, 10) * Cylinder(4, 5, align=up)
+
+
+def open_bore():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Box(30, 22, 10, align=LO) - Pos(7.2, 11, 3) * Cylinder(8, 7, align=up)
+
+
 def slot_over_hole():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
     slot = Pos(10, 10, 11) * Box(2, 2, 7, align=up) + Pos(9, 10, 11) * Cylinder(1, 7, align=up) + Pos(11, 10, 11) * Cylinder(1, 7, align=up)
@@ -186,7 +210,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

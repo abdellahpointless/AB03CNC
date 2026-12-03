@@ -689,6 +689,9 @@ export function nearestOrder<T extends { h: { c: P2 } }>(hs: T[]): T[] {
   return out;
 }
 
+/** A smaller hole that starts in the floor of `b`, inside its circle (on its axis or beside it). */
+const onFloorOf = (a: Hole, b: Hole) => a !== b && a.r < b.r && Math.abs(a.top - b.bottom) < 0.05 && Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]) < b.r - a.r + 0.05;
+
 /**
  * Centre-drill, then drill, one tool after the other. `surface`: where the material over a hole starts when it is
  * drilled. The shop drills before the pockets (143 of 157 library setups); a cycle starts over that material, never in
@@ -3515,7 +3518,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       };
       // A counterbore's floor: a smaller hole goes on from its bottom (a seat, kept flat).
       const seat = holes.some((o) => o !== h && o.r < h.r && Math.hypot(o.c[0] - h.c[0], o.c[1] - h.c[1]) < 0.05 && Math.abs(o.top - h.bottom) < 0.05);
-      let pointed = !h.through && !seat && pointedAt(h);
+      // You (2026-12-03, a drill's shape left in a bore): a smaller hole going on from its floor beside its axis (0.5 mm
+      // off, over its middle) is no drawn point either: a flat floor with a hole in it, drilled to it and flattened.
+      let pointed = !h.through && !seat && !holes.some((o) => onFloorOf(o, h)) && pointedAt(h);
       // You: no end mill after a drill where the drill could have made the hole. A blind hole whose whole disc stays open
       // in the model under where the reader ended it (a cross hole or a drawn thread splits it; Pf2990f37, P242c06c0,
       // P5295c45b) goes on as one hole: through the part's bottom, drilled through (the through hole's limits over a
@@ -3674,6 +3679,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     // The faced top is where the facing cut; under it, what the earlier clampings left is known to a grid layer.
     const unsure = (s: number) => (s >= faced - 1e-6 ? 0 : left.above);
+    // A hole going on from a bigger drilled hole's floor is drilled first, from the solid top (the deepest start first):
+    // its drill would start on the bigger drill's cone, off its middle, and walk (the engineers drill it first too).
+    const onFloor = toDrill.filter((a) => toDrill.some((b) => onFloorOf(a.h, b.h))).sort((p, q) => p.h.top - q.h.top);
+    if (onFloor.length) toDrill.splice(0, toDrill.length, ...onFloor, ...toDrill.filter((d) => !onFloor.includes(d)));
     if (toDrill.length) ops.push(...drilling(toDrill, usable(tools, ['ZB'])[0] ?? usable(tools, ['AB'])[0], mat, limits, plane, stockTop, surface, input.holes, clearAt, unsure));
     // The holes this clamping's drills make: not one whose drilling the operator removed (its op goes after planning).
     // Such a hole stays solid down through its bottom: no mill is sent under it (nothing drilled to reach it by).

@@ -660,6 +660,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-03
 - **Context:** CAM AI
 
+### A095: A bore with a small hole in its floor is flat
+
+- **Type:** stated
+- **Assumption:** A drill's shape stayed on the floor of a bore that has a smaller hole going on from its floor beside its axis (0.5 mm off): the planner read the open middle as a drawn drill point, drilled past the floor and flattened nothing. A smaller hole that starts in a bigger hole's floor, inside its circle, makes that floor flat whether it is on the axis (a counterbore's seat, milled: A023) or beside it: the bigger hole is drilled to its floor, the drill's point not in it, and an end mill flattens the floor after it, as A023 does for a plain flat-bottomed hole (built: the largest end mill under the drill's Ø that reaches; the owner named a Ø2 end mill for a drill over 3 mm, and which mill flattens is asked of him). The smaller hole is drilled first, from the solid top: a drill never starts on another drill's cone, off its middle (the engineers drill it first too).
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.

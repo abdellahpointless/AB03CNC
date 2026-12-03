@@ -3,7 +3,7 @@
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
   "last_updated": "2026-12-03T00:30:00Z",
-  "next_id": 95,
+  "next_id": 96,
   "assumptions": [
     {
       "id": "A001",
@@ -2157,6 +2157,26 @@
       "type": "stated",
       "tier": "ESTABLISHED",
       "assumption": "A part the vise check refuses (it would slip, tip or deform, or too little of it is in the jaws) stayed locked even after the user set its hold by hand. A clamping whose hold the user set by hand (its parallels, jaw rest, step, stop, spacers or turn) is theirs to judge: the vise check's verdict on that clamping, and the other first side suggested for it, no longer lock the download, the send or the batch's Confirm; the verdict says so in plain words and the clamping's panel keeps showing what the check found. Everything that hits the machine still locks: collisions, tools into the parallels or the stop, a part the vise puts off its zero, a hold asked for that could not be used.",
+      "source": "Owner, 2026-12-03",
+      "validated": "2026-12-03",
+      "context": "CAM AI",
+      "created": "2026-12-03T00:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03"
+        }
+      ]
+    },
+    {
+      "id": "A095",
+      "title": "A bore with a small hole in its floor is flat",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A drill's shape stayed on the floor of a bore that has a smaller hole going on from its floor beside its axis (0.5 mm off): the planner read the open middle as a drawn drill point, drilled past the floor and flattened nothing. A smaller hole that starts in a bigger hole's floor, inside its circle, makes that floor flat whether it is on the axis (a counterbore's seat, milled: A023) or beside it: the bigger hole is drilled to its floor, the drill's point not in it, and an end mill flattens the floor after it, as A023 does for a plain flat-bottomed hole (built: the largest end mill under the drill's Ø that reaches; the owner named a Ø2 end mill for a drill over 3 mm, and which mill flattens is asked of him). The smaller hole is drilled first, from the solid top: a drill never starts on another drill's cone, off its middle (the engineers drill it first too).",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",

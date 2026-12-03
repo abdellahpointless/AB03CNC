@@ -328,3 +328,34 @@ describe('planner rules (you, 2026-11-30)', () => {
     expect(r.notes).toContainEqual(expect.objectContaining({ key: 'textOff', index: 3 }));
   }, 600_000);
 });
+
+/*
+ * 2026-12-03 (the owner's two pictures): a drill's shape left on a bore's flat floor.
+ */
+describe('planner rules (you, 2026-12-03)', () => {
+  const reach = (o: { lines: string[] }) => {
+    const lo = [Infinity, Infinity, Infinity];
+    feedPoints(o.lines, (x, y, z) => [x, y, z].forEach((v, k) => (lo[k] = Math.min(lo[k], v))));
+    return lo;
+  };
+
+  it('drills a bore with a small hole beside its axis in its floor to the floor, flattens it, and drills the small hole first', async () => {
+    const r = await plan('rule-stepped-bore', { material: 'ALU' });
+    sound(r);
+    // Nothing of the drill's cone stays on the floor (it was read as a drawn point: 27 mm³ left, "shape left").
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    expect(r.notes.filter((n) => n.key === 'shapeLeft')).toEqual([]);
+    const ops = r.setups[0].ops;
+    const drill = (d: number) => ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === d);
+    // The Ø2 hole starts in the Ø7 bore's floor, 0.5 mm off its axis: from the solid top, before the Ø7's cone is there.
+    expect(drill(2)).toBeGreaterThanOrEqual(0);
+    expect(drill(7)).toBeGreaterThan(drill(2));
+    // The Ø7 drill stops at the floors (13 and 10 under the top), its point not in them.
+    expect(reach(ops[drill(7)])[2]).toBeCloseTo(-13, 2);
+    // An end mill under the drill's Ø flattens both floors, after the drills.
+    const flat = ops.findIndex((o) => o.purpose === 'flatten');
+    expect(flat).toBeGreaterThan(drill(7));
+    expect(ops[flat].tool.diameter).toBeLessThan(7);
+    expect(reach(ops[flat])[2]).toBeCloseTo(-13, 2);
+  }, 600_000);
+});
