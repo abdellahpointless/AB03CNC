@@ -4682,9 +4682,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const thinLevels = [...perTool.values()].flat().filter((w) => w.thin && area(w.thin) > 0.5);
       if (thinLevels.length) zones.push({ kind: 'thinWall', loops: union(thinLevels.flatMap((w) => w.thin!)), lo: Math.min(...thinLevels.map((w) => w.z)), hi: Math.max(...thinLevels.map((w) => w.above)) });
     }
-    // Less the rounded loops the corner-rounding mill finished (their facets counted as 3D surface).
+    // Less the rounded loops the corner-rounding mill finished (their facets counted as 3D surface), and the drawn points
+    // of the model's holes: a point is the drill's own shape, seen from the hole's side and half of it from the sides
+    // across (two Ø6 points said 63 mm² of "3D surface" more).
     let freeform = f.freeform;
-    for (const k of roundTris) {
+    const pointTris = (shapes ?? []).filter((x) => x.point !== undefined).flatMap((x) => x.faces).flatMap((id) => exact!.filter((e) => e.id === id && e.kind === 'cone').flatMap((e) => e.tris));
+    for (const k of new Set([...roundTris, ...pointTris])) {
       const [u, v] = [[P[k * 9 + 3] - P[k * 9], P[k * 9 + 4] - P[k * 9 + 1], P[k * 9 + 5] - P[k * 9 + 2]], [P[k * 9 + 6] - P[k * 9], P[k * 9 + 7] - P[k * 9 + 1], P[k * 9 + 8] - P[k * 9 + 2]]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       const len = Math.hypot(n[0], n[1], n[2]);

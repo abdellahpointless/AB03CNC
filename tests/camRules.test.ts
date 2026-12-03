@@ -405,4 +405,16 @@ describe('planner rules (you, 2026-12-03)', () => {
     sound(withMill);
     expect(withMill.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'round')).toEqual([]);
   }, 600_000);
+
+  it('counts a drilled hole’s drawn point as no 3D surface: the note names the sloped face only', async () => {
+    const r = await plan('rule-drill-points');
+    sound(r);
+    // Two Ø6 holes drawn with a 118° point (their cones 32 mm² each, counted too: 108) and a corner cut off by a face
+    // sloping to all three axes (45 mm²): a 3D surface, still said.
+    expect(r.setups[0].ops.some((o) => o.purpose === 'drill' && o.tool.diameter === 6)).toBe(true);
+    const said = r.notes.filter((n) => n.key === 'surface');
+    expect(said.map((n) => n.side)).toEqual(['Z+']);
+    expect(said[0].mm2).toBeGreaterThan(40);
+    expect(said[0].mm2).toBeLessThan(50);
+  }, 600_000);
 });
