@@ -4239,7 +4239,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // ring round its drilled hole thinner than that (Ø4 on a Ø3 hole, 0.5 mm) was gone, no mill came for it, and the
       // check's coarser grid saw nothing missing. A counterbore's own disc is real stock, as in the first clamping.
       const seated: Region = left.skin ? seats.filter((h) => h.bottom < z + 0.001 && h.top > z + 0.001).map((h) => circle(h.c, h.r)) : [];
-      if (seated.length) todo = union(todo, difference(intersection(seated, left.at(z, levelTop)), keep));
+      // Never where the jaws stand (no tool goes there): an open counterbore's circle reaching past the part's edge to
+      // the jaw read as a wall left at the jaws.
+      if (seated.length) todo = union(todo, difference(difference(intersection(seated, left.at(z, levelTop)), keep), jaws));
       todo = opened(drilledOut.length ? difference(todo, drilledOut) : todo);
       // What the tool keeps off: the part, and below the jaw tops the jaws and the stop where the part above reaches over them.
       const over = () => inside && jaws.length > 0 && area(intersection(keep, pastJaws)) > 0.01;
