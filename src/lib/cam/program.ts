@@ -4591,6 +4591,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const raised = (ring: Ring, z: number, from: number) => {
         const gone = swept([ring], r - 0.01);
         for (const g of ground) if (g.z > z + 1e-6 && g.above <= from + 1e-6) g.took.push({ dia: tool.diameter, gone });
+        // The 27-part study (2026-12-03: a Ø2 ran one slot from the stock's top again for every level under ground left over
+        // it, an hour on one part): what this ring cut on its way down is gone for this mill's own next rings too.
+        for (const g of still) if (g.z > z + 1e-6 && g.above <= from + 1e-6) g.rest = difference(g.rest, gone);
       };
       const purpose = ops.some((o) => o.kind === 'pocket') ? 'rest' : 'rough';
       // You (2026-12-03: "compare the operations sequencing [...] if you decide that an engineer solution is better,

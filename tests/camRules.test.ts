@@ -537,6 +537,33 @@ describe('planner rules (you, 2026-12-03)', () => {
 });
 
 /*
+ * 2026-12-03 (the study of 27 real parts, which side goes up first): a small mill under ground left at a higher level.
+ */
+describe('planner rules (the 27-part study, 2026-12-03): a rest mill under ground left above it', () => {
+  it('runs a small mill down a gap in a wall once, not from the top again at every level', async () => {
+    const r = await plan('rule-wall-notch');
+    sound(r);
+    // The notch through the X- wall (centred: X -22 to -18, Y ±4): its top 6 mm, in front of its back wall, are left to
+    // the X- clamping (square corners); under them clamping 1's small mill cuts the gap into the cavity, level by level.
+    expect(r.setups[0].side).toBe('Z+');
+    expect(r.setups.some((s) => s.side === 'X-')).toBe(true);
+    const cuts = (lo: number, hi: number) => {
+      let n = 0;
+      for (const o of r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter <= 8))
+        feedPoints(o.lines, (x, y, z) => {
+          if (x < -17 && Math.abs(y) < 5 && z > lo && z <= hi) n++;
+        });
+      return n;
+    };
+    // The band left above is still there over every ring: each level's ring started from the stock's top again, the gap's
+    // top run once for every level under it (three times its bottom). Now the first one cuts through it, the others go on.
+    const [top, low] = [cuts(-6, 0), cuts(-30.5, -24.5)];
+    expect(low).toBeGreaterThan(0);
+    expect(top).toBeLessThanOrEqual(1.5 * low);
+  }, 600_000);
+});
+
+/*
  * 2026-12-03 (the study of 27 real parts against the engineers' programs): work the engineers do not do round drilled holes.
  */
 describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
