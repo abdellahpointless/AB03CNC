@@ -1338,6 +1338,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       part.visible = part.userData.has = pos.length > 0;
       if (part.visible) partMat.color.set(colorOf(tool));
       (feeds.material as THREE.LineBasicMaterial).opacity = part.visible ? 0.25 : 0.85;
+      // The tool's run under the pointer too, or the picked one would not stand out from it.
+      litMat.opacity = part.visible ? 0.3 : 1;
       a.invalidate();
     };
     a.litPart(litLinesRef.current);
