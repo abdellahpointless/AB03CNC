@@ -45,9 +45,9 @@ High confidence assumptions. Treat as premises.
 ### A056: Open arcs drilled first
 
 - **Type:** stated
-- **Assumption:** An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured.
+- **Assumption:** An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured. The owner (2026-12-03, "okay"): the drill of the arc's own Ø first (within 0.015 mm: the drilled circle is then the wall), the largest under it only where the shop has none that reaches; and under it at a short slot's end whose other end is that close (an own-Ø drill there left the mill going straight down beside the drilled hole at the other end).
 - **Source:** Owner, 2026-11-30
-- **Validated:** 2026-11-30
+- **Validated:** 2026-12-03
 - **Context:** Planner, shape engine, measure tool
 
 ### A001: Parallels at their own height
@@ -221,9 +221,9 @@ High confidence assumptions. Treat as premises.
 ### A023: A drilled hole is not milled again
 
 - **Type:** stated
-- **Assumption:** No end mill goes into a hole a drill made at its Ø: not to mill it again (and never to clean a drill's point under the part). A plain flat-bottomed blind hole's point is flattened by an end mill after the drill, in an operation of its own the operator removes to leave the point (the owner, 2026-12-01; before, the point was left, as the engineers did). A counterbore (a hole with a smaller one going on from its floor) is made by an end mill after the smaller hole is drilled, never by a drill of its Ø. Where the drill did not make the material (a hole going on past where the drill could reach, a through hole's end over a parallel inside the part), the mill still cuts it. A blind hole whose whole disc stays open in the model under where the app's reader ended it (a cross hole or a drawn thread splits it) is drilled on as one hole: through the part when it is open to its bottom, else to where the model closes (its drawn point kept).
+- **Assumption:** No end mill goes into a hole a drill made at its Ø: not to mill it again (and never to clean a drill's point under the part). A plain flat-bottomed blind hole's point is flattened by an end mill after the drill, in an operation of its own the operator removes to leave the point (the owner, 2026-12-01; before, the point was left, as the engineers did). A counterbore (a hole with a smaller one going on from its floor) is made by an end mill after the smaller hole is drilled, never by a drill of its Ø. Where the drill did not make the material (a hole going on past where the drill could reach, a through hole's end over a parallel inside the part), the mill still cuts it. A blind hole whose whole disc stays open in the model under where the app's reader ended it (a cross hole or a drawn thread splits it) is drilled on as one hole: through the part when it is open to its bottom, else to where the model closes (its drawn point kept). The owner (2026-12-03, "do as you recommend"): in aluminium and PC GF too, the end mill of a hole's own Ø goes straight down onto a hole drilled under its centre, nothing sideways: a counterbore's mill onto its smaller hole (drilled past the seat, at least a third of the mill's Ø; never one open onto a held face under the jaw tops, where the mill would reach the jaw: the levels make that one), a flat floor's mill down the hole its drill of the same Ø made (before, a smaller mill went round it). A plain end mill, never a roughing one, Ø8 at the most. That mill locks Download and Send when its hole is no longer drilled before it (the drill moved, deleted or changed to a thinner one, or its toolpath deleted). A flat bore with no mill of its Ø keeps its drill and the largest mill under it.
 - **Source:** Owner, 2026-11-26 (the rule); where the reader ends a hole is the app's (library parts Pf2990f37, P242c06c0, P16bf7182, P5295c45b)
-- **Validated:** 2026-11-26
+- **Validated:** 2026-12-03
 - **Context:** Planner (holes), library runs s44 (93 end mill entries into drilled holes), s45 (55), s47 (14)
 
 ### A024: Operations in the operator's order
@@ -495,9 +495,9 @@ High confidence assumptions. Treat as premises.
 ### A068: Holes of Ø2 and up: a drill up to 0.1 mm under
 
 - **Type:** stated
-- **Assumption:** A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled.
+- **Assumption:** A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled. Pin plates (the owner, 2026-12-03, "do as you recommend", built on the condition that they are fit holes): a closed Ø6 or Ø8 through hole not over a jaw gets a pilot drill (the largest of 0.68 to 0.9 x its Ø), then the end mill of its Ø straight down it, its flat end 0.5 mm under the part, where both end in the stock; else as above.
 - **Source:** Owner, 2026-12-01 (an uploaded part whose holes were milled)
-- **Validated:** 2026-12-01
+- **Validated:** 2026-12-03
 - **Context:** CAM AI
 
 ### A071: The number of clampings: Auto or chosen
@@ -959,3 +959,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-01: A086, today's planner reads a STEP part's exact faces from the file where they check out (WORKING).
 - 2026-12-02: A087-A091 from the owner: part problem reports, batch programming, brand plus material in place of a machine, the maker in the header, the output file name.
 - 2026-12-02: A092-A093 from the owner (every sharp inside corner turned to the tool; the ball end mill only for extreme shapes); A057 revised: no ball in place of a missing corner-radius mill.
+- 2026-12-03: from the owner's answers to the 27-part study: A023 (the end mill of a hole's own Ø straight down onto a drilled hole, aluminium and PC GF too), A056 (an arc's own-Ø drill first), A068 (pin plates' Ø6 and Ø8 fit holes: a pilot drill, then the end mill of their Ø).
