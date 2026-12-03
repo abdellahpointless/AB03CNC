@@ -198,6 +198,9 @@ export interface CamInput {
   /** You (2026-12-03, "Try to do like the engineers sometimes"): in aluminium and PC GF the outline's walls count as picked
    * to finish (`finish`) in the clamping that cuts the outline, the first: ALLOW left on them, then one lap at size. */
   outlineLap?: boolean;
+  /** You (2026-12-03, "Try to do like the engineers sometimes"): each clamping that mills ends with the 90° graver round
+   * the sharp edges of its top face (the shop's ENTGRATEN: a 0.1 mm break), whether the model draws a chamfer or not. */
+  deburr?: boolean;
   /** Who makes it (the signed-in admin), written as the programmer ("BEARBEITER"), as the shop's programs do. */
   author?: string;
   /** The machine's cooling (you: by machine, the same on every tool, never asked per tool): coolant (default) or air. */
@@ -1296,8 +1299,36 @@ function tipSide(P: ArrayLike<number>, tris: number[], faceOf?: ArrayLike<number
   return union(swept);
 }
 
-function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[], mat: string, limits: Limits, clear: number): CamOp {
-  const cut = cutData(tool, 'chamfer', mat, limits);
+/** The shop's deburring (ENTGRATEN): the graver's tip this deep under the face, its axis this far outside the edge (mm). */
+const DEBURR = { depth: 0.3, off: 0.2 };
+
+/**
+ * The deburring paths round the top face (z 0 of P): along every sharp edge, a 0.1 mm break (the
+ * 90° graver of tip radius 0 at DEBURR). Where the cone would take more than that at any height (an
+ * edge the model chamfers or rounds, a wall leaning out) the path is left out; and round what stands
+ * `solid` there in this clamping where the model is open (a shape kept for later, a hole not made yet).
+ */
+function deburrPaths(P: Float32Array, R: number, sideStock = 0, solid: Region = []): { z: number; pts: P2[]; top: number }[] {
+  const t = -DEBURR.depth;
+  // The walls as cut: the operator's side stock stands on them.
+  const at = (z: number) => (sideStock ? offset(slice(P, z), sideStock) : slice(P, z));
+  const edge = at(-0.01);
+  if (area(edge) < 0.05) return [];
+  // At each height the cone (radius z - t) may reach DEBURR.off short of its radius into the material, no more.
+  let hit: Region = solid.length ? offset(solid, DEBURR.off + 0.3) : [];
+  for (let z = t + 0.05; z < 0.001; z += 0.05) {
+    const r = Math.min(R, z - t, DEBURR.off) - 0.02;
+    if (r > 0) hit = union(hit, offset(at(Math.min(z, -0.01)), r));
+  }
+  const loops = offset(edge, DEBURR.off).map((l) => [...l].reverse());
+  const where = difference(offset(edge, DEBURR.off + 0.3), hit);
+  return trim(loops, where)
+    .filter((pts) => pts.length > 1)
+    .map((pts) => ({ z: t, pts, top: 0 }));
+}
+
+function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[], mat: string, limits: Limits, clear: number, name = 'FASE'): CamOp {
+  const cut = cutData(tool, name === 'FASE' ? 'chamfer' : 'deburr', mat, limits);
   const lines = [`G00 G90 X${n3(paths[0].pts[0][0])} Y${n3(paths[0].pts[0][1])} S${cut.s} M03`];
   for (const { z, pts, top } of paths) {
     // Down over the chamfer's top (clear of the corner it is about to take off), then in.
@@ -1305,7 +1336,7 @@ function chamfering(tool: CamTool, paths: { z: number; pts: P2[]; top: number }[
     pts.slice(1).forEach((p, i) => lines.push(`G01 X${n3(p[0])} Y${n3(p[1])}${i ? '' : ` F${cut.f}.`}`));
   }
   lines.push(`G00 Z${n3(clear)}`);
-  return { kind: 'chamfer', purpose: 'chamfer', name: 'FASE', tool, cut, lines };
+  return { kind: 'chamfer', purpose: 'chamfer', name, tool, cut, lines };
 }
 
 /**
@@ -5005,7 +5036,23 @@ function planFor(input: CamInput, vertical: number): CamResult {
       zones.push({ kind: 'engraving', loops: band, lo: cz - tx.depth, hi: cz });
     }
     // 6. No deburring pass (the shop's ENTGRATEN round every sharp top edge): you (Beta 2), no chamfer where the model
-    // has none.
+    // has none. You (2026-12-03, "Try to do like the engineers sometimes"): asked for (deburr), a clamping that mills ends
+    // with it as the engineers' do (64 of 72: not one that only drills, nor a third or later one of one or two mills):
+    // this clamping's graver straight on from its chamfers (one visit), else the smallest 90° one, the machine's first
+    // (the shop's Ø4), its tip over the jaws and its holder over the stock (as graverClear).
+    if (input.deburr && new Set(ops.filter((o) => o.kind === 'face' || o.kind === 'pocket' || o.kind === 'finish').map((o) => o.tool)).size > (setups.length < 2 ? 0 : 2)) {
+      const small = usable(tools, ['ST']).filter((g) => g.template?.shape === 'G45' || !g.template).sort((a, b) => Number(b.inMachine) - Number(a.inMachine) || a.diameter - b.diameter)[0];
+      const tool = graver && ops.some((o) => o.tool === graver) ? graver : small && put(small);
+      // Not round what stands solid here where the model is open: a shape kept for later, lettering, a hole this clamping
+      // does not drill (another's, its drilling removed, a tool put in by hand of another Ø).
+      const solid = union([...(keptAt?.(-0.01) ?? []), ...engraved(-0.01), ...keepHoles.filter((h) => h.top > -0.02 && (undrilled.has(h) || otherSide.has(h) || handHoles.has(h))).map((h) => circle(h.c, h.r))]);
+      const paths = -DEBURR.depth >= jawTop + 0.6 ? deburrPaths(P, (tool?.diameter ?? 4) / 2, input.sideStock ?? 0, solid) : [];
+      if (!tool && paths.length) needOnce({ category: 'chanfrein', diameter: 4, minLength: 25, why: { key: 'chamfer', count: paths.length } });
+      else if (tool && paths.length && tool.length >= stockTop + DEBURR.depth + 2) {
+        const last = ops.map((o) => o.tool).lastIndexOf(tool);
+        ops.splice(last < 0 ? ops.length : last + 1, 0, chamfering(tool, paths, mat, limits, plane, 'ENTGRATEN'));
+      }
+    }
     // Where precision matters: the contour a top plate or contour insert takes its part in (the
     // pockets' walls, not round holes), a seal cage's thin walls.
     if (precise && (input.partType === 'topPlate' || input.partType === 'contourInsert')) {

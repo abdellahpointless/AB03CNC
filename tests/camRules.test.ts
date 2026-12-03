@@ -6,7 +6,7 @@ import { haasTools } from '../src/lib/defaultTools';
 import { catalog } from '../src/lib/cam/tools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
-import { heightPart } from './heightPart';
+import { heightPart, plateWithHoles } from './heightPart';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
@@ -667,5 +667,76 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     // Not asked: today's program. POM (the engineers finish no outline there): the same program asked or not.
     expect(made(plate, { raw, outlineLap: false }).code).toBe(off.code);
     expect(made(plate, { raw, material: 'POM', outlineLap: true }).code).toBe(made(plate, { raw, material: 'POM' }).code);
+  }, 600_000);
+
+  it('deburrs the sharp edges round each clamping’s top face when asked, last, with the 90° graver (the shop’s ENTGRATEN: 0.3 deep, 0.2 off the edge)', () => {
+    // 60 x 40 x 12 with two Ø8 holes through (centred: the outline at X ±30, Y ±20; the holes at X ±15, Y 0).
+    const plate = plateWithHoles(60, 40, 12, [{ c: [15, 20], d: 8 }, { c: [45, 20], d: 8 }]);
+    const raw: [number, number, number] = [64, 44, 19];
+    const off = made(plate, { raw });
+    const on = made(plate, { raw, deburr: true });
+    sound(on);
+    // A 0.1 mm break of an edge the model draws sharp: within what the exact check reads as the model's own surface.
+    expect(on.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    expect(on.missing).toEqual(off.missing);
+    // One operation more a clamping, its last; every other operation as before, the part held as before.
+    const but = (r: typeof on) => r.setups.map((s) => s.ops.filter((o) => o.name !== 'ENTGRATEN').map((o) => o.lines.join('\n')));
+    expect(but(on)).toEqual(but(off));
+    expect(all(off).some((o) => o.name === 'ENTGRATEN')).toBe(false);
+    expect(on.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok])).toEqual(off.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok]));
+    expect(on.setups).toHaveLength(2);
+    for (const s of on.setups) {
+      const last = s.ops[s.ops.length - 1];
+      expect(last.name, s.side).toBe('ENTGRATEN');
+      expect(last.tool.type).toBe('ST');
+      // Round the outline and each hole's mouth: three passes, the tip 0.3 under the face.
+      expect(last.lines.filter((l) => /^G01 Z-0\.3 F/.test(l))).toHaveLength(3);
+      // 0.2 outside the outline's edge, 0.2 inside each hole's mouth, nowhere else.
+      let worst = 0;
+      feedPoints(last.lines, (x, y, z) => {
+        if (z > -0.299) return;
+        const out = Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0));
+        const hole = Math.min(Math.hypot(x - 15, y), Math.hypot(x + 15, y));
+        worst = Math.max(worst, Math.min(Math.abs(out - 0.2), Math.abs(hole - 3.8)), Math.abs(z + 0.3));
+      });
+      expect(worst, s.side).toBeLessThan(0.02);
+    }
+    // Not asked: today's program.
+    expect(made(plate, { raw, deburr: false }).code).toBe(off.code);
+    // No 90° graver in the list: asked for as a chamfer's is, nothing cut in its place.
+    const none = made(plate, { raw, deburr: true, exclude: catalog('ALU', []).filter((t) => t.type === 'ST').map((t) => t.code) });
+    expect(all(none).some((o) => o.tool.type === 'ST')).toBe(false);
+    expect(none.missing).toContainEqual(expect.objectContaining({ category: 'chanfrein', why: expect.objectContaining({ key: 'chamfer' }) }));
+  }, 600_000);
+
+  it('deburrs in the one graver visit of a clamping’s chamfers or lettering, never a chamfered edge or a letter; not in a side clamping of one or two mills', async () => {
+    const at = (o: { lines: string[] }) => {
+      const pts: number[][] = [];
+      feedPoints(o.lines, (x, y, z) => z < -0.299 && pts.push([x, y]));
+      return pts;
+    };
+    // 40 x 30 x 15, its two long top edges chamfered 0.5: the chamfers, then the deburring with their graver, straight on.
+    const r = await plan('rule-chamfer-groove', { deburr: true });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const fase = ops.findIndex((o) => o.name === 'FASE');
+    expect(fase).toBeGreaterThanOrEqual(0);
+    expect(ops[fase + 1].name).toBe('ENTGRATEN');
+    expect(ops[fase + 1].tool.code).toBe(ops[fase].tool.code);
+    // Never along the two chamfered edges (Y ±14.5 to ±15): only the short ends there and the groove's rims.
+    expect(at(ops[fase + 1]).length).toBeGreaterThan(0);
+    expect(at(ops[fase + 1]).filter(([x, y]) => Math.abs(x) < 19.5 && Math.abs(y) > 14)).toEqual([]);
+    // The turned-over clamping (faced, nothing else) too; the two side clampings of two mills each not.
+    expect(r.setups.map((s) => s.ops.filter((o) => o.name === 'ENTGRATEN').length)).toEqual([1, 1, 0, 0]);
+    // 60 x 30 x 8 with "T L 1" engraved in its top (centred: X -25 to -12.2, Y ±2.5): after the engraving, same graver,
+    // and no pass round a letter's groove (0.6 wide: the graver's own cut).
+    const l = await plan('rule-lettered', { deburr: true });
+    const top = l.setups[0].ops;
+    const engraved = top.findIndex((o) => o.purpose === 'engrave');
+    expect(top[engraved + 1].name).toBe('ENTGRATEN');
+    expect(top[engraved + 1].tool.code).toBe(top[engraved].tool.code);
+    expect(at(top[engraved + 1]).filter(([x, y]) => x > -25.6 && x < -11.6 && Math.abs(y) < 3.1)).toEqual([]);
+    expect(l.check.collisions).toBe(0);
+    expect(gougeOf(l.check)).toBe(0);
   }, 600_000);
 });
