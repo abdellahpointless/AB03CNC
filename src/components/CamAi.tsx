@@ -1561,20 +1561,25 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   };
   // You (2026-12-03): one toolpath of an operation deleted, or put back: its lines alone out of the program as made
   // (offParts), checked again like every change by hand; the bar lists it, with Undo.
+  // The edits as they are now with that one toolpath off or back, nothing else of them touched: Undo and Put back are
+  // two ways to bring one back, and neither may delete again what the other restored (a snapshot would).
+  const withPart = (key: string, part: number, off: boolean) => {
+    const now = editsRef.current;
+    const list = [...(now[key]?.offParts ?? []).filter((n) => n !== part), ...(off ? [part] : [])].sort((a, b) => a - b);
+    const e: OpEdit = { ...now[key], offParts: list };
+    if (!list.length) delete e.offParts;
+    const next = { ...now };
+    if (Object.keys(e).length) next[key] = e;
+    else delete next[key];
+    return next;
+  };
   const setPartOff = (key: string, part: number, off: boolean) => {
     const i = result?.setups.findIndex((st) => st.ops.some((o) => o.key === key)) ?? -1;
     const o = result?.setups[i]?.ops.find((x) => x.key === key);
     if (!o) return;
-    const was = opEdits;
-    const list = [...(opEdits[key]?.offParts ?? []).filter((n) => n !== part), ...(off ? [part] : [])].sort((a, b) => a - b);
-    const e: OpEdit = { ...opEdits[key], offParts: list };
-    if (!list.length) delete e.offParts;
-    const next = { ...opEdits };
-    if (Object.keys(e).length) next[key] = e;
-    else delete next[key];
-    applyEdits(next, key);
+    applyEdits(withPart(key, part, off), key);
     const tag = `${key}#${part}`;
-    if (off) addChange({ now: true, part: tag, label: t('camAi.bar.pathDeleted', { n: part + 1, tool: o.tool, clamp: i + 1 }), undo: () => applyEdits(was, key) });
+    if (off) addChange({ now: true, part: tag, label: t('camAi.bar.pathDeleted', { n: part + 1, tool: o.tool, clamp: i + 1 }), undo: () => applyEdits(withPart(key, part, false), key) });
     else setChanges((l) => l.filter((c) => c.part !== tag));
   };
   // The browser's setups: the two picked ones before a program, the program's after.

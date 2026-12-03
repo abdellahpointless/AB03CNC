@@ -562,6 +562,10 @@ describe('a planned program of a synthetic part: every part of every operation t
     for (const m of feeds) for (const p of m.points) expect(p[0]).toBeLessThanOrEqual(first.box[2] + 0.05);
     expect(second.box[0]).toBeGreaterThan(first.box[2] + d);
     expect(r.code).toContain(was.tool.code);
+    // And no rapid under the clearance height there that the made program did not have, but straight up or down.
+    const clear = clearOf(was.lines);
+    const had = new Set(pieces(runs(made).find(({ op }) => op.key === was.key)!.moves).map((x) => JSON.stringify(x)));
+    for (const [a, b] of pieces(now.moves)) if (Math.min(a[2], b[2]) < clear - 1e-9 && !had.has(JSON.stringify([a, b]))) expect(a[0] === b[0] && a[1] === b[1], `across under the clearance height: ${JSON.stringify([a, b])}`).toBe(true);
     // Checked again: nothing hit, and what the deleted toolpath would have cut is left (the page says so, the tick accepts it).
     expect(r.check.collisions).toBe(0);
     expect(r.check.match).toBeLessThan(made.check.match);
