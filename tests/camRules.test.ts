@@ -393,4 +393,23 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
   }, 600_000);
+
+  it.each(['ALU', 'POM'])('mills a counterbore 0.5 mm wider than its drilled hole in a side clamping: its ring is under the grid’s skin (%s)', async (material) => {
+    const r = await plan('rule-side-seat', { material });
+    sound(r);
+    // The Y- clamping (the hole's axis at X0 Y0, its face at Z0): the Ø3 hole drilled, then an end mill at the seat's
+    // floor, 0.5 down, its edge on the Ø4 wall (no mill came: the ring had vanished in the stock grid's skin).
+    const ops = r.setups.find((s) => s.side === 'Y-')!.ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 3);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    const edge = (o: (typeof ops)[number]) => {
+      let far = 0;
+      feedPoints(o.lines, (x, y, z) => {
+        if (Math.abs(z + 0.5) < 0.01) far = Math.max(far, Math.hypot(x, y) + o.tool.diameter / 2);
+      });
+      return far;
+    };
+    const seat = ops.findIndex((o) => o.kind === 'pocket' && Math.abs(edge(o) - 2) < 0.03);
+    expect(seat).toBeGreaterThan(drill);
+  }, 600_000);
 });

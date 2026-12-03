@@ -3500,6 +3500,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // solid here down through their bottom, so no mill
     // goes down one to what lies under it (an end mill of the hole's Ø would drill it, and take the levels under it).
     const otherSide = new Set<Hole>();
+    // The counterbores left to the milling (below): exact circles in stock no clamping before cut.
+    const seats: Hole[] = [];
     // You: a hole with a bigger one round it (a counterbore) is made in the same clamping as that one. One opening
     // in the opposite face, on its axis, down to where this hole ends: both are made from there, never one from
     // either side after a turn (they would not meet on one axis).
@@ -3579,7 +3581,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const millsIt = mills.length > 0 && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
       // You: a counterbore is made by an end mill after its smaller hole is drilled, never by a drill of its Ø (whose
       // point the mill then had to flatten): left to the milling, no drill listed for it.
-      if (seat && millsIt) continue;
+      if (seat && millsIt) {
+        seats.push(h);
+        continue;
+      }
       const exact = drillFor(h, h.top - depth);
       const stand = exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
       const d = exact ?? stand;
@@ -3979,6 +3984,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // A hole drilled here is no mill's work either (a Ø3 picked for a drilled Ø3.3 hole would then mill the whole level):
       // its drill's own circle, no more (the 0.15 mm above is the rings' margin, not stock the drill took).
       const drilledOut: Region = drilledHere.filter((d) => d.done <= z + 0.05).map((d) => circle(d.h.c, d.tool.diameter / 2));
+      // A later clamping's todo stops `skin` short of the part (the grid's own skin, 0.4 mm and more): a counterbore's
+      // ring round its drilled hole thinner than that (Ø4 on a Ø3 hole, 0.5 mm) was gone, no mill came for it, and the
+      // check's coarser grid saw nothing missing. A counterbore's own disc is real stock, as in the first clamping.
+      const seated: Region = left.skin ? seats.filter((h) => h.bottom < z + 0.001 && h.top > z + 0.001).map((h) => circle(h.c, h.r)) : [];
+      if (seated.length) todo = union(todo, difference(intersection(seated, left.at(z, levelTop)), keep));
       todo = opened(drilledOut.length ? difference(todo, drilledOut) : todo);
       // What the tool keeps off: the part, and below the jaw tops the jaws and the stop where the part above reaches over them.
       const over = () => inside && jaws.length > 0 && area(intersection(keep, pastJaws)) > 0.01;
