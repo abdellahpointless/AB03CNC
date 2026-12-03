@@ -3649,6 +3649,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // 0.05 under it at the most: the mill finishes the wall), and the milling takes only what the drill left. Only where
     // the drill's circle is the part's inside at every level (no outline cut opens it), clear of the part over it, all
     // stock where it starts; a blind one 0.1 mm over its floor, a through one past the bottom only between the parallels.
+    const arcsFrom = toDrill.length;
     if (exact)
       for (const a of exactCylinders(exact, R)) {
         const [lo, hi] = [a.lo - top, a.hi - top];
@@ -3660,6 +3661,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const bottom = through ? lo : lo + 0.1;
         const d = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
         if (!d) continue;
+        // The 27-part study (2026-12-03: a short slot's two round ends both drilled, 0.3 mm left between the two holes, the
+        // second drill running into the first one's side; the engineers drill one end): of two arcs whose drills would
+        // meet or leave too little between them, only the first is drilled; the mill makes the other. Too little: under a
+        // fifth of the drill's Ø, 1 mm at the most (two Ø1 reliefs 2 mm apart are both drilled, as the engineers do).
+        if (toDrill.slice(arcsFrom).some((o) => Math.hypot(o.h.c[0] - a.c[0], o.h.c[1] - a.c[1]) < o.h.r + d.diameter / 2 + Math.min(1, 0.2 * d.diameter))) continue;
         const h: Hole = { c: a.c, r: d.diameter / 2, top: hi, bottom, through, closed: false };
         // Through: as a hole is (its point past the bottom, 0.95 mm into a parallel at most, never onto the table); never
         // out over a jaw (a hole's grip refusal is not worth an arc: the mill takes it).
