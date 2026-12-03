@@ -2268,19 +2268,20 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       <input ref={programRef} type="file" accept=".nc,.txt,.tap,.mpf,.ngc,.cnc,.h,.min,.x20,.c96,.000,text/plain" className="hidden" onChange={(e) => { void openProgram(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={fileRef} type="file" accept=".pdf,.stl,.step,.stp" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); setDialog(true); e.target.value = ''; }} />
 
-      {/* One bar: back to the app, the file, its stock and checks, its time, Download and Send. */}
+      {/* One bar: back to the app, the file, its stock and checks, its time, Download and Send. Its least important words go
+          first as the window narrows (the app's name, Beta, the stock chip, Send's word): the ⋯ menu ran off the edge under 1366 px. */}
       <header className="h-12 shrink-0 flex items-center gap-1 sm:gap-2 px-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
         {/* A batch part: back to the batch, where it stays as it is. */}
         <button type="button" onClick={() => (inBatch ? inBatch.onBack() : leave(onExit))} title={t(inBatch ? 'camAi.batch.toList' : 'camAi.ws.backTitle')} aria-label={t(inBatch ? 'camAi.batch.toList' : 'camAi.ws.backTitle')} className="no-glass h-8 flex items-center gap-2 pl-1.5 pr-2.5 rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]">
           <ArrowLeft size={16} stroke={1.8} className="text-[var(--text-secondary)]" aria-hidden />
           <span className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[var(--blue-500)] to-violet-700 hidden sm:grid place-items-center text-white font-mono font-bold text-xs" aria-hidden>//</span>
-          <span className="text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap hidden xl:inline">{t('camAi.ws.back')}</span>
+          <span className="text-[13px] font-semibold text-[var(--text-primary)] whitespace-nowrap hidden 2xl:inline">{t('camAi.ws.back')}</span>
         </button>
         <span className="text-[var(--text-secondary)] hidden sm:inline" aria-hidden>/</span>
         <span className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
           <Cpu size={16} stroke={1.6} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
           <span className="text-[13px] font-semibold sr-only sm:not-sr-only">CAM AI</span>
-          <span className="text-xs text-[var(--orange-text)] hidden lg:inline">{t('camAi.beta')}</span>
+          <span className="text-xs text-[var(--orange-text)] hidden 2xl:inline">{t('camAi.beta')}</span>
         </span>
         {prep && (
           <>
@@ -2333,7 +2334,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
           </>
         )}
         {chosen && excess && (
-          <button type="button" onClick={() => show({ kind: 'stock' })} title={t('camAi.ws.stockTitle')} className="no-glass h-7 shrink-0 whitespace-nowrap hidden lg:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] tabular-nums hover:text-[var(--text-primary)]">
+          <button type="button" onClick={() => show({ kind: 'stock' })} title={t('camAi.ws.stockTitle')} className="no-glass h-7 shrink-0 whitespace-nowrap hidden xl:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] tabular-nums hover:text-[var(--text-primary)]">
             <Box size={14} stroke={1.6} aria-hidden />
             {[0, 1, 2].map((k) => fmt(chosen.size[k] + excess[k], 1)).join('×')}
           </button>
@@ -2454,7 +2455,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         ) : result ? (
           <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => { countMade(result.code, 'send'); onSend(result.code, fileName, machine.id); }, true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
             {/* Its icon alone under 1100 px (the tools a drawer), so the ⋯ menu and the file name keep their room. */}
-            <Send size={16} stroke={1.8} aria-hidden /> <span className="sr-only min-[1100px]:not-sr-only">{t('camAi.send')}</span>
+            <Send size={16} stroke={1.8} aria-hidden /> <span className="sr-only xl:not-sr-only">{t('camAi.send')}</span>
           </button>
         ) : run.state === 'busy' ? (
           <button type="button" className={barBtn} onClick={stop}>
