@@ -275,8 +275,10 @@ function apart(ax: number, ay: number, bx: number, by: number, cx: number, cy: n
 
 /**
  * The part of each trip: two trips whose feed moves come within `d` of each other in X/Y are one part (and so on, from
- * trip to trip), numbered in the order their first trip appears. A grid finds the pieces near each other; one near
- * pair joins two trips, whose other pieces are then passed over (an operation can have 100,000 moves).
+ * trip to trip), numbered in the order their first trip appears. A grid of cells no smaller than `d` holds the pieces
+ * of the cuts, each no longer than a cell, so two pieces within `d` lie in the same cell or in neighbours. Trips that
+ * are one part already share an entry in a cell, a piece cut again on the next level is kept once there (an operation
+ * can have 100,000 moves on hundreds of levels).
  */
 function group(units: Unit[], moves: PathMove[], d: number): number[] {
   const root = units.map((_, j) => j);
@@ -286,42 +288,61 @@ function group(units: Unit[], moves: PathMove[], d: number): number[] {
   };
   const cell = Math.max(d, 2);
   const key = (cx: number, cy: number) => (cx + 0x8000) * 0x10000 + (cy + 0x8000);
-  // By cell, by trip: the pieces of its cuts there (x0 y0 x1 y1 ...), each no longer than a cell.
-  const grid = new Map<number, Map<number, number[]>>();
+  // By cell, by the part a trip was of when it came: the pieces there (x0 y0 x1 y1 ...), and which they are.
+  const grid = new Map<number, Map<number, { at: number[]; seen: Set<string> }>>();
   units.forEach((u, j) => {
-    const mine: number[] = [];
+    // This trip's pieces, by cell.
+    const mine = new Map<number, number[]>();
     for (let k = u.from; k <= u.to; k++) {
       const m = moves[k];
       if (m.kind !== 'feed') continue;
       for (let i = 1; i < m.points.length; i++) {
         const [a, b] = [m.points[i - 1], m.points[i]];
         const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / cell));
-        for (let s = 0; s < n; s++) {
-          const [x0, y0, x1, y1] = [a[0] + ((b[0] - a[0]) * s) / n, a[1] + ((b[1] - a[1]) * s) / n, a[0] + ((b[0] - a[0]) * (s + 1)) / n, a[1] + ((b[1] - a[1]) * (s + 1)) / n];
-          mine.push(x0, y0, x1, y1);
-          for (let cx = Math.floor((Math.min(x0, x1) - d) / cell); cx <= Math.floor((Math.max(x0, x1) + d) / cell); cx++)
-            for (let cy = Math.floor((Math.min(y0, y1) - d) / cell); cy <= Math.floor((Math.max(y0, y1) + d) / cell); cy++)
-              for (const [other, pieces] of grid.get(key(cx, cy)) ?? []) {
-                if (find(other) === find(j)) continue;
-                for (let q = 0; q < pieces.length; q += 4)
-                  if (apart(x0, y0, x1, y1, pieces[q], pieces[q + 1], pieces[q + 2], pieces[q + 3]) <= d + 1e-9) {
-                    root[find(other)] = find(j);
-                    break;
-                  }
-              }
+        for (let t = 0; t < n; t++) {
+          const [x0, y0, x1, y1] = [a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n, a[0] + ((b[0] - a[0]) * (t + 1)) / n, a[1] + ((b[1] - a[1]) * (t + 1)) / n];
+          for (let cx = Math.floor(Math.min(x0, x1) / cell); cx <= Math.floor(Math.max(x0, x1) / cell); cx++)
+            for (let cy = Math.floor(Math.min(y0, y1) / cell); cy <= Math.floor(Math.max(y0, y1) / cell); cy++) (mine.get(key(cx, cy)) ?? mine.set(key(cx, cy), []).get(key(cx, cy))!).push(x0, y0, x1, y1);
         }
       }
     }
-    // In the grid only now: a trip is never measured against itself.
-    for (let q = 0; q < mine.length; q += 4)
-      for (let cx = Math.floor(Math.min(mine[q], mine[q + 2]) / cell); cx <= Math.floor(Math.max(mine[q], mine[q + 2]) / cell); cx++)
-        for (let cy = Math.floor(Math.min(mine[q + 1], mine[q + 3]) / cell); cy <= Math.floor(Math.max(mine[q + 1], mine[q + 3]) / cell); cy++) {
-          const here = grid.get(key(cx, cy)) ?? grid.set(key(cx, cy), new Map()).get(key(cx, cy))!;
-          (here.get(j) ?? here.set(j, []).get(j)!).push(mine[q], mine[q + 1], mine[q + 2], mine[q + 3]);
+    for (const [k, here] of mine)
+      for (const near of [-0x10001, -0x10000, -0xffff, -1, 0, 1, 0xffff, 0x10000, 0x10001])
+        for (const [other, there] of grid.get(k + near) ?? []) {
+          if (find(other) === find(j)) continue;
+          pair: for (let p = 0; p < here.length; p += 4)
+            for (let q = 0; q < there.at.length; q += 4)
+              if (apart(here[p], here[p + 1], here[p + 2], here[p + 3], there.at[q], there.at[q + 1], there.at[q + 2], there.at[q + 3]) <= d + 1e-9) {
+                root[find(other)] = find(j);
+                break pair;
+              }
         }
+    // In the grid only now (a trip is never measured against itself), with the part it has joined.
+    for (const [k, here] of mine) {
+      const cellParts = grid.get(k) ?? grid.set(k, new Map()).get(k)!;
+      const there = cellParts.get(find(j)) ?? cellParts.set(find(j), { at: [], seen: new Set() }).get(find(j))!;
+      for (let p = 0; p < here.length; p += 4) {
+        const id = `${here[p]} ${here[p + 1]} ${here[p + 2]} ${here[p + 3]}`;
+        if (there.seen.has(id)) continue;
+        there.seen.add(id);
+        there.at.push(here[p], here[p + 1], here[p + 2], here[p + 3]);
+      }
+    }
   });
   const index = new Map<number, number>();
   return units.map((_, j) => index.get(find(j)) ?? index.set(find(j), index.size).get(find(j))!);
+}
+
+/** These trips' or holes' cuts as segments (x0 y0 z0 x1 y1 z1 ...): each straight piece of a feed move, a hole from its R plane to its depth. */
+function segmentsOf(moves: PathMove[], units: Unit[]): number[] {
+  const out: number[] = [];
+  for (const u of units)
+    for (let k = u.from; k <= u.to; k++) {
+      const m = moves[k];
+      if (m.kind === 'drill') out.push(...m.points[0], m.points[0][0], m.points[0][1], m.depth ?? m.points[0][2]);
+      else if (m.kind === 'feed') for (let i = 1; i < m.points.length; i++) out.push(...m.points[i - 1], ...m.points[i]);
+    }
+  return out;
 }
 
 /** An operation's parts and the part of each of its trips or holes, once for the same lines and tool Ø. */
@@ -337,16 +358,23 @@ function splitOf(lines: string[], d: number): { parts: OpPart[]; of: number[] } 
   else {
     const of = s.units[0].hole ? s.units.map((_, j) => j) : group(s.units, s.moves, d);
     const parts: OpPart[] = [];
+    const theirs: Unit[][] = [];
     s.units.forEach((u, j) => {
-      const p = (parts[of[j]] ??= { index: of[j], lines: [], ...nowhere(), segments: [] });
+      const mine = (theirs[of[j]] ??= []);
+      mine.push(u);
+      let made: number[] | undefined;
+      const p = (parts[of[j]] ??= {
+        index: of[j],
+        lines: [],
+        ...nowhere(),
+        // Made when asked for (a big operation's are millions of numbers; the worker's summary never asks).
+        get segments() {
+          return (made ??= segmentsOf(s.moves, mine));
+        },
+      });
       for (const i of s.own[j]) p.lines.push(i);
       grow(p, u.box[0], u.box[1], u.z[0]);
       grow(p, u.box[2], u.box[3], u.z[1]);
-      for (let k = u.from; k <= u.to; k++) {
-        const m = s.moves[k];
-        if (m.kind === 'drill') p.segments.push(...m.points[0], m.points[0][0], m.points[0][1], m.depth ?? m.points[0][2]);
-        else if (m.kind === 'feed') for (let i = 1; i < m.points.length; i++) p.segments.push(...m.points[i - 1], ...m.points[i]);
-      }
     });
     for (const p of parts) p.lines.sort((a, b) => a - b);
     out = { parts, of };
