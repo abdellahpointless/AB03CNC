@@ -89,6 +89,9 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-holes-over-parallel 30 x 20 x 12. Four Ø1.8 holes through, 3 mm in from the Y- face (X 6, 12, 18, 24), each with a
                   counterbore Ø4, 1.5 deep, from the bottom: drilled in the turned-over clamping over a parallel (the
                   drill's point 0.95 mm into it), their full Ø through the part.
+  rule-slot-ends  30 x 20 x 10. Two blind slots with round ends from the top: one 4.5 wide, 6 deep (its ends' axes at
+                  X 8 and 22, Y 13), one 1 wide, 4 deep (X 10 and 16, Y 5). The shop has a Ø4.5 and a Ø1 drill: each
+                  round end is drilled at its own Ø before its slot is milled (Ø1 is the smallest drill: none under it).
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
@@ -283,6 +286,17 @@ def holes_over_parallel():
     return p
 
 
+def slot_ends():
+    def slot(x0, x1, y, w, depth):
+        with BuildSketch(Plane.XY.offset(10)) as s:
+            with Locations(((x0 + x1) / 2, y)):
+                Rectangle(x1 - x0, w)
+            with Locations((x0, y), (x1, y)):
+                Circle(w / 2)
+        return extrude(s.sketch, amount=-depth)
+    return Box(30, 20, 10, align=LO) - slot(8, 22, 13, 4.5, 6) - slot(10, 16, 5, 1, 4)
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -330,7 +344,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel), ('rule-slot-ends', slot_ends)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

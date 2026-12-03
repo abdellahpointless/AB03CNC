@@ -592,11 +592,11 @@ describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
     sound(r);
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
     const ops = r.setups[0].ops;
-    // Two slots 5 wide, their round ends drilled first with the largest drill under 5 (A056). Centred: the short one's
-    // ends at X -16 and -10.8 (5.2 apart), the long one's at X 2 and 11.
+    // Two slots 5 wide, their round ends drilled first (A056), with the Ø5 drill (you, 2026-12-03: the arc's own Ø; it
+    // was the largest under it, Ø4.8 or Ø4.9). Centred: the short one's ends at X -16 and -10.8 (5.2 apart), the long
+    // one's at X 2 and 11.
     const drill = ops.findIndex((o) => o.purpose === 'drill');
-    expect(ops[drill].tool.diameter).toBeGreaterThanOrEqual(4.8);
-    expect(ops[drill].tool.diameter).toBeLessThan(5);
+    expect(ops[drill].tool.diameter).toBe(5);
     const at = new Set<number>();
     feedPoints(ops[drill].lines, (x) => at.add(Math.round(x * 10) / 10));
     // Both ends of the short one were drilled: 0.3 mm left between the two holes, the second drill running into the first.
@@ -604,5 +604,37 @@ describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
     expect([...at].filter((x) => x > -5).sort((p, q) => p - q)).toEqual([2, 11]);
     // The slot's mill makes the end not drilled (nothing left there: above), after the drill.
     expect(ops.findIndex((o) => o.kind === 'pocket' && o.purpose !== 'outline')).toBeGreaterThan(drill);
+  }, 600_000);
+
+  it.each(['ALU', 'POM'])('drills a slot’s round ends with the drill of their own Ø, a Ø1 slot’s too, and mills no second pass round them (%s)', async (material) => {
+    const r = await plan('rule-slot-ends', { material });
+    sound(r);
+    expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    const ops = r.setups[0].ops;
+    // Centred: the 4.5 mm slot's ends at X -7 and 7 (Y 3), 6 deep; the 1 mm slot's at X -5 and 1 (Y -5), 4 deep. Each
+    // end drilled at its own Ø (you, 2026-12-03; it was Ø4.2 under the Ø4.5, and nothing under the Ø1), 0.1 over the floor.
+    for (const [d, xs, z] of [[4.5, [-7, 7], -5.9], [1, [-5, 1], -3.9]] as const) {
+      const drill = ops.find((o) => o.purpose === 'drill' && o.tool.diameter === d)!;
+      expect(drill, `Ø${d}`).toBeDefined();
+      const at: number[][] = [];
+      feedPoints(drill.lines, (x, y, pz) => at.push([x, pz]));
+      expect([...new Set(at.map(([x]) => x))].sort((p, q) => p - q)).toEqual(xs);
+      for (const [, pz] of at) expect(pz).toBeCloseTo(z, 2);
+      // Before the mill that makes its slot.
+      expect(ops.findIndex((o) => o.kind === 'pocket' && o.tool.diameter <= d)).toBeGreaterThan(ops.indexOf(drill));
+    }
+    // The drilled circle is the arc's wall (A073): the wide slot's mill stays between the two axes (it ran round each
+    // end, 0.17 mm past the axis, to finish the wall the smaller drill left), down the levels the drill's full Ø made
+    // whole (to 4 mm here; the level under holds the drill's point, 4.55 down, and is milled whole as before).
+    const mill = ops.find((o) => o.kind === 'pocket' && o.tool.diameter < 4.5 && o.tool.diameter > 1)!;
+    let [x, y, z, cut, far] = [NaN, NaN, NaN, false, 0];
+    for (const l of mill.lines) {
+      if (/^G0?[0-3]\b/.test(l)) cut = !/^G0?0\b/.test(l);
+      [x, y, z] = ['X', 'Y', 'Z'].map((a, k) => Number(new RegExp(`${a}(-?[\\d.]+)`).exec(l)?.[1] ?? [x, y, z][k]));
+      // Its moves sideways in that slot (a feed straight down is its way to the level under, in the drilled hole).
+      if (cut && /[XY]-?[\d.]/.test(l) && z > -3.99 && Math.abs(y - 3) < 2.25) far = Math.max(far, Math.abs(x));
+    }
+    expect(far).toBeGreaterThan(6);
+    expect(far).toBeLessThanOrEqual(7.01);
   }, 600_000);
 });

@@ -3886,7 +3886,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // stock where it starts; a blind one 0.1 mm over its floor, a through one past the bottom only between the parallels.
     const arcsFrom = toDrill.length;
     if (exact)
-      for (const a of exactCylinders(exact, R)) {
+      // You (2026-12-03: "okay", to "pre-drill slot ends and relief corners at the arc's own Ø instead of under it"): each
+      // arc is tried twice, first for the drill of its own Ø (within HOLE_READ; the drilled circle is then its wall, A073:
+      // no arc left to mill), then, where the shop has none that reaches or it is refused below, for the largest under it.
+      for (const [a, own] of exactCylinders(exact, R).flatMap((a) => [[a, true], [a, false]] as const)) {
         const [lo, hi] = [a.lo - top, a.hi - top];
         // A closed hole is not (you, 2026-11-27: never a smaller drill and then a mill to size for a hole).
         if (!a.concave || a.closed || a.r > 6 || hi > 0.01) continue;
@@ -3894,7 +3897,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         if ([...keepHoles, ...toDrill.map((x) => x.h)].some((h) => Math.hypot(h.c[0] - a.c[0], h.c[1] - a.c[1]) < h.r + a.r)) continue;
         const through = lo <= -H + 0.01;
         const bottom = through ? lo : lo + 0.1;
-        const d0 = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
+        const d0 = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && (own ? Math.abs(x.diameter - a.r * 2) <= HOLE_READ && x.diameter >= 1 : x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r))).sort((p, q) => q.diameter - p.diameter)[0];
         if (!d0) continue;
         // The drill put in its place by hand, where it reaches (its own circle then checked like any, below).
         const d = put(d0).length >= reachTo(through ? bottom - (0.3 * put(d0).diameter + 0.5) : bottom) ? put(d0) : d0;
@@ -3912,7 +3915,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
           if ((onJaw === undefined && !betweenCales(h)) || z < floor + 1) z = Math.max(z, base - 0.95);
           if (!cale) z = Math.max(z, floor + 0.5);
         }
-        const disc: Region = [circle(a.c, d.diameter / 2 + 0.02)];
+        // A drill of the arc's own Ø cannot stand 0.02 mm clear of the arc's own wall: tested 0.03 mm inside the arc's
+        // circle, as far as the model's facets along the arc itself stand inside it (the STEP reader's deflection; they
+        // alone refused a Ø10 drill in an R5 end). So it takes nothing of the part but that wall: anything else would
+        // have to stand within 0.03 mm of it.
+        const disc: Region = [circle(a.c, Math.abs(d.diameter - a.r * 2) <= HOLE_READ ? a.r - 0.03 : d.diameter / 2 + 0.02)];
         const free = (at: number) => area(intersection(disc, slice(P, at))) < 0.01;
         let ok = area(difference(disc, left.at(Math.max(hi - 0.5, base), hi))) < 0.01;
         for (let at = 0; ok && at > hi; at -= 0.5) ok = free(Math.max(at - 0.01, hi + 0.01));
