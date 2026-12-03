@@ -606,3 +606,34 @@ describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
     expect(ops.findIndex((o) => o.kind === 'pocket' && o.purpose !== 'outline')).toBeGreaterThan(drill);
   }, 600_000);
 });
+
+/*
+ * 2026-12-03 (the owner's answers to the study): finishing the operator asks for part by part, each off unless asked.
+ */
+describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', () => {
+  const all = (r: ReturnType<typeof camProgram>) => r.setups.flatMap((s) => s.ops);
+  // 40 x 40 x 15, a 36 x 36 pocket 12 deep: 2 mm walls.
+  const cage = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 40 }, (_, i) => (i >= 2 && i < 38 && j >= 2 && j < 38 ? 3 : 15))));
+  const made = (tris: Float32Array, edits: Partial<CamInput>) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [44, 44, 20], orient: { side: 'Z+', spin: false }, ...edits });
+
+  it('finishes a seal cage’s walls with one ring a level when asked (the trial), as gently as its three; no other part changes', () => {
+    const three = made(cage, { partType: 'sealCage' });
+    const one = made(cage, { partType: 'sealCage', oneRing: true });
+    sound(one);
+    const thin = (r: typeof one) => all(r).filter((o) => o.purpose === 'thinWalls');
+    const cuts = (r: typeof one) => thin(r).flatMap((o) => o.lines).filter((l) => /^G0?1 /.test(l)).length;
+    // The same tools finish the thin walls, in about a third of the moves (semi-finish, finish and spring pass were three).
+    expect(thin(one).map((o) => o.tool.code)).toEqual(thin(three).map((o) => o.tool.code));
+    expect(cuts(one)).toBeGreaterThan(0);
+    expect(cuts(one)).toBeLessThan(0.5 * cuts(three));
+    // As gently: the same depths a pass, the same feeds and spindle speeds along the thin walls.
+    const words = (r: typeof one, w: RegExp) => [...new Set(thin(r).flatMap((o) => o.lines).flatMap((l) => l.match(w) ?? []))].sort();
+    for (const w of [/Z-?[\d.]+/g, /F[\d.]+/g, /S\d+/g]) expect(words(one, w)).toEqual(words(three, w));
+    // Everything before the finishing is the same program.
+    const upTo = (r: typeof one) => r.setups.map((s) => s.ops.filter((o) => o.kind !== 'finish').map((o) => o.lines.join('\n')));
+    expect(upTo(one)).toEqual(upTo(three));
+    // Not asked: today's program; asked on another kind of part: nothing changes.
+    expect(made(cage, { partType: 'sealCage', oneRing: false }).code).toBe(three.code);
+    expect(made(cage, { partType: 'other', oneRing: true }).code).toBe(made(cage, { partType: 'other' }).code);
+  }, 600_000);
+});

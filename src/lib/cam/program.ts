@@ -192,6 +192,9 @@ export interface CamInput {
    * rest is roughed to size. None: no finishing pass. A seal cage's thin walls (under 3 mm) are finished too, gently.
    */
   finish?: number[];
+  /** You (2026-12-03, a trial on one real cage: "Do as you recommend"): a seal cage's walls finished with one ring a level,
+   * not three; the gentle cut along its thin walls stays. Whether a wall keeps its size so, only the part measured tells. */
+  oneRing?: boolean;
   /** Who makes it (the signed-in admin), written as the programmer ("BEARBEITER"), as the shop's programs do. */
   author?: string;
   /** The machine's cooling (you: by machine, the same on every tool, never asked per tool): coolant (default) or air. */
@@ -4657,7 +4660,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // Only along the walls to finish (the tool's centre within its radius of them).
         const ring = (d: number) => wallRings(w.keep, w.rings, d, ALLOW, !!w.inside, offset(w.zone ?? [], d + 0.1)).map((g) => (near(g) ? ((thinAny = true), { ...g, thin: t }) : g));
         const fin = ring(r);
-        const rings = input.partType !== 'sealCage' ? fin : [...ring(r + 0.05), ...fin, ...fin.map((g) => ({ ...g }))];
+        // You (2026-12-03, the trial: "Do as you recommend"): asked for one ring, a seal cage gets the finish alone.
+        const rings = input.partType !== 'sealCage' || input.oneRing ? fin : [...ring(r + 0.05), ...fin, ...fin.map((g) => ({ ...g }))];
         if (!rings.length) continue;
         // A straight wall (the level just above finished by this tool on the very same path): one
         // run from the wall's top in the finish's own depth per pass, no step at each level.
