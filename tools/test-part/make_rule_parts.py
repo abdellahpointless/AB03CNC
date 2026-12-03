@@ -56,6 +56,12 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   the floor round the slot is drawn flat, no drill point.
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
+  rule-hole-in-slot-wall 60 x 40 x 20. From the top a slot 14 wide (Y 10 to 24), 10 deep, open at both ends (along X);
+                  a Ø5 hole through with its axis on the slot's Y+ wall (X 30, Y 24): half of it stands in the wall, the
+                  other half is the slot's. The slot's mill runs straight along the wall across the drilled hole's mouth.
+  rule-short-slots 50 x 30 x 12. Two slots 5 wide with round ends through it along X (Y 15): one 5.2 between its ends'
+                  axes (X 9 and 14.2), one 9 (X 27 and 36). A Ø4.8 or Ø4.9 drill at both ends of the short one would leave
+                  0.3 to 0.4 mm between its two holes: one end of it is drilled, both of the long one.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
@@ -172,6 +178,22 @@ def slot_over_hole():
     return Box(20, 20, 18, align=LO) - Pos(10, 10, 0) * Cylinder(2.5, 11, align=up) - slot
 
 
+def hole_in_slot_wall():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Box(60, 40, 20, align=LO) - Pos(0, 10, 10) * Box(60, 14, 10, align=LO) - Pos(30, 24, 0) * Cylinder(2.5, 20, align=up)
+
+
+def short_slots():
+    def slot(x0, x1):
+        with BuildSketch(Plane.XY) as s:
+            with Locations(((x0 + x1) / 2, 15)):
+                Rectangle(x1 - x0, 5)
+            with Locations((x0, 15), (x1, 15)):
+                Circle(2.5)
+        return extrude(s.sketch, amount=12)
+    return Box(50, 30, 12, align=LO) - slot(9, 14.2) - slot(27, 36)
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -219,7 +241,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

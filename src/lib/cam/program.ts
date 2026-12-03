@@ -462,6 +462,18 @@ function pastCorners(left: Region, gone: Region, r: number, keep: Region, drawn?
   return [...outers, ...left.filter((l) => area([l]) < 0 && outers.some((o) => inside([o], l[0]) === 1))];
 }
 const circle = (c: [number, number], r: number) => Array.from({ length: 48 }, (_, i) => [c[0] + r * Math.cos((i * Math.PI) / 24), c[1] + r * Math.sin((i * Math.PI) / 24)] as P2);
+/**
+ * What a drilled hole keeps solid at a level: its circle where the part stands round it (`part`: what stays there), cut
+ * straight across where it is open (the hull of the part's points 0.1 mm out of the circle). Closed all round, or open
+ * all round (a countersink over it), the whole circle.
+ */
+const walled = (h: { c: P2; r: number }, part: Region): Region => {
+  // shortcut: read off circle()'s 48 sides; from Ø46 a side sags under the 0.05 and the cut ends up to 7.5° early.
+  const at = intersection([circle(h.c, h.r + 0.1)], part).flat().filter((p) => Math.hypot(p[0] - h.c[0], p[1] - h.c[1]) > h.r + 0.05);
+  if (at.length < 3) return [circle(h.c, h.r)];
+  const turn = (p: P2) => Math.atan2(p[1] - h.c[1], p[0] - h.c[0]);
+  return intersection([at.sort((p, q) => turn(p) - turn(q))], [circle(h.c, h.r)]);
+};
 
 /** What is left of the part, per level, in a setup's frame. */
 interface Left {
@@ -3637,6 +3649,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // 0.05 under it at the most: the mill finishes the wall), and the milling takes only what the drill left. Only where
     // the drill's circle is the part's inside at every level (no outline cut opens it), clear of the part over it, all
     // stock where it starts; a blind one 0.1 mm over its floor, a through one past the bottom only between the parallels.
+    const arcsFrom = toDrill.length;
     if (exact)
       for (const a of exactCylinders(exact, R)) {
         const [lo, hi] = [a.lo - top, a.hi - top];
@@ -3648,6 +3661,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const bottom = through ? lo : lo + 0.1;
         const d = drills.filter((x) => x.length >= reachTo(through ? bottom - (0.3 * x.diameter + 0.5) : bottom) && x.diameter <= a.r * 2 - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r)).sort((p, q) => q.diameter - p.diameter)[0];
         if (!d) continue;
+        // The 27-part study (2026-12-03: a short slot's two round ends both drilled, 0.3 mm left between the two holes, the
+        // second drill running into the first one's side; the engineers drill one end): of two arcs whose drills would
+        // meet or leave too little between them, only the first is drilled; the mill makes the other. Too little: under a
+        // fifth of the drill's Ø, 1 mm at the most (two Ø1 reliefs 2 mm apart are both drilled, as the engineers do).
+        if (toDrill.slice(arcsFrom).some((o) => Math.hypot(o.h.c[0] - a.c[0], o.h.c[1] - a.c[1]) < o.h.r + d.diameter / 2 + Math.min(1, 0.2 * d.diameter))) continue;
         const h: Hole = { c: a.c, r: d.diameter / 2, top: hi, bottom, through, closed: false };
         // Through: as a hole is (its point past the bottom, 0.95 mm into a parallel at most, never onto the table); never
         // out over a jaw (a hole's grip refusal is not worth an arc: the mill takes it).
@@ -3840,7 +3858,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       if (keptAt) k = union(k, keptAt(z));
       const e = engraved(z);
       if (e.length) k = union(k, e);
-      const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h))).map((h) => circle(h.c, h.r));
+      // The 27-part study (2026-12-03: a Ø1.5 mill ran five minutes on slivers beside a drilled hole standing in a slot's
+      // wall, where the engineers' Ø8 runs across it): what the drill took is air, not something to keep off. A hole made
+      // by a drill keeps only what the part closes in (walled): the mill of the shape beside it runs straight across its
+      // mouth, and still none goes down it (A023). One no drill has made yet (its drilling removed, or a clamping still
+      // to come's) stays whole.
+      const disks = keepHoles.filter((h) => h.top > z + 0.001 && (h.bottom < z || undrilled.has(h) || otherSide.has(h))).flatMap((h) => (undrilled.has(h) || otherSide.has(h) ? [circle(h.c, h.r)] : walled(h, k)));
       if (disks.length) k = union(k, disks);
       // The operator's side stock: the walls are left that much out.
       return input.sideStock ? offset(k, input.sideStock) : k;
