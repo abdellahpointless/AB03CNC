@@ -62,7 +62,7 @@ describe('step 4: a shape ignored or made in another clamping (you)', () => {
   const ops = (r: Awaited<ReturnType<typeof plan>>) => r.setups.map((s) => `${s.side}: ${s.ops.map((o) => o.name).join(' ')}`);
   it('the pocket ignored: not milled, what stays in it accepted and not named; the hole still drilled', async () => {
     const r = await plan('feat-pocket-hole', 'POM', { ignoreShapes: [1] });
-    expect(ops(r)).toEqual(['Z+: PLAN FRAESEN_20MM BOHREN_6MM', 'Z-: PLAN']);
+    expect(ops(r)).toEqual(['Z+: PLAN BOHREN_6MM FRAESEN_20MM', 'Z-: PLAN']);
     expect(r.check.match).toBeGreaterThan(0.999);
     expect(r.check.pieces).toEqual([]);
     expect(r.check.collisions).toBe(0);
