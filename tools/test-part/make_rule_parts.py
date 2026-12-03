@@ -43,13 +43,13 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-round-slot 40 x 30 x 15. Its four upright edges rounded R4 (the outline's arcs, made by clamping 1's contour); a
                   slot 16 wide, 4 deep in from its Y- face, through its height, its back corners square (a Y- clamping for
                   them): the arcs lie flat in that clamping, never finished again there with a ball end mill.
-  rule-stepped-bore 40 x 30 x 20. From the top a counterbore Ø9, 5 deep (axis X 12, Y 15), under it a flat-bottomed blind
-                  bore Ø7 down to 13 under the top, and in its floor a Ø2 hole through, 0.5 mm off the axis (X 12.5): the
+  rule-stepped-bore 40 x 30 x 20. From the top a counterbore Ø10, 4 deep (axis X 12, Y 15), under it a flat-bottomed blind
+                  bore Ø7 down to 10 under the top, and in its floor a Ø2 hole through, 0.7 mm off the axis (X 12.7): the
                   floor round the small hole is drawn flat, so a drill's cone may not stay on it. Beside it a plain
-                  flat-bottomed blind hole Ø7, 10 deep (X 28, Y 15).
-  rule-open-counterbore 40 x 30 x 15. A Ø3 hole through (X 20, Y 3.5) with a counterbore Ø8, 5 deep, that breaks out of
-                  the Y- face by 0.5 mm (an open counterbore): made from inside the part, never by a pass outside it.
-  rule-open-bore  30 x 22 x 10. A blind bore Ø16, 7 deep, from the top, its axis 7.2 mm in from the X- face (X 7.2, Y 11):
+                  flat-bottomed blind hole Ø7, 9 deep (X 28, Y 15).
+  rule-open-counterbore 40 x 30 x 15. A Ø4 hole through (X 20, Y 3.9) with a counterbore Ø9, 4 deep, that breaks out of
+                  the Y- face by 0.6 mm (an open counterbore): made from inside the part, never by a pass outside it.
+  rule-open-bore  30 x 22 x 10. A blind bore Ø18, 6 deep, from the top, its axis 8.3 mm in from the X- face (X 8.3, Y 11):
                   it breaks out of that face through a mouth 7 wide, narrower than the big mills.
   rule-hole-over-slot 24 x 20 x 12. A flat-bottomed blind hole Ø4, 8 deep, from the top (X 12, Y 10); from the bottom a
                   slot 1.2 wide, 2.4 long with round ends, 4 deep, under its middle (shorter than the hole is wide):
@@ -180,18 +180,18 @@ def hole_slot_end():
 
 def stepped_bore():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
-    p = Box(40, 30, 20, align=LO) - Pos(12, 15, 15) * Cylinder(4.5, 5, align=up) - Pos(12, 15, 7) * Cylinder(3.5, 8, align=up) - Pos(12.5, 15, 0) * Cylinder(1, 7, align=up)
-    return p - Pos(28, 15, 10) * Cylinder(3.5, 10, align=up)
+    p = Box(40, 30, 20, align=LO) - Pos(12, 15, 16) * Cylinder(5, 4, align=up) - Pos(12, 15, 10) * Cylinder(3.5, 6, align=up) - Pos(12.7, 15, 0) * Cylinder(1, 10, align=up)
+    return p - Pos(28, 15, 11) * Cylinder(3.5, 9, align=up)
 
 
 def open_counterbore():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
-    return Box(40, 30, 15, align=LO) - Pos(20, 3.5, 0) * Cylinder(1.5, 15, align=up) - Pos(20, 3.5, 10) * Cylinder(4, 5, align=up)
+    return Box(40, 30, 15, align=LO) - Pos(20, 3.9, 0) * Cylinder(2, 15, align=up) - Pos(20, 3.9, 11) * Cylinder(4.5, 4, align=up)
 
 
 def open_bore():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
-    return Box(30, 22, 10, align=LO) - Pos(7.2, 11, 3) * Cylinder(8, 7, align=up)
+    return Box(30, 22, 10, align=LO) - Pos(8.3, 11, 4) * Cylinder(9, 6, align=up)
 
 
 def hole_over_slot():
