@@ -194,6 +194,9 @@ describe('a mill changed to a drill: it drills the round holes that mill made, n
     expect(opsOf(r, 'Z+').filter(isMill).some((o) => points(o).some((p) => inHole(p, 3, -8.05)))).toBe(false);
     // Nor a mill to flatten anything after the drill.
     expect(opsOf(r, 'Z+').some((o) => o.purpose === 'flatten')).toBe(false);
+    // The hole is no longer one milled for want of its drill: that drill is not listed as missing any more.
+    expect(base.missing.some((m) => m.category === 'foret' && m.diameter === 6 && m.why.key === 'holeMilled')).toBe(true);
+    expect(r.missing.some((m) => m.category === 'foret' && m.diameter === 6)).toBe(false);
     expect(r.check.collisions).toBe(0);
   }, 600_000);
 

@@ -785,6 +785,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     const sideOf = (k: string) => k.slice(0, k.indexOf('|'));
     const fromOf = (k: string) => k.slice(k.indexOf('|') + 1);
     const planned = Object.entries(swapsNow).filter(([k, x]) => !swapKeepsPath(fromOf(k), x));
+    // An operation's key under the tool put in its tool's place: its name carries the Ø, then comes the code (a typed
+    // tool's: handCode). Another kind of tool's operations have other names: those keys stay as they are.
+    const mm2 = (v: number) => String(Math.round(v * 100) / 100);
+    const keyUnder = (key: string, k: string, tool: { d: number; l: number; code?: string }) =>
+      key.startsWith(`${sideOf(k)}|`) ? key.replace(`_${mm2(Number(fromOf(k).split('_')[1]))}MM|${fromOf(k)}|`, `_${mm2(tool.d)}MM|${tool.code ?? handCode(fromOf(k).split('_')[0], tool.d, tool.l)}|`) : key;
     const w = newWorker();
     // Edits sent to the worker just replaced are never answered: none counts as refused.
     sentEdits.current = [];
@@ -838,7 +843,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       second: turned[1] ? upOf(turned[1].R) : second && second.side !== opposite(chosen.side) ? second.side : undefined,
       cuts: edits,
       toolDb: db.db,
-      skip: skips,
+      // An operation removed from a tool since changed to another Ø stays removed under the new one.
+      skip: skips.map((key) => planned.reduce((x, [k, tool]) => keyUnder(x, k, tool), key)),
       finish: finishTris.length ? finishTris : undefined,
       texts: texts.length ? texts : undefined,
       fast: fast || undefined,
@@ -915,15 +921,13 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       // A tool changed by hand keeps its place in the order asked: made again with the one that took its paths, the
       // operations of that one stand there now.
       for (const [k, tool] of Object.entries(swapsNow)) {
-        const [side, code] = [sideOf(k), fromOf(k)];
+        const side = sideOf(k);
         const list = orderRef.current[side];
         const st = m.result.setups.find((x) => x.side === side);
         if (!list || !st) continue;
         const keys = new Set(st.ops.map((o) => o.key));
-        // Its operations' names carry its Ø and its code (a typed one's: handCode), both the new tool's when planned with it.
-        const mm = (v: number) => String(Math.round(v * 100) / 100);
         const moved = list.map((key) => {
-          const now = key.replace(`_${mm(Number(code.split('_')[1]))}MM|${code}|`, `_${mm(tool.d)}MM|${tool.code ?? handCode(code.split('_')[0], tool.d, tool.l)}|`);
+          const now = keyUnder(key, k, tool);
           return !keys.has(key) && keys.has(now) ? now : key;
         });
         if (moved.some((key, n) => key !== list[n])) orderRef.current = { ...orderRef.current, [side]: moved };

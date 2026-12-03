@@ -307,8 +307,9 @@ export interface CamSetup {
   steps?: { depth: number; cale: number }[];
   /** The lowest of what is left of the part here (setup frame Z). */
   bottom?: number;
-  /** You (2026-12-03): the holes a drill put in by hand makes here, whatever its Ø (round its axis, from its point up): a
-   * cut into the part there is asked for, never lifted clear of it (clearOfPart); the check still shows it. */
+  /** You (2026-12-03): the holes a drill put in by hand makes here, whatever its Ø: its axis, from its point up (a tenth
+   * of a mm round it: the drill's own feed points, no other tool's cut beside them). A cut into the part there is asked
+   * for, never lifted clear of it (clearOfPart); the check still shows it. */
   asked?: { z: number; above: number; region: Region }[];
   /** What the vise check was made with (its cuts aside): to check it again when an operation is edited (editProgram). */
   vise?: { material: string; length: number; width: number; height: number; grip: number; thin: number; contact: Contact; squeeze: number; left: number; limits: Limits; floor: number; span?: number };
@@ -2839,10 +2840,12 @@ function planOnce(asked: CamInput, progress: (done: number, of: number) => void)
   }
   if (asked.swaps?.length) {
     const inp = { ...bestInput, swaps: asked.swaps };
+    progress(0, 1);
     const r = planFor(inp, bestAxis);
     input.live?.({ kind: 'stage', stage: 'check' });
     best = checked(inp, r);
     input.live?.({ kind: 'stage', stage: 'post' });
+    progress(1, 1);
   }
   // Written the shop's way at the end: the same moves in the shop's words (style.ts proves them
   // alike, the check holds), then circles as arcs, checked again in the simulation and taken only
@@ -3166,9 +3169,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // holes a mill made in its clamping, found by planning it once: what a drill put in its place drills (by hole key).
   const swapOff = new Map<string, 'swapNoHole' | 'swapRefused'>();
   const drillHoles = new Map<string, Set<string>>();
-  // The tools listed as missing before each side's clamping was first planned: planned again with or without a tool
-  // put in by hand, it lists its own afresh (a hole a drill then makes is no longer one milled for want of its drill).
-  const missingAt = new Map<number, number>();
   // Sides planned again turned a quarter (no grip held them as they lay): once each.
   const quartered = new Set<number>();
   // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
@@ -3196,7 +3196,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // live: planned with the tools put in by hand (swaps). A clamping is first planned without them, until its own plan
   // stands (its one rest mill, A053); then once more with them, each cutting where the tool it replaces was chosen. So
   // the planner's choices stay its own, and a swap that comes to nothing leaves the clamping exactly as it was.
-  const addSetup = (si: number, fixed?: number, cap?: number, rest?: number, live = false): boolean => {
+  // listed: how many tools were listed as missing before this clamping's plan began: planned again with or without a tool
+  // put in by hand, it lists its own afresh (a hole a drill then makes is no longer one milled for want of its drill).
+  const addSetup = (si: number, fixed?: number, cap?: number, rest?: number, live = false, listed = missing.length): boolean => {
     // Never a tool the tool database keeps for finishing (item 14): it finishes (below), it does not rough.
     const mills = (cap === undefined ? allMills : allMills.filter((m) => m.diameter <= cap + 1e-6)).filter((m) => m.role !== 'finish');
     // The designer's turn for this clamping, checked as given (flip X or Y, quarter 1 to 3; anything else ignored).
@@ -3234,7 +3236,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     // What this try changes, to undo when the vise asks for another grip and it is planned again.
     const was = { drilled: new Map(drilled), notes: notes.length, corners: corners.length };
-    if (!missingAt.has(si)) missingAt.set(si, missing.length);
     input.live?.({ kind: 'stage', stage: 'setup', setup: setups.length, of: Math.max(chosen.length, setups.length + 1), side: SIDES[si].name });
     const side = SIDES[si];
     // The swap of a tool in this clamping (CamInput.swaps) when it is planned with them (live), unless this clamping could
@@ -4412,7 +4413,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
       corners.length = was.corners; // planned again: they would be pushed twice
-      return addSetup(si, fixed, cap, rest);
+      return addSetup(si, fixed, cap, rest, false, listed);
     }
     // This try put away and the clamping planned again: with the tools put in by hand (toLive), or without one it could not use.
     const planAgain = (toLive: boolean) => {
@@ -4420,8 +4421,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       was.drilled.forEach((v, k) => drilled.set(k, v));
       notes.length = was.notes;
       corners.length = was.corners;
-      missing.length = missingAt.get(si)!;
-      return addSetup(si, fixed, cap, rest, toLive);
+      missing.length = listed;
+      return addSetup(si, fixed, cap, rest, toLive, listed);
     };
     // You (2026-12-03): the clamping's own plan stands: now once more with the tools put in by hand for it. A drill put
     // in the place of a mill drills the round holes that mill made here (holesOf: holes, counterbores, bores it cut
@@ -5061,7 +5062,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     walls.push(...drilledHere.filter((x) => x.hand).map((x) => ({ R, t, z: Math.min(x.z, x.h.bottom), above: x.h.top, region: [circle(x.h.c, Math.max(x.h.r, x.tool.diameter / 2))] })));
     corners.push(...myCorners.map((w) => ({ R, t, ...w })));
     const viseIn = { material: mat, length: hold[0], width: contactOf(left, base + stepGap, grip - stepGap, twoVises, spacerX, onJaw !== undefined).width || hold[1], height: sb.hi[2] - base, grip, thin, contact: contact!, squeeze, left: sb.lo[0] - spacerX, limits, floor, span: sb.hi[0] - sb.lo[0] };
-    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), ...(drilledHere.some((x) => x.hand) ? { asked: drilledHere.filter((x) => x.hand).map((x) => ({ z: x.z - 0.1, above: stockTop + 1, region: [circle(x.h.c, x.tool.diameter / 2)] })) } : {}), cales, ledges, stepLedges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
+    setups.push({ side: side.name, R, t, notes: setupNotes, shift, cale, grip, physics, vise: viseIn, zones, box: [sb.lo[0], sb.lo[1], sb.hi[0], sb.hi[1]], held: [held.lo[0], held.lo[1], held.hi[0], held.hi[1]], contact, ops: done, ...(chamfered && done.some((o) => o.name === 'FASE') ? { chamfered } : {}), ...(sloped && done.some((o) => o.purpose === 'slope') ? { sloped } : {}), ...(balled && done.some((o) => o.purpose === 'slope') ? { balled } : {}), ...(sunk && done.some((o) => o.name === 'FASE') ? { sunk } : {}), ...(rounded && done.some((o) => o.purpose === 'round') ? { rounded } : {}), ...(drilledHere.some((x) => x.hand) ? { asked: drilledHere.filter((x) => x.hand).map((x) => ({ z: x.z - 0.1, above: stockTop + 1, region: [circle(x.h.c, 0.05)] })) } : {}), cales, ledges, stepLedges, ...(onJaw !== undefined ? { onJaw } : {}), ...(step ? { step: step.d } : {}), steps: setups.length ? ledges.flatMap((d) => { const fit = stepFit(left, sb, P, -d); return fit ? [{ depth: d, cale: fit.cale }] : []; }) : [], bottom: sb.lo[2], ...((theirs || (onJaw !== undefined && jawAsked !== undefined)) && ownCales.has(setups.length) ? { own: ownCales.get(setups.length) } : {}) });
     if (input.live) {
       // Back to the model (centred): p = Rᵀ (p' - t).
       const Rt = transpose(R);
