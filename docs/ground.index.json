@@ -2283,7 +2283,7 @@
       "title": "Faults found on the 27 uploaded parts and fixed",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "From the study of 27 uploaded parts against the engineers' programs (2026-12-03), each with a test part of its own: (1) a drilled hole standing in a slot's or pocket's wall no longer keeps that shape's mill off its whole circle (a small mill ran minutes on the slivers beside it): the mill runs straight across the hole's mouth, and still no end mill goes down a drilled hole (A023); (2) of two open arcs drilled before the mill (A056) whose drills would meet or leave under a fifth of the drill's Ø between them (1 mm at the most), only the first is drilled; (3) a counterbore whose ring round its drilled hole is thinner than the stock simulation's skin is milled in a later clamping too (four seats 0.5 mm wide were not cut, with the check saying 100 %), and a counterbore no tool was as wide as at its floor is named as left whatever the check's grid sees; (4) a hole drilled on across a cavity (A023) has no floor of its own and gets no flattening pass, and a through hole whose far rim is chamfered is drilled through, not short by the chamfer; (5) a wall of the part thinner than the grid the planner chooses its sides on is not stock left: no clamping more to mill it away (two clampings that cut nothing).",
+      "assumption": "From the study of 27 uploaded parts against the engineers' programs (2026-12-03), each with a test part of its own: (1) a drilled hole standing in a slot's or pocket's wall no longer keeps that shape's mill off its whole circle (a small mill ran minutes on the slivers beside it): the mill runs straight across the hole's mouth, and still no end mill goes down a drilled hole (A023); (2) of two open arcs drilled before the mill (A056) whose drills would meet or leave under a fifth of the drill's Ø between them (1 mm at the most), only the first is drilled; (3) a counterbore whose ring round its drilled hole is thinner than the stock simulation's skin is milled in a later clamping too (four seats 0.5 mm wide were not cut, with the check saying 100 %), and a counterbore no tool was as wide as at its floor is named as left whatever the check's grid sees; (4) a hole drilled on across a cavity (A023) has no floor of its own and gets no flattening pass, and a through hole whose far rim is chamfered is drilled through, not short by the chamfer; (5) a wall of the part thinner than the grid the planner chooses its sides on is not stock left: no clamping more to mill it away (two clampings that cut nothing). (6) Wrong reports gone: a corner-radius mill asked for a wall under a window (a stretch counts as a rounded edge only under a round), \"3D surface left in steps\" for a drilled hole's drawn point, a drill asked for a milled bore of a Ø the shop has no drill of at any length, and a long thin end mill asked for a through cut's far end that a clamping from the other side takes or for the stock under a hole drilled through over a parallel. (7) A mill dragged before the drill whose hole its edge crosses locks the program like any unverified order (the slot's mill runs across the mouth of a hole drilled in the slot's wall: before that drill, the drill would start in a hole open on one side).",
       "source": "Owner, 2026-12-03",
       "validated": "2026-12-03",
       "context": "CAM AI",
@@ -2295,6 +2295,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-03"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "The 27 uploaded parts, 2026-12-03 (the wrong reports and the reorder lock)"
         }
       ]
     }
