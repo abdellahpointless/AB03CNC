@@ -385,6 +385,20 @@ export function roundingOf(t: CamTool): number | null {
   return m && Number(m[1]) > 0 ? Number(m[1]) : null;
 }
 
+/** The code of a tool typed by hand (the shop's pattern, so the remapper reads its type, Ø and length), in no inventory: ends "_HAND". */
+export const handCode = (type: string, d: number, l: number) => `${type}_${d.toFixed(2).padStart(5, '0')}_${String(Math.round(l)).padStart(3, '0')}_000_HAND`;
+
+/**
+ * You (2026-12-03): a tool put in another's place by hand keeps that one's path only when it is of its Ø and kind
+ * (another length, another tool of the shop like it); of another Ø or kind the program is made again with it
+ * (CamInput.swaps). `from`: the replaced tool's code (the shop's pattern: type_Ø_length_...); a size typed is of its type.
+ */
+export const swapKeepsPath = (from: string, to: { d: number; code?: string }) => {
+  const [type, d] = from.split('_');
+  const now = to.code ? to.code.split('_')[0] : type;
+  return Math.abs(Number(d) - to.d) < 0.001 && (now === type || (MILLS.includes(now) && MILLS.includes(type)));
+};
+
 export function toolComment(t: CamTool): string {
   return `${String(Math.round(t.diameter * 100) / 100).replace('.', ',')}MM ${CODE_NAME[t.type] ?? 'WERKZEUG'}/${Math.round(t.length || 0)}MM LANG / ${t.code}`;
 }
@@ -400,7 +414,7 @@ export interface Need {
 
 /** What CAM AI did not program (camAi.note.* on the page). */
 export interface CamNote {
-  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt' | 'textOff' | 'cutInto' | 'stepCaleRefused' | 'sideForCorners' | 'chamferIgnored' | 'chamferCorner' | 'sideForced' | 'setupsFewer' | 'setupsShort';
+  key: 'undercut' | 'notSimulated' | 'surface' | 'jawWall' | 'holeShort' | 'clampRefused' | 'clampAsk' | 'clampSeam' | 'stopRefused' | 'floorHit' | 'jawRefused' | 'temporaryTool' | 'sideEmpty' | 'spacerRefused' | 'orderLocked' | 'stepRefused' | 'stepHold' | 'moveRefused' | 'holdOther' | 'shapeLeft' | 'shapeNoReach' | 'roundLeft' | 'holeShortAt' | 'textOff' | 'cutInto' | 'stepCaleRefused' | 'sideForCorners' | 'chamferIgnored' | 'chamferCorner' | 'sideForced' | 'setupsFewer' | 'setupsShort' | 'swapUnknown' | 'swapKind' | 'swapNoHole' | 'swapRefused' | 'swapShort';
   /** shapeLeft, shapeNoReach, roundLeft, holeShortAt: the shape (recognize.ts FeatureKind) the program leaves material in, and its sizes (mm). */
   shape?: string;
   size?: string;
@@ -422,4 +436,12 @@ export interface CamNote {
   /** cutInto: how far into the part (d) the tool of Ø used goes, in clamping `setup`. temporaryTool: the Ø the hole needs, and the stand-in's (mm). orderLocked: the tool (T) moved too early (used) and the one it must follow (d). moveRefused: the drill's Ø (d), the side asked (side). */
   d?: number;
   used?: number;
+  /**
+   * swap…: a tool put in another's place by hand (CamInput.swaps) that the planner did not use so: with `side` up, the
+   * Ø asked (d), the code of the tool it was to replace. swapUnknown: not a tool of the shop, or out of range; swapKind:
+   * no tool of that kind takes that one's place; swapNoHole: a drill for a mill that made no round hole there;
+   * swapRefused: nothing there it can cut (too big, too short); swapShort: used, but too short for part of the work
+   * (the planner's own tool does that part).
+   */
+  code?: string;
 }

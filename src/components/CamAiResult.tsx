@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { FeatureKind } from '../lib/cam/recognize';
-import type { CutEdit } from '../lib/cam/tools';
+import { swapKeepsPath, type CutEdit } from '../lib/cam/tools';
 import { editInRange, type OpEdit } from '../lib/cam/opEdit';
 import { IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconCircleCheck as CheckCircle2, IconClock as Clock, IconRepeat as Repeat, IconRotate as RotateCcw, IconTrash as Trash2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -37,7 +37,8 @@ export const safe = (r: CamSummary) => safeButHold(r) && !r.misplaced;
 /** The part as the model: may be accepted as it is after changes by hand (`accepted`, an explicit tick). */
 // A shape the make cut whole left uncut by a removed or deleted operation is no longer the model either (hunt B1-1).
 // Nor a part an operation was moved on by hand: under about 1 mm into it the check sees nothing (hunt R2B-1, R2A-3).
-export const alike = (r: CamSummary) => r.match >= 0.99 && r.sized && r.gouge < GOUGE_MM3 && !r.lost && !r.blind && !r.notes.some((n) => n.key === 'cutInto');
+// Nor a part a drill put in by hand drilled at its own Ø (offSize): the user's call, taken by the tick.
+export const alike = (r: CamSummary) => r.match >= 0.99 && r.sized && r.gouge < GOUGE_MM3 && !r.lost && !r.blind && !r.offSize && !r.notes.some((n) => n.key === 'cutInto');
 /**
  * Accepted (you): a part changed by hand as it is, also where the vise then holds it off where a later clamping's zero
  * assumes (a tool of another Ø changed by hand: the operator knows why). Nothing that hits the machine is ever accepted.
@@ -126,6 +127,8 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
               ? t('camAi.shapesLost', { count: result.lost })
               : result.blind && result.match >= 0.99
               ? t('camAi.opEdit.blind')
+              : result.offSize && result.match >= 0.99
+              ? t('camAi.opEdit.handDrill')
               : unheld
                 ? t(unheld.physics.issues.some((i) => i.key === 'faceAtJaws') ? 'camAi.faceAtJaws' : 'camAi.cannotHold', { side: unheld.side })
                 : clampNote
@@ -327,6 +330,7 @@ export function ToolCard({
   onSwap,
   shop = [],
   onUse,
+  byHand = false,
   hits = 0,
   opEdits = {},
   checking = false,
@@ -359,8 +363,11 @@ export function ToolCard({
   onSwap: (code: string, standIn: string) => void;
   /** Every tool of the shop (machine, then tool database), for a swap of any kind (item 6). */
   shop?: CamTool[];
-  /** This tool's operations given another tool on the same paths (null: back to CAM AI's). */
+  /** This tool's operations given another tool: of its Ø and kind on the same paths, else the program made again with
+   * paths for it (null: back to the planner's own). */
   onUse?: (tool: { d: number; l: number; code?: string } | null) => void;
+  /** You (2026-12-03): this tool was put in by hand and its paths here made for it (the program made again with it). */
+  byHand?: boolean;
   /** Hits into the jaws, the stop or the holder in the program as checked now. */
   hits?: number;
   /** Changes by hand to the operations (by key), the one being applied, and how to apply one (null: undo it). */
@@ -392,13 +399,21 @@ export function ToolCard({
   const size = pick === TYPED ? { d: Number(typed.d), l: Number(typed.l) } : chosenTool ? { d: chosenTool.diameter, l: chosenTool.length } : null;
   const sizeOk = !!size && size.d > 0 && size.d <= 200 && size.l > 0 && size.l <= 400;
   const kindName = (type: string) => t(`camAi.tools.${type}`, { defaultValue: type });
+  // You (2026-12-03): of another Ø or kind no path is kept: the program is made again with paths planned for the tool
+  // (a drill only drills, whatever its Ø: said, it is the user's call). Of its Ø and kind: on the same path, as before.
+  const remakes = !!size && sizeOk && !swapKeepsPath(op.code, { d: size.d, code: chosenTool?.code });
+  const otherKind = remakes && !!chosenTool && !swapKeepsPath(op.code, { d: op.diameter, code: chosenTool.code });
   const warns = !size || !sizeOk
     ? []
-    : [
-        ...(chosenTool && chosenTool.type !== op.type ? [t('camAi.swapPick.kind', { now: kindName(chosenTool.type), was: kindName(op.type) })] : []),
-        ...(size.d > op.diameter + 0.001 ? [t('camAi.swapPick.wider')] : []),
-        ...(size.l < op.length - 0.01 ? [t('camAi.swapPick.shorter')] : []),
-      ];
+    : remakes
+      ? otherKind
+        ? [t('camAi.swapPick.kind', { now: kindName(chosenTool!.type), was: kindName(op.type) })]
+        : op.type === 'SB'
+          ? [t('camAi.swapPick.drill', { d: fmt(size.d, 2) })]
+          : []
+      : size.l < op.length - 0.01
+        ? [t('camAi.swapPick.shorter')]
+        : [];
   const swappedByHand = ops.some((o) => opEdits[o.key]?.tool);
   const others = (inMachine: boolean) => shop.filter((x) => x.inMachine === inMachine && x.code !== op.code && !options.some((o) => o.code === x.code));
   const mill = ops.some((o) => MILL_PURPOSES.has(o.purpose));
@@ -553,6 +568,15 @@ export function ToolCard({
         </p>
       ))}
       <div className="px-4 pt-4 pb-1 space-y-2">
+      {/* Put in by hand, its paths made for it (you, 2026-12-03): said, with the way back to the planner's own tool. */}
+      {byHand && onUse && (
+        <div className="rounded-[8px] border border-[#facc15]/50 bg-[#facc15]/[0.08] p-2.5 space-y-2" role="status">
+          <p className="text-xs text-[var(--text-primary)]">{t('camAi.swapPick.byHand')}</p>
+          <button type="button" onClick={() => onUse(null)} disabled={busy || checking} className="btn-secondary text-xs min-h-9 px-3 w-full justify-center">
+            {t('camAi.swapPick.camChoice')}
+          </button>
+        </div>
+      )}
       {swappedByHand && hits > 0 && onUse && (
         <div className="rounded-[8px] border border-[#ef4444]/40 bg-[#ef4444]/10 p-2.5 space-y-2" role="alert">
           <p className="flex items-start gap-1.5 text-xs text-[var(--text-primary)]">
@@ -616,10 +640,11 @@ export function ToolCard({
               <AlertTriangle size={14} className="shrink-0 mt-px" aria-hidden /> {w}
             </p>
           ))}
+          {remakes && !warns.length && <p className="text-xs text-[var(--text-secondary)]" role="status">{t('camAi.swapPick.other')}</p>}
           <div className="flex flex-wrap gap-2">
             {onUse && (
               <button type="button" onClick={() => { if (size && sizeOk) { onUse({ d: size.d, l: size.l, ...(chosenTool ? { code: chosenTool.code } : {}) }); setAsking(false); } }} disabled={busy || checking || !sizeOk} className="btn-primary text-xs min-h-9 px-3 flex-1 justify-center">
-                {t('camAi.swapPick.use')}
+                {t(remakes ? 'camAi.swapPick.remake' : 'camAi.swapPick.use')}
               </button>
             )}
             {options.some((o) => o.code === pick) && (

@@ -15,7 +15,7 @@ import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
 import CamBatch, { type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
-import { alternatives, CAM_MATERIALS, catalog, FAMILY, type CamMaterial } from '../lib/cam/tools';
+import { alternatives, CAM_MATERIALS, catalog, FAMILY, handCode, swapKeepsPath, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
 import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, ShapeRow, TryRequest } from '../lib/cam/cam.worker';
@@ -305,6 +305,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // Tools changed by hand, by clamping side and the tool they replace (you: a tool change always applies, also after Make
   // again: where the plan made again still uses the old tool there, the new one takes its paths).
   const [toolSwaps, setToolSwaps] = useState<Record<string, { d: number; l: number; code?: string }>>({});
+  // You (2026-12-03): of those, the ones of another Ø or kind the program shown was made with (its paths planned for
+  // them: CamInput.swaps), by clamping side, the tool replaced and the new one's code.
+  const [madeSwaps, setMadeSwaps] = useState<{ side: string; from: string; code: string }[]>([]);
   // A drill's holes made in another clamping (you): by the side up it was made in and its code, the side up asked.
   const [moves, setMoves] = useState<{ from: string; code: string; to: string }[]>([]);
   // The operator's order of each clamping's tools (you: dragged in the list), by side: sent with every change by hand,
@@ -323,7 +326,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // now: in the program shown already (checked again); the others wait for Make again.
   // sideStock: the side stock the program shown was made with (one change for it, however many keys are typed).
   // part: one toolpath of an operation deleted (its key and number): off the list again when it is put back.
-  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string; hold?: true; part?: string };
+  // tool: a tool put in another's place and the program made again with it (its toolSwaps key): off the list if the planner refuses it.
+  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string; hold?: true; part?: string; tool?: string };
   const [changes, setChanges] = useState<Change[]>([]);
   const changeId = useRef(0);
   // The later clampings' turns the program shown was made with (the panel's "until it is made again").
@@ -475,7 +479,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // the new make); gone once the new one is made or fails. The make again runs on the worker that made the program (what
   // the clampings before the one changed cut is kept there); it sends that plan as it begins (plan). Only while it still
   // checks a change by hand is the new make given a new worker, this one kept aside (worker).
-  const remake = useRef<{ run: Run; changes: Change[]; swap: typeof swap; cuts: typeof cuts; skip: string[]; skipDraft: string[]; skipLabels: Record<string, string>; live: Live; ghosts: Live['paths']; worker: Worker | null; plan: Plan | null } | null>(null);
+  const remake = useRef<{ run: Run; changes: Change[]; swap: typeof swap; cuts: typeof cuts; skip: string[]; skipDraft: string[]; skipLabels: Record<string, string>; live: Live; ghosts: Live['paths']; worker: Worker | null; plan: Plan | null; toolSwaps: typeof toolSwaps } | null>(null);
   const endRemake = () => {
     remake.current?.worker?.terminate();
     remake.current = null;
@@ -592,6 +596,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     setOpEdits({});
     setGone({});
     setToolSwaps({});
+    setMadeSwaps([]);
     setMoves([]);
     setOpOrder({});
     setTurned({});
@@ -728,6 +733,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     }
     setRun(was.run);
     setChanges(was.changes);
+    // A tool put in for the make stopped (made again at once with it) goes with it.
+    setToolSwaps(was.toolSwaps);
     setSwap(was.swap);
     setCuts(was.cuts);
     setSkip(was.skip);
@@ -737,12 +744,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     setGhosts(was.ghosts);
   };
 
-  const generate = async (with_ = swap, edits = cuts, skips = skip, force = setupForce) => {
+  const generate = async (with_ = swap, edits = cuts, skips = skip, force = setupForce, swapsAll = toolSwaps) => {
     // Every clamping choice this program is made with, as typed (no reading of what CAM AI would have chosen).
     const holdAsked = holdKey;
     // The hand edits Make again carries (this make only), and the program they were made on.
     const carrying = carry.current;
-    const swapsAll = toolSwaps;
     carry.current = null;
     const before = plain.current;
     if (!model || !machine || !ready || !chosen || !templatesFor || !partType) return;
@@ -751,7 +757,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     if (run.state === 'done') {
       const aside = pendingEdits.current > 0 ? worker.current : null;
       // A batch part's worker may be gone (freed while hidden): the plan kept here is what Stop goes back to.
-      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: aside, plan: inBatch ? keptPlan.current : null };
+      remake.current = { run, changes, swap, cuts, skip, skipDraft, skipLabels, live, ghosts, worker: aside, plan: inBatch ? keptPlan.current : null, toolSwaps };
       if (aside) worker.current = null;
     }
     setRun({ state: 'busy', done: 0, of: 1 });
@@ -771,6 +777,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     const shelf = catalog(templatesFor, tools, { toolDb: db.db, fast });
     const swapsNow = Object.fromEntries(Object.entries(swapsAll).filter(([, x]) => !x.code || shelf.some((c) => c.code === x.code)));
     const swapsLost = Object.keys(swapsNow).length < Object.keys(swapsAll).length;
+    // You (2026-12-03): one of another Ø or kind keeps no path: the planner plans with it (swaps), each by its clamping's
+    // side and the tool it replaces. The others (the same Ø and kind) take the old tool's paths again once made, below.
+    const sideOf = (k: string) => k.slice(0, k.indexOf('|'));
+    const fromOf = (k: string) => k.slice(k.indexOf('|') + 1);
+    const planned = Object.entries(swapsNow).filter(([k, x]) => !swapKeepsPath(fromOf(k), x));
     const w = newWorker();
     // Edits sent to the worker just replaced are never answered: none counts as refused.
     sentEdits.current = [];
@@ -816,6 +827,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       sideStock: sideStock || undefined,
       jawGap: gapMm,
       moves: moves.length ? moves : undefined,
+      swaps: planned.length ? planned.map(([k, to]) => ({ side: sideOf(k), from: fromOf(k), to })) : undefined,
       ignoreShapes: shapeIgnore.length ? shapeIgnore : undefined,
       moveShapes: shapeMove.length ? shapeMove : undefined,
       exclude: with_.exclude,
@@ -870,7 +882,15 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       plain.current = m.result;
       madeHold.current = holdAsked;
       // What this make leaves in the shapes, when no operation is removed: what a removed one may not lose (hunt B1-1).
-      if (!skips.length) madeLeft.current = { model, left: new Set(m.result.notes.flatMap((n) => (n.key === 'shapeLeft' && n.i !== undefined ? [n.i] : []))) };
+      // Nor one made with a tool put in by hand: what its hole keeps (a smaller drill) is a change to accept, not the planner's own.
+      if (!skips.length && !planned.length) madeLeft.current = { model, left: new Set(m.result.notes.flatMap((n) => (n.key === 'shapeLeft' && n.i !== undefined ? [n.i] : []))) };
+      // A tool put in by hand the planner could not use (its note says why) is asked no more, and is off the list of changes.
+      const off = new Set(m.result.notes.flatMap((n) => (n.key === 'swapUnknown' || n.key === 'swapKind' || n.key === 'swapNoHole' || n.key === 'swapRefused' ? [`${n.side}|${n.code}`] : [])));
+      if (off.size) {
+        setToolSwaps((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !off.has(k))));
+        setChanges((l) => l.filter((c) => !c.tool || !off.has(c.tool)));
+      }
+      setMadeSwaps(planned.filter(([k]) => !off.has(k)).map(([k, x]) => ({ side: sideOf(k), from: fromOf(k), code: x.code ?? handCode(fromOf(k).split('_')[0], x.d, x.l) })));
       checkedEdits.current = { edits: {}, order: {} };
       sentEdits.current = [];
       setEditRefused(false);
@@ -878,19 +898,23 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       // The tools changed by hand, on every operation of the new plan that still uses the old tool in that clamping.
       const swapped: Record<string, OpEdit> = {};
       for (const [k, tool] of Object.entries(swapsNow)) {
-        const [side, code] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+        const [side, code] = [sideOf(k), fromOf(k)];
+        // (Not one the planner planned with: its operations are the new tool's own already.)
+        if (planned.some(([p]) => p === k)) continue;
         for (const st of m.result.setups) if (st.side === side) for (const o of st.ops) if (o.code === code) swapped[o.key] = { tool };
       }
       // A tool changed by hand keeps its place in the order asked: made again with the one that took its paths, the
       // operations of that one stand there now.
       for (const [k, tool] of Object.entries(swapsNow)) {
-        const [side, code] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+        const [side, code] = [sideOf(k), fromOf(k)];
         const list = orderRef.current[side];
         const st = m.result.setups.find((x) => x.side === side);
-        if (!list || !st || !tool.code) continue;
+        if (!list || !st) continue;
         const keys = new Set(st.ops.map((o) => o.key));
+        // Its operations' names carry its Ø and its code (a typed one's: handCode), both the new tool's when planned with it.
+        const mm = (v: number) => String(Math.round(v * 100) / 100);
         const moved = list.map((key) => {
-          const now = key.replace(`|${code}|`, `|${tool.code}|`);
+          const now = key.replace(`_${mm(Number(code.split('_')[1]))}MM|${code}|`, `_${mm(tool.d)}MM|${tool.code ?? handCode(code.split('_')[0], tool.d, tool.l)}|`);
           return !keys.has(key) && keys.has(now) ? now : key;
         });
         if (moved.some((key, n) => key !== list[n])) orderRef.current = { ...orderRef.current, [side]: moved };
@@ -929,7 +953,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       });
       // A part record for the learning records (Admin > Data). Best effort; only programs that
       // passed every check (a failed run would teach the wrong thing).
-      if (m.lesson && passed(m.result)) void api('/toolpath/lessons', { body: { kind: 'part', fileName, start: m.result.match, match: m.result.match, data: m.lesson }, timeoutMs: 120_000 }).catch(() => {});
+      // Never one made with a tool put in by hand (a hole of another Ø the check does not see would teach the wrong thing).
+      if (m.lesson && passed(m.result) && !planned.length) void api('/toolpath/lessons', { body: { kind: 'part', fileName, start: m.result.match, match: m.result.match, data: m.lesson }, timeoutMs: 120_000 }).catch(() => {});
     };
     setRun({ state: 'busy', done: 0, of: 1 });
     // What a removed operation cut: kept from the program it was in, to show where it was.
@@ -1240,11 +1265,14 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const lostShapes = result && madeLeft.current?.model === model ? result.notes.filter((n) => n.key === 'shapeLeft' && n.i !== undefined && !madeLeft.current!.left.has(n.i)).length : 0;
   // An operation moved by hand (X, Y, Z or deeper): a cut under about 1 mm into the part is below what the check sees.
   const handMoved = Object.values(opEdits).some((e) => !!(e.dx || e.dy || e.dz || e.deeper));
-  const judged = result && (lostShapes || handMoved) ? { ...result, ...(lostShapes ? { lost: lostShapes } : {}), ...(handMoved ? { blind: true } : {}) } : result;
+  // You (2026-12-03): a drill put in by hand drills its holes at its own Ø ("the user knows better"): under about half
+  // a mm the check does not see the difference, so the part is never 'like the model' alone: accepted by the tick.
+  const handDrill = !!result?.setups.some((st) => st.ops.some((o) => !!o.sizes?.length && madeSwaps.some((x) => x.side === st.side && x.code === o.code)));
+  const judged = result && (lostShapes || handMoved || handDrill) ? { ...result, ...(lostShapes ? { lost: lostShapes } : {}), ...(handMoved ? { blind: true } : {}), ...(handDrill ? { offSize: true } : {}) } : result;
   // Operations removed (made again without them) may leave what the operator finishes by hand: accepted so too (hunt B1-14).
   // You (A061): a cut into the part CAM AI could not lift clear: downloaded only once the operator accepts it.
   const cutInto = !!result?.notes.some((n) => n.key === 'cutInto');
-  const mayAccept = (handEdited || lostShapes > 0 || skip.length > 0 || cutInto) && accepted;
+  const mayAccept = (handEdited || madeSwaps.length > 0 || lostShapes > 0 || skip.length > 0 || cutInto) && accepted;
   // A tool changed by hand has no machine number: only the remapper gives it one (Send), never Download.
   const handTool = !!result?.setups.some((s) => s.ops.some((o) => o.code.endsWith('_HAND')));
   // The owner's rule: T and H a Haas takes (1-200), else no file (the remapper gives the tool a machine number).
@@ -1287,6 +1315,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     setOpEdits({});
     setGone({});
     setToolSwaps({});
+    setMadeSwaps([]);
     setMoves([]);
     setOpOrder({});
     orderRef.current = {};
@@ -1334,9 +1363,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // operation is still in it.
   const makeAgain = () => remakeWith(setupForce);
   // force: the clampings asked even though CAM AI needs fewer (the question's Make N).
-  const remakeWith = (force: boolean) => {
+  // swapsNext: the tools changed by hand to make it with (one just put in: its state is set on the next render). Whether it began.
+  const remakeWith = (force = setupForce, swapsNext = toolSwaps): boolean => {
     // Not makeable as set (a clamping refused, parallels too low...): the changes and their Undo stay, Download stays locked.
-    if (!ready) return;
+    if (!ready) return false;
     // The latest choice for each tool wins; back to CAM AI's tool (prefer '') cancels the ones before it.
     const picked = new Map<string, string>();
     for (const c of changes) if (c.swap) picked.set(c.swap.exclude, c.swap.prefer);
@@ -1361,7 +1391,29 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     setCuts(draft);
     setSkipDraft(nextSkip);
     setSkip(nextSkip);
-    generate(nextSwap, draft, nextSkip, force);
+    generate(nextSwap, draft, nextSkip, force, swapsNext);
+    return true;
+  };
+  const remakeRef = useRef(remakeWith);
+  remakeRef.current = remakeWith;
+  // You (2026-12-03): a tool put in another's place with another Ø or kind keeps no path: the program is made again at
+  // once with it, like Make again (its progress and Stop, every change listed going into it, the other changes by hand
+  // carried where their operation is still the same cut). Listed, its Undo forgets it and makes the program again
+  // without it (on the page as it is then: remakeRef). Not makeable as set: it waits for Make again like any change.
+  const swapAndMake = (key: string, next: typeof toolSwaps, label: string) => {
+    const was = toolSwaps;
+    setToolSwaps(next);
+    if (remakeWith(setupForce, next))
+      addChange({
+        now: true,
+        tool: key,
+        label,
+        undo: () => {
+          setToolSwaps(was);
+          if (!remakeRef.current(undefined, was)) addChange({ label: t('camAi.bar.swapUndone') });
+        },
+      });
+    else addChange({ tool: key, label: t('camAi.bar.swapWaits'), undo: () => setToolSwaps(was) });
   };
   // Every clamping choice back exactly as the program shown was made with (turned back, a value typed back): its hold
   // changes go and Download opens again; the same choices make the same program (hunt B1-10).
@@ -1948,7 +2000,21 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     }}
                     shop={catalog(templatesFor, tools, { exclude: swap.exclude, toolDb: toolDb.db, fast })}
                     hits={result.collisions}
+                    byHand={madeSwaps.some((x) => x.side === s.side && x.code === sel.code)}
                     onUse={(tool) => {
+                      // You (2026-12-03): the tool this one stands for when it was itself put in by hand and planned with
+                      // (madeSwaps): a change to it is a change of that swap. Of another Ø or kind than the tool replaced,
+                      // or changing such a swap (back to the planner's own too): no path is kept, made again with it.
+                      const made = madeSwaps.find((x) => x.side === s.side && x.code === sel.code);
+                      const from = made?.from ?? madeCode(ops[0].key);
+                      const at = `${s.side}|${from}`;
+                      if (made || (tool && !swapKeepsPath(from, tool))) {
+                        const swaps = { ...toolSwaps };
+                        // Back to the tool it replaced (asked for, or picked again in the list): the swap is gone.
+                        if (tool && tool.code !== from) swaps[at] = tool;
+                        else delete swaps[at];
+                        return swapAndMake(at, swaps, swaps[at] ? t('camAi.bar.swapMade', { tool: ops[0].tool, d: fmt(swaps[at].d, 2) }) : t('camAi.changes.back', { tool: ops[0].tool }));
+                      }
                       const was = opEdits;
                       const next = { ...opEdits };
                       for (const o of ops) {
@@ -2076,13 +2142,13 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               </>
             )}
 
-            {judged && (handEdited || lostShapes > 0 || skip.length > 0 || cutInto) && (
+            {judged && (handEdited || madeSwaps.length > 0 || lostShapes > 0 || skip.length > 0 || cutInto) && (
               <section className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--accent-primary)]/40 p-2.5" aria-live="polite">
                 <p className="text-[var(--text-primary)]">
                   {[
                     Object.keys(opEdits).length ? t('camAi.opEdit.changed', { count: Object.keys(opEdits).length }) : '',
                     Object.values(opOrder).some((c) => c.length > 0) ? t('camAi.opEdit.moved') : '',
-                    cutInto ? (({ key: _k, ...v }) => t('camAi.note.cutInto', v))(judged.notes.find((n) => n.key === 'cutInto')!) : alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false }) ? t('camAi.opEdit.blind') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
+                    cutInto ? (({ key: _k, ...v }) => t('camAi.note.cutInto', v))(judged.notes.find((n) => n.key === 'cutInto')!) : alike(judged) ? t('camAi.opEdit.alike', { pct: fmt(judged.match * 100, 1) }) : judged.blind && alike({ ...judged, blind: false, offSize: false }) ? t('camAi.opEdit.blind') : judged.offSize && alike({ ...judged, offSize: false }) ? t('camAi.opEdit.handDrill') : t('camAi.opEdit.differs', { pct: fmt(judged.match * 100, 1), mm3: fmt(judged.gouge, 0) }),
                     // Its 'Download is blocked until you accept' goes once accepted (it stayed: hunt R2C-4).
                     lostShapes && !accepted ? t('camAi.shapesLost', { count: lostShapes }) : '',
                   ].filter(Boolean).join(' ')}
@@ -2120,6 +2186,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
             )}
             {editsDropped && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.opEdit.dropped')}</p>}
             {editRefused && <p className="text-[var(--orange-text)]" role="alert">{t('camAi.opEdit.refused')}</p>}
+            {/* A tool put in by hand the planner did not use as asked (you, 2026-12-03): why, here too. */}
+            {result?.notes.filter((n) => n.key === 'swapUnknown' || n.key === 'swapKind' || n.key === 'swapNoHole' || n.key === 'swapRefused' || n.key === 'swapShort').map(({ key, ...v }, i) => (
+              <p key={i} className="text-[var(--orange-text)]" role="alert">{t(`camAi.note.${key}`, v)}</p>
+            ))}
             {prep && chosen && sel.kind === 'stock' && (
               <>
                 <button type="button" role="switch" aria-checked={autoStock} onClick={() => choose(() => setAutoStock(!autoStock))} disabled={busy} className="no-glass flex items-center gap-2 text-xs text-[var(--text-primary)] min-h-11">
