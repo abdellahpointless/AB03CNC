@@ -27,16 +27,26 @@ function millsIn(s: CamSetup, holes: { c: [number, number]; d: number }[]) {
 
 describe('a hole a drill made', () => {
   it('is never milled again (small through holes drilled at their own Ø)', () => {
-    // 40 x 30 x 8, a Ø1.6 and a Ø3.2 through (the shop has both drills), 5 mm under it to grip.
-    const holes = [{ c: [10, 15] as [number, number], d: 1.6 }, { c: [30, 15] as [number, number], d: 3.2 }];
+    // 40 x 30 x 8, a Ø1.6 and a Ø3.3 through (the shop has both drills), 5 mm under it to grip.
+    const holes = [{ c: [10, 15] as [number, number], d: 1.6 }, { c: [30, 15] as [number, number], d: 3.3 }];
     const r = camProgram({ tris: plateWithHoles(40, 30, 8, holes), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false } });
-    // Each drilled with a drill of its Ø (the shop's within 0.12 mm: the Ø3.2 with the Ø3.3).
+    // Each drilled with the drill of its own Ø.
     const drilled = r.setups[0].ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill').map((o) => o.tool.diameter);
-    for (const h of holes) expect(drilled.some((d) => Math.abs(d - h.d) <= 0.12), `Ø${h.d}`).toBe(true);
+    for (const h of holes) expect(drilled.some((d) => Math.abs(d - h.d) <= 0.015), `Ø${h.d}`).toBe(true);
     // In clamping 1's frame the plate's middle is X0 Y0.
     const centred = holes.map((h) => ({ c: [h.c[0] - 20, h.c[1] - 15] as [number, number], d: h.d }));
     expect(millsIn(r.setups[0], centred)).toEqual([[], []]);
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+  }, 600_000);
+
+  it('is never drilled by a bigger drill (you, 2026-12-03: the next drill under, never over)', () => {
+    // A Ø3.2 hole through: the shop's nearest drills are Ø3 (0.2 under, too far) and Ø3.3 (over): no drill, an end mill makes it.
+    const r = camProgram({ tris: plateWithHoles(40, 30, 8, [{ c: [20, 15], d: 3.2 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false } });
+    const ops = r.setups.flatMap((s) => s.ops);
+    expect(ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill').map((o) => o.tool.diameter).filter((d) => d > 3.2 + 0.015)).toEqual([]);
+    expect(ops.some((o) => o.kind === 'pocket' && o.tool.diameter <= 3)).toBe(true);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.check.collisions).toBe(0);
   }, 600_000);
 
   it('flattens a flat-bottomed blind hole\'s bottom with an end mill after the drill (you, 2026-12-01), never under it', () => {

@@ -130,9 +130,8 @@ describe('a program with holes', () => {
 });
 
 // You (2026-11-27, an engineer's program for two Ø1 holes): the plastics peck 4 mm; a hole gets the drill of its own Ø,
-// else the nearest smaller one down to 0.05 mm under it or a bigger one up to 0.12 over it (its tool says both sizes, in
-// yellow), never a smaller drill and
-// then a mill to size.
+// else the nearest smaller one down to 0.05 mm under it (its tool says both sizes, in yellow; never a bigger one: you,
+// 2026-12-03), never a smaller drill and then a mill to size. PC GF keeps the engineers' pecks (you, 2026-12-03).
 describe('the peck and the drill for a hole (you, 2026-11-27)', () => {
   const drillOf = (mat: 'ALU' | 'POM', d: number) => catalog(mat, haasTools).find((t) => t.type === 'SB' && Math.abs(t.diameter - d) < 1e-6)!;
   const qOf = (lines: string[]) => Number(lines.find((l) => /^G9[89] G83 /.test(l))!.match(/ Q(-?[\d.]+)/)![1]);
@@ -144,6 +143,7 @@ describe('the peck and the drill for a hole (you, 2026-11-27)', () => {
     expect(peckOf(6, 6, 'POM')).toBe(6);
     expect(peckOf(0.3, 1, 'ALU')).toBe(0.3);
     expect(peckOf(0.7, 1.5, 'FH')).toBe(0.7);
+    expect(peckOf(0.3, 1, 'PCGF')).toBe(0.3);
     const pom = drillOf('POM', 1);
     expect(qOf(drilling([deep(pom)], undefined, 'POM', DEFAULT_LIMITS, 2, 0, () => 0)[0].lines)).toBe(4);
     const alu = drillOf('ALU', 1);

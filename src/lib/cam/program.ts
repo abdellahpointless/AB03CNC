@@ -685,11 +685,12 @@ export interface HoleOpts {
 export const HOLE_DEFAULTS: Required<HoleOpts> = { legacy: false, rMargin: 0.5, g81: 1, g73: 3, g99: true };
 /** Short chips or dust (brass, aluminium, the laminates): chip-breaking pecks; the plastics' long chips want full retracts. */
 const CHIP_FRIENDLY = new Set(['ALU', 'MS', 'FH', 'EPO', 'RESOPAL']);
-/** You (an engineer's program, 2026-11-27): the plastics peck 4 mm (4 x Ø at most); the others the engineers' own pecks. */
-const PLASTICS = new Set(['POM', 'PEEK', 'PCGF']);
+/** You (an engineer's program, 2026-11-27): the plastics peck 4 mm (4 x Ø at most); the others the engineers' own pecks.
+ * You (2026-12-03, the 27-part study): PC GF too keeps the engineers' pecks (its small drills peck far under 4 mm). */
+const PLASTICS = new Set(['POM', 'PEEK']);
 export const peckOf = (q: number, d: number, mat: string) => (PLASTICS.has(mat) ? Math.max(q, Math.min(4, 4 * d)) : q);
 /** You: a drill up to this much smaller than the hole drills it (a Ø2.95 for a Ø3), its tool marked; smaller and the hole
- * is milled. A bigger one up to 0.12 mm over it, as the engineers drill (Ø3.2 holes with Ø3.3; you: for now). */
+ * is milled. Never a bigger one (you, 2026-12-03: "take the next drill under, never over"; before, up to 0.12 mm over). */
 export const DRILL_UNDER = 0.05;
 /** How far a hole's Ø read from the model's facets can be off (a drawn Ø2 reads Ø2.01): within it, the drill's own Ø. */
 export const HOLE_READ = 0.015;
@@ -3648,7 +3649,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     const drills = usable(tools, ['SB']);
     // The drill of that Ø, else the nearest: smaller by drillUnder at most (you: never drilled small
-    // and milled to size), bigger by 0.12 at most (the shop: Ø3.2 holes with Ø3.3); its tool says so (sizes). Long
+    // and milled to size), never a bigger one (you, 2026-12-03); its tool says so (sizes). Long
     // enough that its holder (Ø50 from the typed length) stays above the stock's top down to zEnd.
     const stockTop = Math.max(sb.hi[2], 0);
     const reachTo = (zEnd: number) => stockTop - zEnd + 2;
@@ -3658,7 +3659,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const pin = pinOf(h);
       const pinned = pin !== undefined ? long.find((x) => Math.abs(x.diameter - pin) < 0.005) : undefined;
       const D = h.r * 2;
-      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + 0.12).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
+      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + HOLE_READ).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
     // flattened apart, below: flat); else to where its full Ø ends.
@@ -3870,7 +3871,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // bore) is an end mill's work and nothing is asked: its engineers neither have nor ask for such a drill.
         const millable = mills.length && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
         const D = h.r * 2;
-        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + 0.12);
+        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + HOLE_READ);
         if (!millable || owned) needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
         if (!millable) {
           keepHoles.push(h);
