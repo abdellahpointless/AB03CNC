@@ -774,6 +774,19 @@ describe('planner rules (you, 2026-12-03): the end mill of a hole’s own Ø goe
     expect(r.check.collisions).toBe(0);
   }, 600_000);
 
+  it('never sends it down a counterbore open onto a held face under the jaw tops (it would go into the jaw): the levels make that one, as before', async () => {
+    // rule-plunged-jaw turned over: both Ø8 counterbores, 14 deep over Ø3 holes, are the second clamping's, whose jaw tops
+    // stand 4 under its top; the one at X -14, Y -8.5 breaks out of the held Y- face. Without the guard its Ø8 went down
+    // into the jaw (two collisions more than the deployed planner's; the levels' own jaw wall there is not this rule's).
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-plunged-jaw.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+    const r = camProgram({ material: 'ALU', tools: haasTools, brand: 'HAAS', orient: { side: 'Z-', spin: false }, tris, faces, raw });
+    const ops = r.setups[1].ops;
+    expect(plunge(ops, 8, 14), 'the closed one plunged').toBeDefined();
+    expect(ops.filter((o) => o.tool.type === 'SF' && o.tool.diameter === 8 && inHole(o, -14, 4, -8.5).length > 0)).toEqual([]);
+  }, 600_000);
+
   it('locks the plunging mill dragged before its drill, and when its drilled hole’s toolpath is deleted (it would go straight into solid aluminium)', async () => {
     const { input: i, made } = await alu();
     const ops = made.setups[0].ops;

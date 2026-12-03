@@ -4302,9 +4302,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // cut nothing but such a counterbore are not run. Only onto its smaller hole really drilled here before it (not
     // removed, moved or the other side's: drilledHere), its full Ø down past the seat (not left short over a jaw or a
     // parallel), and a third of the mill's Ø wide or more for the mill's centre (the study's narrowest: Ø2.96 under a
-    // Ø8, 0.37). Else left to the levels as before (a smaller mill ramps round it).
+    // Ø8, 0.37). And never where its circle reaches a jaw or the stop below the jaw tops (one open onto a held face): the
+    // levels' rings keep off them, this mill would not. Else left to the levels as before (a smaller mill ramps round it).
     if (ONTO_HOLE.has(mat))
-      for (const h of seats) {
+      for (const h of seats.filter((x) => x.closed || x.bottom >= jawTop - 1e-6 || area(intersection([circle(x.c, x.r + 0.05)], jaws)) < 1e-3)) {
         const own = plunger(h.r * 2, h.bottom);
         // (The mill put in its place by hand plunges when it is of that Ø and reaches; another Ø is the levels' work.)
         const tool = own && Math.abs(put(own).diameter - own.diameter) <= HOLE_READ && put(own).length >= reachTo(h.bottom) ? put(own) : undefined;
