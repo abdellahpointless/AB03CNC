@@ -1164,7 +1164,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const previews = useMemo(() => {
     const out: Record<number, { cale?: number; stop?: number; y?: number; yp?: number }> = {};
     if (run.state !== 'done') return out;
-    for (const k of new Set([...Object.keys(later), ...Object.keys(laterX)].map(Number))) {
+    // Made with exactly these choices: nothing is waiting, so nothing is a preview (it said "until made again" after it was).
+    for (const k of holdKey === madeHold.current ? [] : new Set([...Object.keys(later), ...Object.keys(laterX)].map(Number))) {
       if (k === 0 || !(later[k] || laterX[k])) continue;
       const h = later[k];
       const step = h && 'step' in h ? h : undefined;
@@ -1540,7 +1541,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
 
 
   // Parallels asked for the next make, drawn so in the 3D view (a preview, as `previews`): clamping 1's from its panel.
-  const askedCale = (i: number) => (i === 0 ? (clamp1 !== null && clamp1 !== result?.setups[0]?.cale ? clamp1 : undefined) : later[i] && 'cale' in later[i] ? (later[i] as { cale: number }).cale : undefined);
+  // Asked and not made yet: a clamping made on the parallels asked for is no longer a preview.
+  const askedCale = (i: number) => {
+    const asked = i === 0 ? clamp1 : later[i] && 'cale' in later[i] ? (later[i] as { cale: number }).cale : null;
+    return asked !== null && asked !== result?.setups[i]?.cale ? asked : undefined;
+  };
   // The clampings as the step chips and tabs show them: "2 · 180° X · 28".
   const stepName = (i: number) => {
     const made = result?.setups[i];
@@ -2317,9 +2322,11 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     setRenaming(fileName);
                   }}
                   title={t('camAi.renameHint')}
+                  aria-label={t('camAi.rename')}
                   className="no-glass h-7 shrink-0 whitespace-nowrap hidden sm:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]"
                 >
-                  <Pencil size={14} stroke={1.6} aria-hidden /> {t('camAi.rename')}
+                  {/* Its word only where the header has room: under 1536 px the buttons after it ran off the edge. */}
+                  <Pencil size={14} stroke={1.6} aria-hidden /> <span className="hidden 2xl:inline">{t('camAi.rename')}</span>
                 </button>
               </>
             )}
@@ -2373,7 +2380,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         <span className="flex-1" />
         {/* Under 1400 px the Inspector button takes its place (the header would overflow). */}
         {result && wide && (
-          <span className="hidden xl:inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2 text-xs text-[var(--text-secondary)] tabular-nums" title={t('camAi.ws.timeChip', { min: fmt(result.minutes, 0), n: result.toolChanges })}>
+          <span className="hidden 2xl:inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2 text-xs text-[var(--text-secondary)] tabular-nums" title={t('camAi.ws.timeChip', { min: fmt(result.minutes, 0), n: result.toolChanges })}>
             <Clock size={15} stroke={1.6} aria-hidden />
             {t('camAi.ws.timeChip', { min: fmt(result.minutes, 0), n: result.toolChanges })}
           </span>
