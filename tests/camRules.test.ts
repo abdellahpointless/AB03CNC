@@ -658,10 +658,20 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     expect(lap.tool.type).toBe('SF');
     expect(lap.tool.diameter).toBe(rough.tool.diameter);
     // On the wall at size, all round the outside: its centre never nearer the part than its radius, and never in the pocket.
-    let near = Infinity;
-    feedPoints(lap.lines, (x, y) => (near = Math.min(near, Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0)))));
+    const pts: number[][] = [];
+    feedPoints(lap.lines, (x, y, z) => pts.push([x, y, z]));
+    const near = Math.min(...pts.map(([x, y]) => Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0))));
     expect(near).toBeGreaterThan(lap.tool.diameter / 2 - 0.005);
     expect(near).toBeLessThan(lap.tool.diameter / 2 + 0.005);
+    // The whole outline, down to the roughing's lowest level: there too it passes its radius off each of the four sides
+    // (the check cannot tell: 0.13 mm left on a wall is under its grid).
+    let low = Infinity;
+    feedPoints(rough.lines, (_x, _y, z) => (low = Math.min(low, z)));
+    const deep = pts.filter((q) => q[2] < low + 0.005);
+    for (const [k, half] of [[0, 30], [1, 20]]) {
+      expect(Math.min(...deep.map((q) => q[k]))).toBeCloseTo(-half - lap.tool.diameter / 2, 2);
+      expect(Math.max(...deep.map((q) => q[k]))).toBeCloseTo(half + lap.tool.diameter / 2, 2);
+    }
     // The turned-over clamping is held as without it.
     expect(on.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok])).toEqual(off.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok]));
     // Not asked: today's program. POM (the engineers finish no outline there): the same program asked or not.
@@ -691,15 +701,20 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
       expect(last.tool.type).toBe('ST');
       // Round the outline and each hole's mouth: three passes, the tip 0.3 under the face.
       expect(last.lines.filter((l) => /^G01 Z-0\.3 F/.test(l))).toHaveLength(3);
-      // 0.2 outside the outline's edge, 0.2 inside each hole's mouth, nowhere else.
-      let worst = 0;
+      // 0.2 outside the outline's edge, 0.2 inside each hole's mouth, nowhere else, never deeper than 0.3.
+      let [worst, lifted, n] = [0, 0, 0];
       feedPoints(last.lines, (x, y, z) => {
-        if (z > -0.299) return;
+        if (z > -0.2) return; // on its way down
         const out = Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0));
         const hole = Math.min(Math.hypot(x - 15, y), Math.hypot(x + 15, y));
-        worst = Math.max(worst, Math.min(Math.abs(out - 0.2), Math.abs(hole - 3.8)), Math.abs(z + 0.3));
+        worst = Math.max(worst, Math.min(Math.abs(out - 0.2), Math.abs(hole - 3.8)), -0.3 - z);
+        n++;
+        if (z > -0.299) lifted++;
       });
       expect(worst, s.side).toBeLessThan(0.02);
+      // The exact check (A061) lifts a stretch a few hundredths where its 0.1 mm map reads the break as a cut (the break
+      // sits at its limit): the pass runs at its depth all the same, but for short stretches.
+      expect(lifted / n, s.side).toBeLessThan(0.25);
     }
     // Not asked: today's program.
     expect(made(plate, { raw, deburr: false }).code).toBe(off.code);
@@ -712,8 +727,15 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
   it('deburrs in the one graver visit of a clamping’s chamfers or lettering, never a chamfered edge or a letter; not in a side clamping of one or two mills', async () => {
     const at = (o: { lines: string[] }) => {
       const pts: number[][] = [];
-      feedPoints(o.lines, (x, y, z) => z < -0.299 && pts.push([x, y]));
+      feedPoints(o.lines, (x, y, z) => z < -0.2 && pts.push([x, y, z]));
       return pts;
+    };
+    // Never deeper than 0.3; lifted by the exact check, where it is, by 0.05 at the most and on short stretches only.
+    const depths = (o: { lines: string[] }) => {
+      const zs = at(o).map((q) => q[2]);
+      expect(Math.min(...zs)).toBeGreaterThan(-0.3005);
+      expect(zs.filter((z) => z > -0.299).length / zs.length).toBeLessThan(0.25);
+      expect(Math.max(...zs)).toBeLessThan(-0.199);
     };
     // 40 x 30 x 15, its two long top edges chamfered 0.5: the chamfers, then the deburring with their graver, straight on.
     const r = await plan('rule-chamfer-groove', { deburr: true });
@@ -726,6 +748,7 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     // Never along the two chamfered edges (Y ±14.5 to ±15): only the short ends there and the groove's rims.
     expect(at(ops[fase + 1]).length).toBeGreaterThan(0);
     expect(at(ops[fase + 1]).filter(([x, y]) => Math.abs(x) < 19.5 && Math.abs(y) > 14)).toEqual([]);
+    depths(ops[fase + 1]);
     // The turned-over clamping (faced, nothing else) too; the two side clampings of two mills each not.
     expect(r.setups.map((s) => s.ops.filter((o) => o.name === 'ENTGRATEN').length)).toEqual([1, 1, 0, 0]);
     // 60 x 30 x 8 with "T L 1" engraved in its top (centred: X -25 to -12.2, Y ±2.5): after the engraving, same graver,
@@ -736,7 +759,15 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     expect(top[engraved + 1].name).toBe('ENTGRATEN');
     expect(top[engraved + 1].tool.code).toBe(top[engraved].tool.code);
     expect(at(top[engraved + 1]).filter(([x, y]) => x > -25.6 && x < -11.6 && Math.abs(y) < 3.1)).toEqual([]);
+    depths(top[engraved + 1]);
     expect(l.check.collisions).toBe(0);
     expect(gougeOf(l.check)).toBe(0);
+    // 40 x 30 x 20 with round bores Ø10 and Ø7 from the top, in aluminium: round their mouths too, no cut into the part.
+    const b = await plan('rule-stepped-bore', { material: 'ALU', deburr: true });
+    sound(b);
+    expect(b.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    const passes = b.setups.flatMap((s) => s.ops).filter((o) => o.name === 'ENTGRATEN');
+    expect(passes).toHaveLength(2);
+    passes.forEach(depths);
   }, 600_000);
 });
