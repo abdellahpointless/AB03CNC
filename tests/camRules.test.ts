@@ -436,6 +436,17 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
   }, 600_000);
 
+  it('still flattens a bore whose floor has a relief groove round it: the groove is no cavity', async () => {
+    const r = await plan('rule-groove-bore', { material: 'ALU' });
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    // Round the drill's point is the groove, Ø6, and the part all round that: the cone on the floor, 8 down, is the bore's.
+    expect(reach(ops[drill])[2]).toBeCloseTo(-8, 2);
+    const flat = ops.findIndex((o) => o.purpose === 'flatten');
+    expect(flat).toBeGreaterThan(drill);
+    expect(reach(ops[flat])[2]).toBeCloseTo(-8, 2);
+  }, 600_000);
+
   it('drills a through hole whose rim in the far face is chamfered through, not short by the chamfer and flattened', async () => {
     const r = await plan('rule-far-chamfer-hole', { material: 'ALU' });
     sound(r);

@@ -3673,9 +3673,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         }
         // A hole drilled on across a cavity (above) ends on the cavity's far wall, in open room: no wall of its own round
         // the drill's point, so no floor of its own to flatten (a mill then "flattened" it in air). Any other hole has
-        // its wall just over where it ends, somewhere round it (an open hole too).
+        // its wall just over where it ends, somewhere round it (an open hole too); and a relief groove round a bore's
+        // floor is no room: the part stands all round it a hole's width out, the drill's cone on that floor is the bore's.
         const end = slice(P, h.bottom + 0.1 * h.r);
-        const walled = [0, 1, 2, 3, 4, 5, 6, 7].some((i) => inside(end, [h.c[0] + (h.r + 0.05) * Math.cos((i * Math.PI) / 4), h.c[1] + (h.r + 0.05) * Math.sin((i * Math.PI) / 4)]) !== 0);
+        const solidAt = (d: number) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => inside(end, [h.c[0] + d * Math.cos((i * Math.PI) / 4), h.c[1] + d * Math.sin((i * Math.PI) / 4)]) !== 0).length;
+        const walled = solidAt(h.r + 0.05) > 0 || solidAt(2 * h.r) === 8;
         toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && walled ? { flat: true } : {}) });
         keepHoles.push(h);
         drilled.set(k, rest);
