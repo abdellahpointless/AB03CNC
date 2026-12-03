@@ -7,13 +7,15 @@ import type { ToolDb } from '../src/lib/cam/toolDb';
 import { haasTools } from '../src/lib/defaultTools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
+import { plateWithBlindHole, plateWithHoles } from './heightPart';
 
 /*
  * You (2026-12-03): a tool changed to another diameter gets its path planned again for it, and a drill just drills
  * (CamInput.swaps). On the synthetic parts (tools/test-part): a 30 x 20 pocket 8 deep with R3 corners and a Ø6 hole
  * through its floor (feat-pocket-hole: the outline and the pocket's middle by the big mill, its ends and corners by a Ø6,
  * the hole by a Ø6 drill), a blind Ø6 hole drawn with its point (feat-countersinks), a Ø11 counterbore from the back
- * over a Ø6.6 hole (cat-back-counterbore) and a Ø10 one open at the part's edge (feat-counterbore-break).
+ * over a Ø6.6 hole (cat-back-counterbore) and a Ø10 one open at the part's edge (feat-counterbore-break); and two plates
+ * (tests/heightPart.ts) in aluminium: a flat-bottomed blind Ø3 hole, a Ø5 and a Ø3.2 hole through.
  * Tools are named by type and Ø only, each looked up in the catalogue as the planner has it.
  */
 
@@ -165,6 +167,72 @@ describe('a drill changed to a drill of another Ø: the same holes, drilled at i
   }, 600_000);
 });
 
+describe('a drill put in by hand only drills; the spot drill, the face mill and the graver changed like any tool', () => {
+  // 40 x 30 x 12 in aluminium, a Ø3 hole 6 deep drawn flat at its middle: spot drilled, drilled, its point flattened.
+  const input = { tris: plateWithBlindHole(40, 30, 12, { c: [20, 15], d: 3, depth: 6, point: false }), material: 'ALU', tools: [], brand: 'HAAS' as const, raw: [44, 34, 17] as [number, number, number], orient: { side: 'Z+', spin: false } };
+  const flat = () => made.get('flat hole') ?? made.set('flat hole', Promise.resolve().then(() => camProgram(input))).get('flat hole')!;
+
+  it('a flat-bottomed blind hole: one cycle to its bottom, bigger or smaller, and no end mill flattens its point after it', async () => {
+    const base = await flat();
+    expect(opsOf(base, 'Z+').some((o) => o.purpose === 'flatten')).toBe(true);
+    const from = opsOf(base, 'Z+').find((o) => o.kind === 'drill')!.tool;
+    for (const d of [2.5, 3.5]) {
+      const r = camProgram({ ...input, swaps: [{ side: 'Z+', from: from.code, to: { d, l: 50 } }] });
+      sameLayout(r, base);
+      expect(swapNotes(r)).toEqual([]);
+      const op = opsOf(r, 'Z+').find((o) => o.kind === 'drill')!;
+      expect(op.tool).toMatchObject({ type: 'SB', diameter: d, length: 50, inMachine: false });
+      expect(cycles(op)).toEqual([{ x: 0, y: 0, z: -6 }]);
+      expect(onlyDrills(op)).toBe(true);
+      expect(op.sizes).toEqual([{ d: 3, used: d }]);
+      expect(opsOf(r, 'Z+').some((o) => o.purpose === 'flatten')).toBe(false);
+      expect(opsOf(r, 'Z+').filter(isMill).some((o) => points(o).some((p) => inHole(p, 2, -0.05)))).toBe(false);
+      // Numbered as the hand editor numbers a typed tool, and written so in the program.
+      expect(op.tool.number).toBe(99);
+      expect(r.code).toMatch(/T99 M6/);
+      expect(r.code).toMatch(/G43 H99 /);
+      expect(r.check.collisions).toBe(0);
+    }
+  }, 600_000);
+
+  it('the spot drill and the face mill: each its own depth and passes in that clamping, the other clamping’s as they were', async () => {
+    const base = await flat();
+    const [spot, face] = [opsOf(base, 'Z+').find((o) => o.kind === 'centre')!, opsOf(base, 'Z+').find((o) => o.kind === 'face')!];
+    const r = camProgram({ ...input, swaps: [{ side: 'Z+', from: spot.tool.code, to: { d: 4, l: 40 } }, { side: 'Z+', from: face.tool.code, to: { d: 50, l: 30 } }] });
+    sameLayout(r, base);
+    expect(swapNotes(r)).toEqual([]);
+    const [spot2, face2] = [opsOf(r, 'Z+').find((o) => o.kind === 'centre')!, opsOf(r, 'Z+').find((o) => o.kind === 'face')!];
+    // The spot 0.8 x the smaller radius deep (the hole's 1.5 mm under a Ø4 spot drill's 2).
+    expect(spot2.tool).toMatchObject({ type: spot.tool.type, diameter: 4, length: 40, inMachine: false });
+    expect(cycles(spot2)).toEqual([{ x: 0, y: 0, z: -1.2 }]);
+    // A Ø50 over the 34 mm blank: one pass where the smaller face mill took more.
+    expect(face2.tool).toMatchObject({ type: 'MK', diameter: 50, length: 30, inMachine: false });
+    expect(face2.lines.length).toBeLessThan(face.lines.length);
+    expect(new Set([spot2.tool.number, face2.tool.number])).toEqual(new Set([99, 98]));
+    expect(opsOf(r, 'Z-').map((o) => o.lines)).toEqual(opsOf(base, 'Z-').map((o) => o.lines));
+    expect(opsOf(r, 'Z-').some((o) => o.tool.code === face.tool.code)).toBe(true);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.check.collisions).toBe(0);
+    expect(gougeOf(r.check)).toBe(0);
+  }, 600_000);
+
+  it('a graver of another Ø chamfers in the old one’s place, which does not come back for a spare pass', async () => {
+    const base = await asMade('feat-countersinks');
+    const from = opsOf(base, 'Z+').find((o) => o.tool.type === 'ST')!.tool;
+    for (const d of [from.diameter - 2, from.diameter + 2]) {
+      const r = await plan('feat-countersinks', { swaps: [{ side: 'Z+', from: from.code, to: { d, l: 40 } }] });
+      sameLayout(r, base);
+      expect(swapNotes(r)).toEqual([]);
+      const gravers = opsOf(r, 'Z+').filter((o) => o.tool.type === 'ST');
+      expect(gravers.length).toBeGreaterThan(0);
+      expect(gravers.every((o) => o.tool.diameter === d && o.tool.code.endsWith('_HAND'))).toBe(true);
+      expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+      expect(r.check.collisions).toBe(0);
+      expect(gougeOf(r.check)).toBe(0);
+    }
+  }, 600_000);
+});
+
 describe('a mill changed to a drill: it drills the round holes that mill made, nothing else', () => {
   // No Ø6 drill in the shop: the hole is milled, by the Ø6 that also makes the pocket's ends and corners.
   const noDrill: ToolDb = { POM: Object.fromEntries(LIBRARY.POM.filter((t) => t.type === 'SB' && Math.abs(t.d - 6) < 0.15).map((t) => [t.code, { removed: true as const }])) };
@@ -256,6 +324,33 @@ describe('a drill changed to an end mill: the hole milled by it', () => {
     expect(Math.min(...pts.map((p) => p[2]))).toBeLessThanOrEqual(-20);
     // The other mills leave the hole to it.
     expect(opsOf(r, 'Z+').filter((o) => isMill(o) && o !== op).some((o) => points(o).some((p) => inHole(p, 3, -8.05)))).toBe(false);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(r.check.collisions).toBe(0);
+    expect(gougeOf(r.check)).toBe(0);
+  }, 600_000);
+});
+
+describe('a drill changed to an end mill where the material takes no plunge (aluminium)', () => {
+  it('the mill goes down the hole in a helix: no straight feed down into the material', () => {
+    // 40 x 30 x 8, a Ø5 and a Ø3.2 hole through: the Ø5's drill changed to a Ø4 end mill.
+    const input = { tris: plateWithHoles(40, 30, 8, [{ c: [12, 15], d: 5 }, { c: [28, 15], d: 3.2 }]), material: 'ALU', tools: [], brand: 'HAAS' as const, raw: [44, 34, 14.5] as [number, number, number], orient: { side: 'Z+', spin: false } };
+    const base = camProgram(input);
+    const from = toolOf(base, 'Z+', 'SB', 5);
+    const to = shop(catalog('ALU', []), 'SF', 4);
+    const r = camProgram({ ...input, swaps: [{ side: 'Z+', from: from.code, to }] });
+    sameLayout(r, base);
+    expect(swapNotes(r)).toEqual([]);
+    // The other hole keeps its drill; the Ø5 one has none left.
+    expect(opsOf(r, 'Z+').filter((o) => o.kind === 'drill').map((o) => o.lines)).toEqual(opsOf(base, 'Z+').filter((o) => o.kind === 'drill' && o.tool !== from).map((o) => o.lines));
+    const op = opsOf(r, 'Z+').find((o) => o.tool.code === to.code)!;
+    // Down by arcs that go round and down at once (its hole 8 mm left of the middle), the only straight feed in Z its
+    // way to the material's top (Z0).
+    expect(op.lines.filter((l) => /^G0[23] .*Z-[\d.]+ I/.test(l)).length).toBeGreaterThan(10);
+    const plunges = op.lines.filter((l) => /^G0?1 Z(-?[\d.]+)/.test(l)).map((l) => Number(/Z(-?[\d.]+)/.exec(l)![1]));
+    expect(Math.min(...plunges)).toBeGreaterThanOrEqual(-1e-6);
+    const pts = points(op);
+    expect(Math.max(...pts.map((p) => Math.hypot(p[0] + 8, p[1])))).toBeLessThanOrEqual(2.5 - 2 + 0.02 + 1e-3);
+    expect(Math.min(...pts.map((p) => p[2]))).toBeLessThanOrEqual(-8);
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
     expect(r.check.collisions).toBe(0);
     expect(gougeOf(r.check)).toBe(0);

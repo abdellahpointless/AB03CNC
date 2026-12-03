@@ -3600,8 +3600,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // solid here down through their bottom, so no mill
     // goes down one to what lies under it (an end mill of the hole's Ø would drill it, and take the levels under it).
     const otherSide = new Set<Hole>();
-    // A hole made by a tool put in by hand (a drill of another Ø, a mill for its drill) is that tool's alone: no mill of
-    // the levels makes it the drawn size after it, from its top to its bottom (what goes on under it is still made).
+    // A hole made by a tool put in by hand (a drill of another Ø, a mill for its drill) is that tool's alone: no mill
+    // makes it the drawn size or flattens its point after it, from its top to its bottom (what goes on under it is still made).
     const handHoles = new Set<Hole>();
     // The round holes left to the end mills here (a counterbore, a hole with no drill of its Ø): what a drill put in the
     // place of the mill that makes them would drill (drillHoles). And the holes whose drill was changed to an end mill.
@@ -3768,8 +3768,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
         }
-        // A drill in a mill's place only drills (you): no end mill flattens its point after it.
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && !instead ? { flat: true } : {}), ...(d !== own ? { hand: true } : {}) });
+        // A drill put in by hand only drills (you: "just recreate that hole by drilling"): no end mill flattens its point
+        // after it (one sized to a wider drill would cut the drawn wall, and be lifted out of the hole for it).
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && d === own ? { flat: true } : {}), ...(d !== own ? { hand: true } : {}) });
         keepHoles.push(h);
         if (d !== own) handHoles.add(h);
         drilled.set(k, rest);
@@ -4844,7 +4845,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // You (2026-12-01): what that graver cannot reach without touching more than the chamfer (its cone too wide by a
       // step beside it), the shop's next smaller one where it can, long enough for its deepest tip.
       let missed = first.missed;
-      for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template)) : []) {
+      // (Never the graver another was put in the place of by hand: it is out of this clamping.)
+      for (const g of graver ? usable(tools, ['ST']).filter((x) => x.diameter < graver.diameter - 0.01 && (x.template?.shape === 'G45' || !x.template) && put(x) === x) : []) {
         const ok = bands.map((b, i) => area(missed[i] ?? []) >= 0.25 && g.length >= stockTop - (b.lo - 0.3) + 2);
         if (!ok.some(Boolean)) continue;
         const more = chamferPaths(P, bands, g.diameter / 2, jawLimit, missed.map((m, i) => (ok[i] ? m : [])), stockTop + 2 - g.length, tipIn);
