@@ -810,6 +810,11 @@ describe('planner rules (you, 2026-12-03): the end mill of a hole’s own Ø goe
     // The Ø4 drill deleted from the program as made, its flatten left: locked too (the mill would drill the hole).
     const noDrill = editProgram(i, made, { [four.key!]: { off: true } });
     expect(locked(noDrill, flat.key!)).toBe(four.tool.number);
+    // A drill changed by hand to a thinner one, its path as it was: the mills that go straight down its holes lock (the
+    // Ø8 would stand on solid round a Ø2 hole; the Ø4 would open a Ø3.5 hole by going down it). A thicker one: nothing.
+    const thinner = editProgram(i, made, { [small.key!]: { tool: { d: 2, l: 40 } }, [four.key!]: { tool: { d: 3.5, l: 50 } } });
+    expect(thinner.setups[0].ops.filter((o) => o.orderLocked !== undefined).map((o) => o.key).sort()).toEqual([seat.key, flat.key, plunge(ops, 3, 23)!.key].sort());
+    expect(editProgram(i, made, { [small.key!]: { tool: { d: 3.2, l: 40 } } }).setups[0].ops.some((o) => o.orderLocked !== undefined)).toBe(false);
     // A change that leaves the holes drilled before their mills locks nothing.
     expect(editProgram(i, made, { [seat.key!]: { dz: 0.2 } }).setups[0].ops.some((o) => o.orderLocked !== undefined)).toBe(false);
   }, 600_000);

@@ -2223,8 +2223,9 @@ function plungeLocks(made: CamOp[], ops: CamOp[], setup: number): { ops: CamOp[]
     if (m.orderLocked !== undefined || !MILLING.includes(m.purpose)) return m;
     for (const d of drills) {
       const need = onto(m, drilledAt(d.lines), d.tool.diameter / 2);
-      // Still drilled before it: the same operation (by key), a hole of it within 0.05 mm.
-      const still = drilledAt(ops.slice(0, i).find((o) => o.key === d.key)?.lines ?? []);
+      // Still drilled before it: the same operation (by key), not changed by hand to a thinner drill (the mill's centre
+      // would stand on solid round it), a hole of it within 0.05 mm.
+      const still = drilledAt(ops.slice(0, i).find((o) => o.key === d.key && o.tool.diameter >= d.tool.diameter - HOLE_READ)?.lines ?? []);
       if (need.every((h) => still.some((q) => Math.hypot(q[0] - h[0], q[1] - h[1]) < 0.05))) continue;
       if (!notes.some((n) => n.used === m.tool.number)) notes.push({ key: 'orderLocked', setup, used: m.tool.number, d: d.tool.number });
       return { ...m, orderLocked: d.tool.number };
