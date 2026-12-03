@@ -3775,7 +3775,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const pin = pinOf(h);
       const pinned = pin !== undefined ? long.find((x) => Math.abs(x.diameter - pin) < 0.005) : undefined;
       const D = h.r * 2;
-      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + drillOver(D)).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
+      // A bigger drill (drillOver) never for a through hole that comes out over a jaw: it would stop over the jaw and the
+      // grip be refused (drillAtJaws), where the end mill that makes it otherwise holds (a library part's Ø3.2).
+      const over = h.through && overJaw(h, band) ? HOLE_READ : drillOver(D);
+      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + over).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
     // flattened apart, below: flat); else to where its full Ø ends.
