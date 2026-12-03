@@ -22,7 +22,17 @@ export { GOUGE_MM3 };
 // The designer's parallels or jaw rest not used as asked (clampRefused, clampAsk, jawRefused): not the program they asked
 // for. A cut within 0.5 mm of the vise floor (floorHit): the simulation has none.
 /** Nothing in the machine's or the vise's way: never relaxed. */
-export const safeButHold = (r: CamSummary) => r.collisions === 0 && r.cales === 0 && r.setups.every((s) => s.physics.ok && !s.ops.some((o) => o.unsafe || o.orderLocked !== undefined)) && !r.notes.some((n) => n.key === 'clampRefused' || n.key === 'clampAsk' || n.key === 'jawRefused' || n.key === 'floorHit' || n.key === 'orderLocked' || n.key === 'holdOther');
+/**
+ * You (2026-12-03, A094): a clamping the operator set by hand is theirs to judge: the vise check's verdict on it (and
+ * the other first side suggested for it) no longer locks the program. What hits the machine still does: collisions,
+ * tools into the parallels, a hold asked for that could not be used.
+ */
+export const held = (s: CamSummary['setups'][number]) => s.physics.ok || !!s.byHand;
+export const safeButHold = (r: CamSummary) =>
+  r.collisions === 0 &&
+  r.cales === 0 &&
+  r.setups.every((s) => held(s) && !s.ops.some((o) => o.unsafe || o.orderLocked !== undefined)) &&
+  !r.notes.some((n) => n.key === 'clampRefused' || n.key === 'clampAsk' || n.key === 'jawRefused' || n.key === 'floorHit' || n.key === 'orderLocked' || (n.key === 'holdOther' && !r.setups[(n.setup ?? 0) - 1]?.byHand));
 export const safe = (r: CamSummary) => safeButHold(r) && !r.misplaced;
 /** The part as the model: may be accepted as it is after changes by hand (`accepted`, an explicit tick). */
 // A shape the make cut whole left uncut by a removed or deleted operation is no longer the model either (hunt B1-1).
@@ -74,14 +84,16 @@ export function ToolLabel({ o }: { o: { type: string; diameter: number; length: 
 export function useVerdict(result: CamSummary, changed: number, accepted = false): { ok: boolean; text: string } {
   const { t } = useTranslation(['cam', 'remapper', 'common']);
   const ok = passed(result, accepted) && !changed;
-  const unheld = result.setups.find((s) => !s.physics.ok);
+  const unheld = result.setups.find((s) => !held(s));
+  // Clampings the vise check does not pass, held as set by hand (A094): said with the verdict, never hidden.
+  const byHand = result.setups.flatMap((s, i) => (!s.physics.ok && s.byHand ? [i + 1] : []));
   const unsafe = result.setups.some((s) => s.ops.some((o) => o.unsafe));
   // An operation dragged before one it was made to follow: why it is locked (it is also marked orderLocked).
   const orderNote = result.notes.find((n) => n.key === 'orderLocked');
   // The designer's parallels not used as asked: why it stays locked.
   const clampNote = result.notes.find((n) => n.key === 'clampRefused' || n.key === 'clampAsk' || n.key === 'jawRefused' || n.key === 'floorHit');
   // You: no good way of holding a clamping with this side up first; another side holds them all (camProgram).
-  const holdNote = result.notes.find((n) => n.key === 'holdOther');
+  const holdNote = result.notes.find((n) => n.key === 'holdOther' && !result.setups[(n.setup ?? 0) - 1]?.byHand);
   const text = ok
     ? accepted && (!alike(result) || result.misplaced)
       ? [t('camAi.opEdit.acceptedText'), result.misplaced ? t('camAi.opEdit.acceptedHold', { count: result.misplaced }) : ''].filter(Boolean).join(' ')
@@ -119,7 +131,7 @@ export function useVerdict(result: CamSummary, changed: number, accepted = false
                 : clampNote
                   ? t(`camAi.note.${clampNote.key as 'clampAsk' | 'clampRefused' | 'jawRefused' | 'floorHit'}`, { setup: clampNote.setup, cale: clampNote.cale })
                   : t('camAi.notProven');
-  return { ok, text };
+  return { ok, text: ok && byHand.length ? `${text} ${t('camAi.heldByHand', { count: byHand.length, n: byHand.join(', ') })}` : text };
 }
 
 /**
@@ -264,6 +276,7 @@ export function SetupPanel({ setup }: { setup: Setup }) {
         {t('camAi.clamp', { kn: fmt(s.physics.clamp.use / 1000, 1), level: t(`camAi.clampLevel.${s.physics.clamp.use < 5000 ? 'light' : s.physics.clamp.use < 15000 ? 'normal' : 'firm'}`) })}
         {s.physics.pressureShare > 0 && ` · ${t('camAi.pressure', { v: fmt(s.physics.pressureShare * 100, 0) })}`}
       </p>
+      {!s.physics.ok && s.byHand && <p className="text-[var(--orange-text)]">{t('camAi.heldByHandSetup')}</p>}
       {s.physics.issues.length > 0 && (
         <ul className="list-disc pl-4 text-[var(--orange-text)] space-y-0.5">
           {s.physics.issues

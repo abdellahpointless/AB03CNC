@@ -607,7 +607,7 @@ High confidence assumptions. Treat as premises.
 ### A088: Batch programming
 
 - **Type:** stated
-- **Assumption:** One user uploads many parts at once. Each part has its own ⋯ (machine HAAS or FANUC, material, part type) and its own CAM AI workspace, the same as for one part: opened, it is prepared (setups, their number, shapes, stock) and marked Done; its tile says Pending or OK. Start programs the parts done (those selected, or all) as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), the others queued. A part made opens with Check in the same workspace (edits and Make again as usual) and Confirm (only a program that passes the check) returns to the list. Download takes the confirmed programs (selected, or all not yet downloaded) and lists each as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard. Reject (from the list or the workspace) asks why and sends a problem report (A087) with the part's file and a picture; the tile shows the reason. The batch lives in the page only: reloading or leaving loses it (the page asks first).
+- **Assumption:** One user uploads many parts at once. Each part has its own ⋯ (machine HAAS or FANUC, material, part type) and its own CAM AI workspace, the same as for one part: opened, it is prepared (setups, their number, shapes, stock) and marked Done; its tile says Pending or OK. Start programs the parts done (those selected, or all) as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), the others queued. A part made opens with Check in the same workspace (edits and Make again as usual) and Confirm (only a program that passes the check) returns to the list. Download takes the confirmed programs (selected, or all not yet downloaded) and lists each as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard. Reject (from the list or the workspace) asks why and sends a problem report (A087) with the part's file and a picture; the tile shows the reason. The batch lives in the page only: reloading or leaving loses it (the page asks first). Several programs downloaded at once come together in one ZIP file (one by one, the browser kept only the first: it may refuse every download after the first from one click); a single program comes as its own file.
 - **Source:** Owner, 2026-12-02
 - **Validated:** 2026-12-02
 - **Context:** CAM AI
@@ -631,7 +631,7 @@ High confidence assumptions. Treat as premises.
 ### A091: Output file name
 
 - **Type:** stated
-- **Assumption:** Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out.
+- **Assumption:** Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out. The name is changed by the Rename button right next to the file's name in the workspace header, while the part is prepared, simulated or after (the owner, 2026-12-03: the field in the program panel was not found).
 - **Source:** Owner, 2026-12-02
 - **Validated:** 2026-12-02
 - **Context:** CAM AI
@@ -650,6 +650,14 @@ High confidence assumptions. Treat as premises.
 - **Assumption:** The ball end mill is for big slopes and the round 3D shapes only (a dome, a ball's recess, a cone pin, a round over the corner-radius mill's R5). An arc standing upright in clamping 1 (the outline's, a slot's round end) is made by its contour and never finished again in a clamping it lies flat in. A rounded edge facing up up to R5 is the corner-radius mill's (A054, A057), never the ball's.
 - **Source:** Owner, 2026-12-02
 - **Validated:** 2026-12-02
+- **Context:** CAM AI
+
+### A094: A clamping held as set by hand
+
+- **Type:** stated
+- **Assumption:** A part the vise check refuses (it would slip, tip or deform, or too little of it is in the jaws) stayed locked even after the user set its hold by hand. A clamping whose hold the user set by hand (its parallels, jaw rest, step, stop, spacers or turn) is theirs to judge: the vise check's verdict on that clamping, and the other first side suggested for it, no longer lock the download, the send or the batch's Confirm; the verdict says so in plain words and the clamping's panel keeps showing what the check found. Everything that hits the machine still locks: collisions, tools into the parallels or the stop, a part the vise puts off its zero, a hold asked for that could not be used.
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
 - **Context:** CAM AI
 
 ## WORKING

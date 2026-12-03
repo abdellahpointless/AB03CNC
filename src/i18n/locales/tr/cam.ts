@@ -93,6 +93,7 @@ const cam: Translation<typeof en> = {
         none: 'yok',
         yes: 'evet',
         no: 'hayır',
+        byHand: 'elle ayarlandı',
         program: 'Program',
       },
       next: {
@@ -479,6 +480,8 @@ const cam: Translation<typeof en> = {
     notInMachineLong: 'Bu tezgahta yok: CAM AI takım veritabanından aldı',
     notInMachineHand: 'Bu tezgahta yok: elle yazılmış bir takım (Takım eşleştirici ona bir tezgah takımı verir)',
     fileName: 'Dosya adı',
+    rename: 'Yeniden adlandır',
+    renameHint: 'Programın dosya adını değiştir',
     fileNameHint: 'Her ad ve uzantı olabilir (34674365.X20, hdsa6773.R82). Boş: parçanın adı.',
     reports: {
       menu: 'Bu parçayla ilgili bir sorun bildir',
@@ -517,7 +520,8 @@ const cam: Translation<typeof en> = {
       start: 'Başlat ({{n}})',
       startHint: 'Seçilen (ya da tüm) hazırlanmış parçaları programlar: aynı anda {{slots}}, diğerleri sırada.',
       download: 'İndir ({{n}})',
-      downloadHint: 'Onaylanan programları indirir: seçilenleri ya da henüz indirilmeyenlerin hepsini.',
+      downloadHint: 'Onaylanan programları indirir: seçilenleri ya da henüz indirilmeyenlerin hepsini. Birden fazlası tek bir ZIP dosyasında gelir.',
+      zipName: 'programlar-{{date}}.zip',
       slots_one: 'Bu bilgisayarda aynı anda {{count}} parça',
       slots_other: 'Bu bilgisayarda aynı anda {{count}} parça',
       empty: 'Parçaların 3B dosyalarını ekleyin (STEP, PDF ya da STL): istediğiniz kadar.',
@@ -676,6 +680,9 @@ const cam: Translation<typeof en> = {
     provenExcept: 'Simüle edildi ve kontrol edildi: hiçbir takım ya da tutucu mengeneye veya parçaya çarpmıyor; parça, aşağıdaki notların andıkları dışında modeldeki gibi çıkıyor (elle bitirilecek).',
     notProven: 'Simüle edilen parça modele yeterince yakın değil (%99 gerekli). Takım yolu görüntüleyicisinde inceleyin.',
     cannotHold: 'Mengene parçayı {{side}} bağlamasında güvenle tutamıyor (kayar, devrilir veya şekli bozulur).',
+    heldByHand_one: '{{n}}. bağlama elle ayarladığınız gibi tutuluyor: mengene kontrolü onu geçirmiyor, tezgahta karar sizin.',
+    heldByHand_other: '{{n}}. bağlamalar elle ayarladığınız gibi tutuluyor: mengene kontrolü onları geçirmiyor, tezgahta karar sizin.',
+    heldByHandSetup: 'Elle ayarladığınız gibi tutuluyor: mengene kontrolü onu geçirmiyor, ama artık programı kilitlemiyor. Tezgahta tuttuğundan emin olun.',
     faceAtJaws: '{{side}} bağlamasında parça mengene için fazla ince: 3 mm sıkıldığında üst yüzeyi çenelerin 0,5 mm’den az üstünde kalır; alın frezesi ve çapak alma takımı için fazla yakın.',
     step: {
       model: '1 · Parçanın 3B modeli',

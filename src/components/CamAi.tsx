@@ -29,7 +29,7 @@ import { liveStep, NO_LIVE, type Live } from '../lib/cam/live';
 import type { MeasureMode } from '../lib/measure';
 import type { Measurement } from '../lib/measure3d';
 import { IDENTITY, type Mat3 } from '../lib/orient';
-import { alike, badToolNumber, fmtTime, passed, ProgramPanel, safe, safeButHold, SetupPanel, ToolCard, useToolName, useVerdict, writtenTurns } from './CamAiResult';
+import { alike, badToolNumber, fmtTime, held, passed, ProgramPanel, safe, safeButHold, SetupPanel, ToolCard, useToolName, useVerdict, writtenTurns } from './CamAiResult';
 import type { ClampAct, FacePick, TextBox } from './CamPartView';
 import CamStockBox, { STOCK_SIDES } from './CamStockBox';
 import CamSim, { COLORS as SIM_COLORS, type RestPick, type SimFocus } from './CamSim';
@@ -409,6 +409,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const [batchOpen, setBatchOpen] = useState(false);
   const [openReports, setOpenReports] = useState(0);
   const typedName = outName?.part === name ? outName.typed : '';
+  // The file's name being typed in the header (null: not being changed); left with Escape: not kept.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const renameLeft = useRef(false);
   const fileName = safeFileName(typedName) ?? `${name || 'PROGRAMM'}.nc`;
   // The material the templates are taken for (inox waits for the operator's yes to MS).
   const templatesFor: CamMaterial | null = material === 'INOX' || material === '' ? null : material === 'OTHER' ? family : material;
@@ -1583,7 +1586,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         { label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 && !mayAccept },
         { label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !mayAccept },
         { label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !mayAccept },
-        { label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : 'camAi.ws.check.no'), bad: !result.setups.every((s) => s.physics.ok) },
+        // A clamping set by hand that the vise check does not pass (A094): said, not counted as an issue.
+        { label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : result.setups.every(held) ? 'camAi.ws.check.byHand' : 'camAi.ws.check.no'), bad: !result.setups.every(held) },
         { label: t('camAi.ws.check.cutting'), value: t(result.setups.some((s) => s.ops.some((o) => o.unsafe)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.unsafe)) },
         { label: t('camAi.ws.check.order'), value: t(result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) },
       ]
@@ -2276,7 +2280,49 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         {prep && (
           <>
             <span className="text-[var(--text-secondary)] hidden sm:inline" aria-hidden>/</span>
-            <button type="button" onClick={() => setSel({ kind: result ? 'program' : 'part' })} className="no-glass h-8 px-1.5 rounded-[6px] font-mono text-[13px] truncate min-w-0 max-w-[16rem] hover:bg-[rgba(var(--ov),0.08)] hidden sm:block">{result ? fileName : name}</button>
+            {renaming !== null ? (
+              // You (2026-12-03): the file's name changed right here, by the button next to it. Enter or a click away keeps it, Escape leaves it.
+              <input
+                autoFocus
+                type="text"
+                value={renaming}
+                aria-label={t('camAi.fileName')}
+                title={t('camAi.fileNameHint')}
+                placeholder={`${name || 'PROGRAMM'}.nc`}
+                onFocus={(e) => e.target.setSelectionRange(0, e.target.value.lastIndexOf('.') > 0 ? e.target.value.lastIndexOf('.') : e.target.value.length)}
+                onChange={(e) => setRenaming(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  else if (e.key === 'Escape') {
+                    renameLeft.current = true;
+                    setRenaming(null);
+                  }
+                }}
+                onBlur={(e) => {
+                  if (!renameLeft.current) setOutName({ part: name, typed: e.target.value.trim() === `${name || 'PROGRAMM'}.nc` ? '' : e.target.value });
+                  setRenaming(null);
+                }}
+                spellCheck={false}
+                autoComplete="off"
+                maxLength={120}
+                className="h-8 w-[15rem] max-w-[40vw] px-2 rounded-[6px] border border-[var(--blue-500)] bg-transparent font-mono text-[13px] text-[var(--text-primary)]"
+              />
+            ) : (
+              <>
+                <button type="button" onClick={() => setSel({ kind: result ? 'program' : 'part' })} className="no-glass h-8 px-1.5 rounded-[6px] font-mono text-[13px] truncate min-w-0 max-w-[16rem] hover:bg-[rgba(var(--ov),0.08)] hidden sm:block">{result || typedName ? fileName : name}</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    renameLeft.current = false;
+                    setRenaming(fileName);
+                  }}
+                  title={t('camAi.renameHint')}
+                  className="no-glass h-7 shrink-0 whitespace-nowrap hidden sm:inline-flex items-center gap-1.5 px-2 rounded-[6px] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]"
+                >
+                  <Pencil size={14} stroke={1.6} aria-hidden /> {t('camAi.rename')}
+                </button>
+              </>
+            )}
           </>
         )}
         {chosen && excess && (

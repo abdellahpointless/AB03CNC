@@ -18,6 +18,7 @@ import { bounds } from './geom';
 import { meshBrep, type Brep } from '../plan/stepBrep';
 import { pdfInfo } from '../pdfTitle';
 import { partTypeOf, type PartType } from './partType';
+import { heldByHand } from './held';
 
 /*
  * CAM AI away from the screen (a part takes from seconds to a few minutes):
@@ -127,6 +128,9 @@ export interface CamSummary {
     /** Jaw grip (mm) and what the vise does to the part (clamp force, pressure, issues). */
     grip: number;
     physics: SetupCheck;
+    /** You (2026-12-03, A094): held as the operator set it by hand (its parallels, jaw rest, step, stop, spacers or turn): the
+     * vise check's verdict on it is theirs to overrule, and no longer locks the program (CamAiResult: held). */
+    byHand?: true;
     /** Its parallels (mm), the ones the designer may choose here, and CAM AI's own when the designer's are used. */
     cale: number;
     cales: number[];
@@ -439,6 +443,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
       notes: s.notes,
       grip: s.grip,
       physics: s.physics,
+      ...(heldByHand(input, i) ? { byHand: true as const } : {}),
       cale: s.cale,
       cales: s.cales,
       ...(s.own !== undefined ? { own: s.own } : {}),

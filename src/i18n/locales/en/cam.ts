@@ -90,6 +90,7 @@ const cam = {
         none: 'none',
         yes: 'yes',
         no: 'no',
+        byHand: 'set by hand',
         program: 'Program',
       },
       next: {
@@ -476,6 +477,8 @@ const cam = {
     notInMachineLong: 'Not in this machine: CAM AI took it from the tool database',
     notInMachineHand: 'Not in this machine: a tool typed by hand (the remapper gives it a machine tool)',
     fileName: 'File name',
+    rename: 'Rename',
+    renameHint: 'Change the name of the program’s file',
     fileNameHint: 'Any name and ending (34674365.X20, hdsa6773.R82). Empty: the part’s name.',
     reports: {
       menu: 'Report a problem with this part',
@@ -514,7 +517,8 @@ const cam = {
       start: 'Start ({{n}})',
       startHint: 'Programs the parts selected (or all) that are done: {{slots}} at a time, the others queued.',
       download: 'Download ({{n}})',
-      downloadHint: 'Downloads the programs confirmed: those selected, or all not downloaded yet.',
+      downloadHint: 'Downloads the programs confirmed: those selected, or all not downloaded yet. Several come together in one ZIP file.',
+      zipName: 'programs-{{date}}.zip',
       slots_one: '{{count}} part at a time on this computer',
       slots_other: '{{count}} parts at a time on this computer',
       empty: 'Add the parts’ 3D files (STEP, PDF or STL): as many as you like.',
@@ -673,6 +677,9 @@ const cam = {
     provenExcept: 'Simulated and checked: no tool or holder hits the jaws or the part, and the part comes out like the model except what the notes below name (to finish by hand).',
     notProven: 'The simulated part is not close enough to the model (99 % needed). Look at it in the toolpath viewer.',
     cannotHold: 'The vise cannot hold the part safely in setup {{side}} (it would slip, tip or deform).',
+    heldByHand_one: 'Clamping {{n}} is held as you set it by hand: the vise check does not pass it, and it is yours to judge on the machine.',
+    heldByHand_other: 'Clampings {{n}} are held as you set them by hand: the vise check does not pass them, and they are yours to judge on the machine.',
+    heldByHandSetup: 'Held as you set it by hand: the vise check does not pass it, but it no longer locks the program. Make sure it holds on the machine.',
     faceAtJaws: 'In setup {{side}} the part is too thin for the vise: gripped 3 mm, its top face stands less than 0.5 mm above the jaws, too close for the face mill and the deburring graver.',
     step: {
       model: '1 · The part’s 3D model',

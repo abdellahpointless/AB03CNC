@@ -4,7 +4,8 @@ import { Dialog, Popover } from 'radix-ui';
 import { IconArrowLeft as ArrowLeft, IconCheck as Check, IconDots as Dots, IconDownload as Download, IconPlayerPlay as Play, IconTrash as Trash, IconUpload as Upload, IconX as X } from '@tabler/icons-react';
 import { useSync } from '../contexts/SyncContext';
 import { api } from '../lib/api';
-import { downloadBlob } from '../lib/download';
+import { downloadBlob, todayStamp } from '../lib/download';
+import { zipStore } from '../lib/zip';
 import { brandMachine, coolantFor } from '../lib/cam/export';
 import { CAM_MATERIALS, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
@@ -167,13 +168,15 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
       setError(t('camAi.batch.notMarked', { part: partName(it.model) }));
     }
   };
-  const download = async () => {
+  const download = () => {
     setError(null);
-    // One after the other: a browser takes several files from one click (it may ask once to allow it).
-    for (const [k, it] of toDownload.entries()) {
-      const out = it.status!.out!;
-      if (k) await new Promise((r) => setTimeout(r, 400));
-      downloadBlob(out.fileName, new Blob([out.code], { type: 'text/plain' }));
+    const outs = toDownload.map((it) => ({ it, out: it.status!.out! }));
+    if (!outs.length) return;
+    // Several: together in one ZIP (you, 2026-12-03: one by one, the browser kept only the first; it may refuse every
+    // download after the first from one click).
+    if (outs.length === 1) downloadBlob(outs[0].out.fileName, new Blob([outs[0].out.code], { type: 'text/plain' }));
+    else downloadBlob(t('camAi.batch.zipName', { date: todayStamp() }), zipStore(outs.map(({ out }) => ({ name: out.fileName, text: out.code }))));
+    for (const { it, out } of outs) {
       patch(it.id, { downloaded: out.code });
       void markMade(it, out.made);
     }
@@ -238,7 +241,7 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
             <button type="button" className="btn-primary h-8 px-3.5 text-[13px] inline-flex items-center gap-2" onClick={start} disabled={!toStart.length} title={t('camAi.batch.startHint', { slots })}>
               <Play size={16} stroke={1.8} aria-hidden /> {t('camAi.batch.start', { n: toStart.length })}
             </button>
-            <button type="button" className={btn} onClick={() => void download()} disabled={!toDownload.length} title={t('camAi.batch.downloadHint')}>
+            <button type="button" className={btn} onClick={download} disabled={!toDownload.length} title={t('camAi.batch.downloadHint')}>
               <Download size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.download', { n: toDownload.length })}
             </button>
           </header>

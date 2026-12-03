@@ -2,8 +2,8 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-02T23:00:00Z",
-  "next_id": 94,
+  "last_updated": "2026-12-03T00:30:00Z",
+  "next_id": 95,
   "assumptions": [
     {
       "id": "A001",
@@ -2015,9 +2015,9 @@
       "title": "Batch programming",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "One user uploads many parts at once. Each part has its own ⋯ (machine HAAS or FANUC, material, part type) and its own CAM AI workspace, the same as for one part: opened, it is prepared (setups, their number, shapes, stock) and marked Done; its tile says Pending or OK. Start programs the parts done (those selected, or all) as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), the others queued. A part made opens with Check in the same workspace (edits and Make again as usual) and Confirm (only a program that passes the check) returns to the list. Download takes the confirmed programs (selected, or all not yet downloaded) and lists each as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard. Reject (from the list or the workspace) asks why and sends a problem report (A087) with the part's file and a picture; the tile shows the reason. The batch lives in the page only: reloading or leaving loses it (the page asks first).",
+      "assumption": "One user uploads many parts at once. Each part has its own ⋯ (machine HAAS or FANUC, material, part type) and its own CAM AI workspace, the same as for one part: opened, it is prepared (setups, their number, shapes, stock) and marked Done; its tile says Pending or OK. Start programs the parts done (those selected, or all) as many at the same time as the PC allows (its cores less one, and the memory rule: one under 8 GB, else up to 3), the others queued. A part made opens with Check in the same workspace (edits and Make again as usual) and Confirm (only a program that passes the check) returns to the list. Download takes the confirmed programs (selected, or all not yet downloaded) and lists each as made by CAM AI (part, user, date), seen in the batch screen and on the master dashboard. Reject (from the list or the workspace) asks why and sends a problem report (A087) with the part's file and a picture; the tile shows the reason. The batch lives in the page only: reloading or leaving loses it (the page asks first). Several programs downloaded at once come together in one ZIP file (one by one, the browser kept only the first: it may refuse every download after the first from one click); a single program comes as its own file.",
       "source": "Owner, 2026-12-02",
-      "validated": "2026-12-02",
+      "validated": "2026-12-03",
       "context": "CAM AI",
       "created": "2026-12-02T20:00:00Z",
       "history": [
@@ -2034,6 +2034,13 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-02: batch redesign (per-part menu and workspace, Done, Start queue, Check and Confirm, Reject with a report)"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03: download all gave one program only"
         }
       ]
     },
@@ -2082,9 +2089,9 @@
       "title": "Output file name",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out.",
+      "assumption": "Before a download (or a send to the remapper) the user can rename the program to anything (34674365.X20, hdsa6773.R82): any name and extension, only the characters Windows refuses in a file name are taken out. The name is changed by the Rename button right next to the file's name in the workspace header, while the part is prepared, simulated or after (the owner, 2026-12-03: the field in the program panel was not found).",
       "source": "Owner, 2026-12-02",
-      "validated": "2026-12-02",
+      "validated": "2026-12-03",
       "context": "CAM AI",
       "created": "2026-12-02T20:00:00Z",
       "history": [
@@ -2094,6 +2101,13 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-02"
+        },
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03: an obvious button next to the file name"
         }
       ]
     },
@@ -2134,6 +2148,26 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-02"
+        }
+      ]
+    },
+    {
+      "id": "A094",
+      "title": "A clamping held as set by hand",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "A part the vise check refuses (it would slip, tip or deform, or too little of it is in the jaws) stayed locked even after the user set its hold by hand. A clamping whose hold the user set by hand (its parallels, jaw rest, step, stop, spacers or turn) is theirs to judge: the vise check's verdict on that clamping, and the other first side suggested for it, no longer lock the download, the send or the batch's Confirm; the verdict says so in plain words and the clamping's panel keeps showing what the check found. Everything that hits the machine still locks: collisions, tools into the parallels or the stop, a part the vise puts off its zero, a hold asked for that could not be used.",
+      "source": "Owner, 2026-12-03",
+      "validated": "2026-12-03",
+      "context": "CAM AI",
+      "created": "2026-12-03T00:30:00Z",
+      "history": [
+        {
+          "date": "2026-12-03T00:30:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-03"
         }
       ]
     }
