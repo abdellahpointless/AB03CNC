@@ -4925,6 +4925,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // grid, which never quite agree with them.
     const e = Math.max(...g.step, ...rs);
     const thinWalls = [...walls, ...corners].map((w) => ({ ...w, region: offset(w.region, e) }));
+    // The model on the simulation's own, finer grid (made when a cell is left at all).
+    let own: Uint8Array | undefined;
     for (let i = 0; i < occ.length; i++) {
       if (near[i]) continue;
       const ix = i % rn[0];
@@ -4934,7 +4936,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const q = apply(R1, p0);
       const c = [0, 1, 2].map((k) => Math.floor((q[k] + t1[k] - g.origin[k]) / g.step[k]));
       if (c.some((v, k) => v < 0 || v >= g.n[k])) continue;
-      if (g.removed[c[2] * g.n[0] * g.n[1] + c[1] * g.n[0] + c[0]] !== KEPT) continue;
+      const at = c[2] * g.n[0] * g.n[1] + c[1] * g.n[0] + c[0];
+      if (g.removed[at] !== KEPT) continue;
+      // The part's own, where these cells miss it: a wall thinner than one (a seal cage's rim, 0.25 mm between two rows
+      // of 0.3 mm cells) is in no cell of `occ`; it was taken for stock left and got a side clamping, whose cuts into it
+      // A061 then lifted (two clampings, 4,850 lines that cut nothing).
+      if ((own ??= voxelize(tris, R1, t1, g))[at]) continue;
       const inWall = thinWalls.some((w) => {
         const p = apply(w.R, p0);
         const z = p[2] + w.t[2];

@@ -446,4 +446,14 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(reach(ops[drill])[2]).toBeLessThan(-12.5);
     expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
   }, 600_000);
+
+  it('takes a rim thinner than the samples it chooses its sides on for the part, not for stock left: no side clamping', async () => {
+    const r = await plan('rule-thin-rim', { material: 'ALU' });
+    // The rim's long walls (0.25 mm) lie between two rows of the 0.35 mm samples: they read as stock left on the Y sides, a
+    // third clamping came to mill them away, and the exact check lifted its cuts off the part (1,055 lines for nothing).
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(gougeOf(r.check)).toBe(0);
+  }, 600_000);
 });
