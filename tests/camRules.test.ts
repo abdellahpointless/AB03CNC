@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
-import { camProgram, gougeOf, unreachedChamfers, type CamInput } from '../src/lib/cam/program';
+import { camProgram, editProgram, gougeOf, unreachedChamfers, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
 import { catalog } from '../src/lib/cam/tools';
 import { bounds } from '../src/lib/cam/geom';
@@ -349,16 +349,16 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(r.notes.filter((n) => n.key === 'shapeLeft')).toEqual([]);
     const ops = r.setups[0].ops;
     const drill = (d: number) => ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === d);
-    // The Ø2 hole starts in the Ø7 bore's floor, 0.5 mm off its axis: from the solid top, before the Ø7's cone is there.
+    // The Ø2 hole starts in the Ø7 bore's floor, 0.7 mm off its axis: from the solid top, before the Ø7's cone is there.
     expect(drill(2)).toBeGreaterThanOrEqual(0);
     expect(drill(7)).toBeGreaterThan(drill(2));
-    // The Ø7 drill stops at the floors (13 and 10 under the top), its point not in them.
-    expect(reach(ops[drill(7)])[2]).toBeCloseTo(-13, 2);
+    // The Ø7 drill stops at the floors (10 and 9 under the top), its point not in them.
+    expect(reach(ops[drill(7)])[2]).toBeCloseTo(-10, 2);
     // An end mill under the drill's Ø flattens both floors, after the drills.
     const flat = ops.findIndex((o) => o.purpose === 'flatten');
     expect(flat).toBeGreaterThan(drill(7));
     expect(ops[flat].tool.diameter).toBeLessThan(7);
-    expect(reach(ops[flat])[2]).toBeCloseTo(-13, 2);
+    expect(reach(ops[flat])[2]).toBeCloseTo(-10, 2);
   }, 600_000);
 
   it('drills a flat-bottomed hole with a short narrow slot under its middle to its floor and flattens it (no drawn point)', async () => {
@@ -378,8 +378,8 @@ describe('planner rules (you, 2026-12-03)', () => {
     const r = await plan('rule-open-counterbore', { material });
     sound(r);
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
-    // The part's Y- face is at Y-15 (centred); the counterbore's axis 3.5 mm in. The mill's centre never leaves the part
-    // (it ran along Y-17.9 to "finish" the mouth the cut from inside had already made).
+    // The part's Y- face is at Y-15 (centred); the counterbore's axis 3.9 mm in. The mill's centre never leaves the part
+    // (it ran along the outside to "finish" the mouth the cut from inside had already made).
     const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 16);
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[1]).toBeGreaterThan(-15);
@@ -389,8 +389,8 @@ describe('planner rules (you, 2026-12-03)', () => {
     const r = await plan('rule-open-bore', { material: 'ALU' });
     sound(r);
     expect(r.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
-    // The X- face at X-15; the Ø16 bore's axis 7.2 mm in. The Ø8 mill ran an arc along X-18.7 outside the mouth.
-    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 16);
+    // The X- face at X-15; the Ø18 bore's axis 8.3 mm in. The bore's mill ran an arc outside the mouth.
+    const inner = r.setups[0].ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 18);
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
   }, 600_000);
@@ -420,7 +420,7 @@ describe('planner rules (you, 2026-12-03)', () => {
   }, 600_000);
 
   it('asks for no drill of a Ø the shop has none of for a bore it mills; a drill the operator does not have is still asked for', async () => {
-    // A Ø16 bore: the shop's list has no drill near that Ø at any length. Milled as before, nothing asked.
+    // A Ø18 bore: the shop's list has no drill near that Ø at any length. Milled as before, nothing asked.
     const r = await plan('rule-open-bore', { material: 'ALU' });
     sound(r);
     expect(r.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill')).toBe(false);
@@ -540,6 +540,28 @@ describe('planner rules (you, 2026-12-03)', () => {
  * 2026-12-03 (the study of 27 real parts against the engineers' programs): work the engineers do not do round drilled holes.
  */
 describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
+  it('locks the slot’s mill dragged before the drill of the hole in its wall (the drill would start in a hole open on one side)', async () => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-hole-in-slot-wall.step')));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+    const input: CamInput = { material: 'ALU', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw };
+    const made = camProgram(input);
+    const ops = made.setups[0].ops;
+    const drill = ops.find((o) => o.purpose === 'drill')!;
+    const slot = ops.find((o) => o.kind === 'pocket' && o.tool.diameter === 8)!;
+    // As made the drill comes first and nothing is locked.
+    expect(ops.indexOf(drill)).toBeLessThan(ops.indexOf(slot));
+    expect(ops.some((o) => o.orderLocked !== undefined)).toBe(false);
+    // Both mills before the drill, in their own order (the outline's mill is nowhere near the hole: only the slot's locks).
+    const first = ops.find((o) => o.kind === 'pocket' && o !== slot)!;
+    const r = editProgram(input, made, {}, { [made.setups[0].side]: [first.key!, slot.key!, drill.key!] });
+    expect(r.setups[0].ops.find((o) => o.key === first.key)!.orderLocked).toBeUndefined();
+    const moved = r.setups[0].ops.find((o) => o.key === slot.key)!;
+    expect(r.setups[0].ops.indexOf(moved)).toBeLessThan(r.setups[0].ops.findIndex((o) => o.key === drill.key));
+    expect(moved.orderLocked).toBe(drill.tool.number);
+    expect(r.notes).toContainEqual(expect.objectContaining({ key: 'orderLocked', setup: 1 }));
+  }, 600_000);
+
   it.each(['ALU', 'POM'])('runs the slot’s mill straight across a drilled hole standing in the slot’s wall: no small mill beside it (%s)', async (material) => {
     const r = await plan('rule-hole-in-slot-wall', { material });
     sound(r);

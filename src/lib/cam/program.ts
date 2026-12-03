@@ -2139,7 +2139,9 @@ export function reorderOps(ops: CamOp[], want: string[] | undefined, setup: numb
   const out = ops.map((o) => (rank(o) >= 0 ? listed[j++] : o));
   const made = new Map(ops.map((o, i) => [o, i]));
   // A mill made after a drill that feeds inside one of its holes under Z0 (a counterbore's seat, a pocket's entry down
-  // the hole) cuts air there only once the hole is drilled: never before it.
+  // the hole) cuts air there only once the hole is drilled: never before it. Its edge inside the hole's circle counts
+  // (2026-12-03: a slot's mill runs across the mouth of a hole drilled in the slot's wall; before the drill, that drill
+  // would start in a hole open on one side).
   const holes = new Map<CamOp, P2[]>();
   const holesOf = (op: CamOp) => {
     let out = holes.get(op);
@@ -2165,11 +2167,20 @@ export function reorderOps(ops: CamOp[], want: string[] | undefined, setup: numb
     const r = drill.tool.diameter / 2;
     let [x, y, z, g] = [NaN, NaN, NaN, 0];
     for (const l of mill.lines) {
+      const [px, py] = [x, y];
       g = Number(l.match(/\bG0?([0-3])\b/)?.[1] ?? g);
       x = Number(l.match(/X(-?[\d.]+)/)?.[1] ?? x);
       y = Number(l.match(/Y(-?[\d.]+)/)?.[1] ?? y);
       z = Number(l.match(/Z(-?[\d.]+)/)?.[1] ?? z);
-      if (g >= 1 && z < -0.05 && at.some(([hx, hy]) => Math.hypot(x - hx, y - hy) < r)) return true;
+      if (g < 1 || !(z < -0.05)) continue;
+      // A straight cut counts all along it (a slot's pass crosses the hole from far on either side), an arc at its end.
+      const [dx, dy] = [x - px, y - py];
+      const along = g === 1 && Number.isFinite(dx + dy) && dx * dx + dy * dy > 0;
+      const off = ([hx, hy]: P2) => {
+        const t = along ? Math.max(0, Math.min(1, ((hx - px) * dx + (hy - py) * dy) / (dx * dx + dy * dy))) : 1;
+        return along ? Math.hypot(px + t * dx - hx, py + t * dy - hy) : Math.hypot(x - hx, y - hy);
+      };
+      if (at.some((h) => off(h) < r + mill.tool.diameter / 2 - 0.1)) return true;
     }
     return false;
   };
@@ -4239,9 +4250,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // ring round its drilled hole thinner than that (Ø4 on a Ø3 hole, 0.5 mm) was gone, no mill came for it, and the
       // check's coarser grid saw nothing missing. A counterbore's own disc is real stock, as in the first clamping.
       const seated: Region = left.skin ? seats.filter((h) => h.bottom < z + 0.001 && h.top > z + 0.001).map((h) => circle(h.c, h.r)) : [];
-      // Never where the jaws stand (no tool goes there): an open counterbore's circle reaching past the part's edge to
-      // the jaw read as a wall left at the jaws.
-      if (seated.length) todo = union(todo, difference(difference(intersection(seated, left.at(z, levelTop)), keep), jaws));
+      // Below the jaw tops never where the jaws stand (no tool goes there, as `off` below): an open counterbore's circle
+      // reaching past the part's edge to the jaw read as a wall left at the jaws. Above them the ring is restored whole.
+      if (seated.length) todo = union(todo, difference(difference(intersection(seated, left.at(z, levelTop)), keep), inside ? jaws : []));
       todo = opened(drilledOut.length ? difference(todo, drilledOut) : todo);
       // What the tool keeps off: the part, and below the jaw tops the jaws and the stop where the part above reaches over them.
       const over = () => inside && jaws.length > 0 && area(intersection(keep, pastJaws)) > 0.01;
