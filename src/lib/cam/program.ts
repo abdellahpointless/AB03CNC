@@ -20,7 +20,7 @@ import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, typ
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
 import { clearOps, cutsInto } from './depthCheck';
-import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
+import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, LIBRARY, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
 import type { PartType } from './partType';
@@ -3629,9 +3629,13 @@ function planFor(input: CamInput, vertical: number): CamResult {
         keepHoles.push(h);
         drilled.set(k, rest);
       } else {
-        // No drill: milled when an end mill fits (slower); the drill is listed either way.
+        // No drill: milled when an end mill fits (slower). The drill is listed where the shop's list has one of that Ø (too
+        // short for this hole, or one the operator does not have); a Ø the shop has no drill of at any length (a Ø16
+        // bore) is an end mill's work and nothing is asked: its engineers neither have nor ask for such a drill.
         const millable = mills.length && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
-        needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
+        const D = h.r * 2;
+        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + 0.12);
+        if (!millable || owned) needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
         if (!millable) {
           keepHoles.push(h);
           drilled.set(k, 0);

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stepMesh } from '../src/lib/step';
 import { camProgram, gougeOf, unreachedChamfers, type CamInput } from '../src/lib/cam/program';
 import { haasTools } from '../src/lib/defaultTools';
+import { catalog } from '../src/lib/cam/tools';
 import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
 import { heightPart } from './heightPart';
@@ -416,5 +417,19 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(said.map((n) => n.side)).toEqual(['Z+']);
     expect(said[0].mm2).toBeGreaterThan(40);
     expect(said[0].mm2).toBeLessThan(50);
+  }, 600_000);
+
+  it('asks for no drill of a Ø the shop has none of for a bore it mills; a drill the operator does not have is still asked for', async () => {
+    // A Ø16 bore: the shop's list has no drill near that Ø at any length. Milled as before, nothing asked.
+    const r = await plan('rule-open-bore', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill')).toBe(false);
+    expect(r.missing.filter((m) => m.category === 'foret')).toEqual([]);
+    // Ø7 bores, the shop's Ø7 drills struck off: milled too, and that drill is asked for (it would drill them).
+    const sevens = catalog('ALU', haasTools).filter((t) => t.type === 'SB' && t.diameter === 7).map((t) => t.code);
+    expect(sevens.length).toBeGreaterThan(0);
+    const without = await plan('rule-stepped-bore', { material: 'ALU', exclude: sevens });
+    expect(without.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill' && o.tool.diameter === 7)).toBe(false);
+    expect(without.missing.find((m) => m.category === 'foret' && m.diameter === 7)?.why.key).toBe('holeMilled');
   }, 600_000);
 });
