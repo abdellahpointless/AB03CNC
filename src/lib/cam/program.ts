@@ -699,13 +699,19 @@ const CHIP_FRIENDLY = new Set(['ALU', 'MS', 'FH', 'EPO', 'RESOPAL']);
 const PLASTICS = new Set(['POM', 'PEEK']);
 export const peckOf = (q: number, d: number, mat: string) => (PLASTICS.has(mat) ? Math.max(q, Math.min(4, 4 * d)) : q);
 /** You: a drill up to this much smaller than the hole drills it (a Ø2.95 for a Ø3), its tool marked; smaller and the hole
- * is milled. Never a bigger one (you, 2026-12-03: "take the next drill under, never over"; before, up to 0.12 mm over). */
+ * is milled. A bigger one only from Ø3 (drillOver; you, 2026-12-03: under Ø3 "take the next drill under, never over"). */
 export const DRILL_UNDER = 0.05;
 /** How far a hole's Ø read from the model's facets can be off (a drawn Ø2 reads Ø2.01): within it, the drill's own Ø. */
 export const HOLE_READ = 0.015;
 /** You (2026-12-01): a hole of Ø2 or more takes a drill up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5)
  * before any end mill; a smaller hole DRILL_UNDER. */
 export const drillUnder = (d: number) => (d >= 2 - HOLE_READ ? 0.1 : DRILL_UNDER);
+/**
+ * You (2026-12-03): "keep that exception [Ø3.2 holes with Ø3.3], and for any hole that is bigger [...] like 3 or 4 or 5 or
+ * anything bigger, it probably won't be a hole that needs a perfect fit, so they can be drilled with a slightly bigger
+ * drill": from Ø3 a drill up to 0.12 mm over (the limit you gave before); under Ø3 never a bigger one.
+ */
+export const drillOver = (d: number) => (d >= 3 - HOLE_READ ? 0.12 : HOLE_READ);
 /** The cycle for a hole `deep` mm from where its material starts, by a drill of Ø `d`. */
 export function holeCycle(deep: number, d: number, mat: string, o: Required<HoleOpts> = HOLE_DEFAULTS): { cycle: 'G81' | 'G73' | 'G83'; why: string } {
   const xd = `${mm(Math.round((deep / d) * 10) / 10)} X D`;
@@ -3357,6 +3363,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const onlyRest = new Map<number, number>();
   // How many end mills each side's clamping used before it was planned again with one rest mill (onlyRest).
   const restsBefore = new Map<number, number>();
+  // And how long its milling took then (millSecs): the one-rest-mill plan is kept only when it takes no longer.
+  const usualSecs = new Map<number, number>();
   // CAM AI's own parallels where the designer's are used instead, by clamping.
   const ownCales = new Map<number, number>();
   // cap: the largest end mill this clamping may use (planned again lighter when the vise cannot hold the bigger ones).
@@ -3753,7 +3761,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     const drills = usable(tools, ['SB']);
     // The drill of that Ø, else the nearest: smaller by drillUnder at most (you: never drilled small
-    // and milled to size), never a bigger one (you, 2026-12-03); its tool says so (sizes). Long
+    // and milled to size), a bigger one only from Ø3 (drillOver); its tool says so (sizes). Long
     // enough that its holder (Ø50 from the typed length) stays above the stock's top down to zEnd.
     const stockTop = Math.max(sb.hi[2], 0);
     const reachTo = (zEnd: number) => stockTop - zEnd + 2;
@@ -3767,7 +3775,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const pin = pinOf(h);
       const pinned = pin !== undefined ? long.find((x) => Math.abs(x.diameter - pin) < 0.005) : undefined;
       const D = h.r * 2;
-      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + HOLE_READ).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
+      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + drillOver(D)).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
     // flattened apart, below: flat); else to where its full Ø ends.
@@ -3906,14 +3914,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
         continue;
       }
       // You (2026-12-03: "do as you recommend", to "if these are fit holes, I recommend the engineers' way for pin
-      // plates"; built on that condition): a pin plate's Ø6 and Ø8 through holes are made as its engineers make them (14
-      // of 14): a pilot drill right through, the largest of 0.68 to 0.9 x the hole's Ø, then the end mill of the hole's Ø
+      // plates"; they are not, below): where the shop has no drill of their Ø, a pin plate's Ø6 and Ø8 through holes are
+      // made as its engineers make them (14 of 14): a pilot drill right through, the largest of 0.68 to 0.9 x the hole's Ø, then the end mill of the hole's Ø
       // straight down the pilot (plunges, below), its flat end 0.5 mm past the part's bottom. Only where both end in
       // stock: the pilot's point over the stock's underside (so no limit of a through hole over a parallel or the table
       // applies) and never out over a jaw; the flat end stops above that point. Else as before (A036: its drill, or milled).
       const fit = !instead && input.partType === 'pinPlate' && h.through && h.closed && h.bottom < -H + 0.01 && [6, 8].some((n) => Math.abs(h.r * 2 - n) <= HOLE_READ) && !overJaw(h, band) ? plunger(h.r * 2, -H - 0.5) : undefined;
       const pilot = fit && drills.filter((x) => x.diameter >= 0.68 * fit.diameter - 1e-6 && x.diameter <= 0.9 * fit.diameter + 1e-6 && -H - (0.3 * x.diameter + 0.5) >= base + 0.1 && x.length >= reachTo(-H - (0.3 * x.diameter + 0.5))).sort((p, q) => q.diameter - p.diameter)[0];
-      const exact = instead ? undefined : pilot || drillFor(h, h.top - depth);
+      // You (2026-12-03): "6 and 8 holes are not holes that are supposed to be exactly that diameter, but its preferable for
+      // the app to find a tool that will exactly drill that hole with 6 or 8 diameter drills": the drill of its Ø first
+      // (drillFor: an Ø8.1 by the Ø8); the pilot and the end mill only where the shop has none.
+      const exact = instead ? undefined : drillFor(h, h.top - depth) ?? (pilot || undefined);
       const stand0 = instead || exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
       // The planner's own drill for it, and the one put in its place by hand (the same hole, its Ø the user's call).
       const own = exact ?? stand0;
@@ -3994,7 +4005,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // bore) is an end mill's work and nothing is asked: its engineers neither have nor ask for such a drill.
         const millable = mills.length && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
         const D = h.r * 2;
-        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + HOLE_READ);
+        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + drillOver(D));
         if (!millable || owned) needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
         if (!millable) {
           keepHoles.push(h);
@@ -4697,10 +4708,21 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // usual way again (0: none chosen), as the smallest one doing more of the work would only be slower.
     // Judged on every end mill the clamping uses (a rest mill saved is no gain if another takes its place on the levels).
     const millsUsed = new Set([...perTool.keys()].map((m) => m.diameter)).size;
+    // You (2026-12-03, "ok", to "keep the one rest mill only where it costs no time": 76 min saved over the 27 parts):
+    // nor when it mills longer than the usual plan did. Each plan's levels timed alike: their rings at the mill's feed, a
+    // pass per depth of cut, a tool change a mill (the program's own links and lifts left out of both).
+    const toolChange = (input.speeds ?? speedsFor(input.brand)).toolChange;
+    const millSecs = [...perTool].reduce((t, [tool, works]) => {
+      const c = cutData(tool, 'pocket', mat, limits);
+      return t + toolChange + works.reduce((u, w) => u + Math.max(1, Math.ceil((w.above - w.z) / c.ap - 1e-6)) * w.rings.reduce((v, g) => v + perimeter(g), 0), 0) * (60 / c.f);
+    }, 0);
     // (Not when planned with the tools put in by hand: the clamping's own plan stands by then, they only cut in it.)
-    const again = live ? undefined : restUsed.size > 1 && !onlyRest.has(si) ? Math.min(...restDias) : onlyRest.get(si) && millsUsed >= (restsBefore.get(si) ?? Infinity) ? 0 : undefined;
+    const again = live ? undefined : restUsed.size > 1 && !onlyRest.has(si) ? Math.min(...restDias) : onlyRest.get(si) && (millsUsed >= (restsBefore.get(si) ?? Infinity) || millSecs > (usualSecs.get(si) ?? Infinity)) ? 0 : undefined;
     if (again !== undefined) {
-      if (!onlyRest.has(si)) restsBefore.set(si, millsUsed);
+      if (!onlyRest.has(si)) {
+        restsBefore.set(si, millsUsed);
+        usualSecs.set(si, millSecs);
+      }
       onlyRest.set(si, again);
       drilled.clear();
       was.drilled.forEach((v, k) => drilled.set(k, v));

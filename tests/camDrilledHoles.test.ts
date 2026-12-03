@@ -39,12 +39,17 @@ describe('a hole a drill made', () => {
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
   }, 600_000);
 
-  it('is never drilled by a bigger drill (you, 2026-12-03: the next drill under, never over)', () => {
-    // A Ø3.2 hole through: the shop's nearest drills are Ø3 (0.2 under, too far) and Ø3.3 (over): no drill, an end mill makes it.
-    const r = camProgram({ tris: plateWithHoles(40, 30, 8, [{ c: [20, 15], d: 3.2 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false } });
+  it('is drilled from Ø3 up by a drill up to 0.12 mm bigger, under Ø3 never by a bigger one (you, 2026-12-03)', () => {
+    // A Ø3.2 hole through: the shop's nearest drills are Ø3 (0.2 under, too far) and Ø3.3: the Ø3.3, as the engineers drill
+    // it, its tool saying both sizes. A Ø1.4 one: Ø1.3 (0.1 under, too far under Ø2) and Ø1.5 (bigger, under Ø3): no drill,
+    // an end mill makes it.
+    const r = camProgram({ tris: plateWithHoles(40, 30, 8, [{ c: [10, 15], d: 3.2 }, { c: [30, 15], d: 1.4 }]), material: 'ALU', tools: [], brand: 'HAAS', raw: [40, 30, 13.5], orient: { side: 'Z+', spin: false } });
     const ops = r.setups.flatMap((s) => s.ops);
-    expect(ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill').map((o) => o.tool.diameter).filter((d) => d > 3.2 + 0.015)).toEqual([]);
-    expect(ops.some((o) => o.kind === 'pocket' && o.tool.diameter <= 3)).toBe(true);
+    const drills = ops.filter((o) => o.kind === 'drill' && o.purpose === 'drill');
+    const big = drills.find((o) => Math.abs(o.tool.diameter - 3.3) < 1e-6);
+    expect(big?.sizes?.map((x) => [Math.round(x.d * 100) / 100, x.used])).toEqual([[3.2, 3.3]]);
+    expect(drills.filter((o) => o.tool.diameter > 1.4 + 0.015 && o.tool.diameter < 3)).toEqual([]);
+    expect(ops.some((o) => o.kind === 'pocket' && o.tool.diameter <= 1.4)).toBe(true);
     expect(r.check.match).toBeGreaterThanOrEqual(0.99);
     expect(r.check.collisions).toBe(0);
   }, 600_000);

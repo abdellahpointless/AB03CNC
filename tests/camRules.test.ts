@@ -859,9 +859,11 @@ describe('planner rules (you, 2026-12-03): the end mill of a hole’s own Ø goe
     for (const o of thin.setups[0].ops.filter((q) => q.kind === 'pocket' || q.kind === 'finish')) expect(inHole(o, -7, 2.1)).toEqual([]);
   }, 900_000);
   // "Ø6 and Ø8 through holes on pin plates: the engineers pilot-drill, then plunge the end mill of the hole's Ø (14 of
-  // 14) [...] If these are fit holes, I recommend the engineers' way for pin plates": "do as you recommend". On
-  // rule-pin-plate (centred, along Y 0): Ø6 at X -18, Ø8 at X -3, the Ø3 pin hole at X 11, Ø10 at X 21, through 12 mm.
-  it('makes a pin plate’s Ø6 and Ø8 through holes with a pilot drill and the end mill of their Ø straight down it; on another part, as before', async () => {
+  // 14)": "do as you recommend"; then (2026-12-03) "6 and 8 holes are not holes that are supposed to be exactly that
+  // diameter, but its preferable for the app to find a tool that will exactly drill that hole with 6 or 8 diameter
+  // drills". On rule-pin-plate (centred, along Y 0): Ø6 at X -18, Ø8 at X -3, the Ø3 pin hole at X 11, Ø10 at X 21,
+  // through 12 mm. The shop's FH tools have a Ø6 drill and no Ø8 one.
+  it('drills a pin plate’s Ø6 and Ø8 through holes with the drill of their Ø, else a pilot drill and the end mill of their Ø straight down it; on another part, as before', async () => {
     const { tris, faces } = await stepMesh(new Uint8Array(readFileSync('tests/models/rule-pin-plate.step')));
     const b = bounds(tris);
     const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
@@ -873,41 +875,40 @@ describe('planner rules (you, 2026-12-03): the end mill of a hole’s own Ø goe
     expect(r.missing).toEqual([]);
     const ops = r.setups[0].ops;
     const firstMill = ops.findIndex((o) => o.kind === 'pocket');
-    for (const [d, cx, pilot] of [[6, -18, 5.4], [8, -3, 7]] as const) {
-      // The pilot (the largest drill of 0.68 to 0.9 x the hole's Ø) right through, its point past the bottom, with the
-      // other drills before the first mill; no drill of the hole's own Ø.
-      const p = drill(ops, pilot)!;
-      expect(p, `Ø${pilot} pilot`).toBeDefined();
-      expect(drilledTo(p, cx)).toBeCloseTo(-(12 + 0.3 * pilot + 0.5), 2);
-      expect(ops.indexOf(p)).toBeLessThan(firstMill);
-      expect(drill(ops, d)).toBeUndefined();
-      // Then the end mill of the hole's Ø straight down the pilot, 0.5 mm past the part's bottom (its flat end in the stock
-      // under the part, above the pilot's point), nothing sideways; no other mill in the hole.
-      const mill = plunge(ops, d, cx)!;
-      expect(mill, `Ø${d} down the pilot`).toBeDefined();
-      expect(feeds(mill).every((q) => !q.side)).toBe(true);
-      expect(Math.min(...feeds(mill).map((q) => q.z))).toBeCloseTo(-12.5, 3);
-      expect(ops.indexOf(mill)).toBeGreaterThan(ops.indexOf(p));
-      for (const o of ops.filter((q) => q.kind === 'pocket' && q !== mill)) expect(inHole(o, cx, d / 2 - o.tool.diameter / 2 + 0.05)).toEqual([]);
-    }
+    // The Ø6: its own drill right through, no pilot, no mill down it.
+    expect(drilledTo(drill(ops, 6)!, -18)).toBeLessThan(-12);
+    expect([drill(ops, 5.4), plunge(ops, 6, -18)]).toEqual([undefined, undefined]);
+    for (const o of ops.filter((q) => q.kind === 'pocket')) expect(inHole(o, -18, 3.1)).toEqual([]);
+    // The Ø8, no drill of its Ø: the pilot (the largest drill of 0.68 to 0.9 x the hole's Ø) right through, its point past
+    // the bottom, with the other drills before the first mill.
+    const p = drill(ops, 7)!;
+    expect(p, 'Ø7 pilot').toBeDefined();
+    expect(drilledTo(p, -3)).toBeCloseTo(-(12 + 0.3 * 7 + 0.5), 2);
+    expect(ops.indexOf(p)).toBeLessThan(firstMill);
+    // Then the end mill of the hole's Ø straight down the pilot, 0.5 mm past the part's bottom (its flat end in the stock
+    // under the part, above the pilot's point), nothing sideways; no other mill in the hole.
+    const mill = plunge(ops, 8, -3)!;
+    expect(mill, 'Ø8 down the pilot').toBeDefined();
+    expect(feeds(mill).every((q) => !q.side)).toBe(true);
+    expect(Math.min(...feeds(mill).map((q) => q.z))).toBeCloseTo(-12.5, 3);
+    expect(ops.indexOf(mill)).toBeGreaterThan(ops.indexOf(p));
+    for (const o of ops.filter((q) => q.kind === 'pocket' && q !== mill)) expect(inHole(o, -3, 4 - o.tool.diameter / 2 + 0.05)).toEqual([]);
     // The pin hole and the Ø10 as before: the pin's drill, the Ø10 drill, no mill in either.
     expect(ops.find((o) => o.purpose === 'pinHoles')!.tool.diameter).toBe(2.96);
     expect(drill(ops, 10)).toBeDefined();
     for (const o of ops.filter((q) => q.kind === 'pocket')) expect([...inHole(o, 11, 1.6), ...inHole(o, 21, 5.1)]).toEqual([]);
-    // The Ø5.4 pilot deleted from the program as made (its one hole): the Ø6 that goes down it locks, the Ø8 does not.
-    const gone = editProgram(asked({ partType: 'pinPlate' }), r, { [drill(ops, 5.4)!.key!]: { offParts: [0] } });
-    expect(gone.setups[0].ops.filter((o) => o.orderLocked !== undefined).map((o) => o.key)).toEqual([plunge(ops, 6, -18)!.key]);
+    // The Ø7 pilot deleted from the program as made (its one hole): the Ø8 that goes down it locks.
+    const gone = editProgram(asked({ partType: 'pinPlate' }), r, { [p.key!]: { offParts: [0] } });
+    expect(gone.setups[0].ops.filter((o) => o.orderLocked !== undefined).map((o) => o.key)).toEqual([mill.key]);
     // The pilot's operation removed and the program made again: no mill goes down where nothing is drilled.
-    const less = plate({ partType: 'pinPlate', skip: [drill(ops, 5.4)!.key!] });
-    expect(less.setups[0].ops.filter((o) => o.kind === 'pocket' && inHole(o, -18, 3).length > 0)).toEqual([]);
-    expect(plunge(less.setups[0].ops, 8, -3)).toBeDefined();
-    // The Ø6 hole made in the turned-over clamping instead (its pilot's holes moved there): the plate lies on its
-    // parallels, no stock under the hole for a flat end to stop in. As before there: the Ø6 drill, no pilot, no plunge.
-    const turned = plate({ partType: 'pinPlate', moves: [{ from: 'Z+', code: drill(ops, 5.4)!.tool.code, to: 'Z-' }] });
-    expect(turned.setups[0].ops.filter((o) => o.kind !== 'face' && [...inHole(o, -18, 3.1), ...(o.kind === 'drill' && Math.abs(drilledTo(o, -18)) > 0 ? [o] : [])].length > 0)).toEqual([]);
-    const back = turned.setups[1].ops;
-    expect(drill(back, 6)).toBeDefined();
-    expect([drill(back, 5.4), ...back.filter((o) => o.kind === 'pocket' && o.tool.diameter === 6)]).toEqual([undefined]);
+    const less = plate({ partType: 'pinPlate', skip: [p.key!] });
+    expect(less.setups[0].ops.filter((o) => o.kind === 'pocket' && inHole(o, -3, 4).length > 0)).toEqual([]);
+    expect(drill(less.setups[0].ops, 6)).toBeDefined();
+    // The Ø8 hole made in the turned-over clamping instead (its pilot's hole moved there): the plate lies on its parallels,
+    // no stock under the hole for a flat end to stop in. As before there: no pilot, no plunge.
+    const turned = plate({ partType: 'pinPlate', moves: [{ from: 'Z+', code: p.tool.code, to: 'Z-' }] });
+    expect(turned.setups[0].ops.filter((o) => o.kind !== 'face' && [...inHole(o, -3, 4.1), ...(o.kind === 'drill' && Math.abs(drilledTo(o, -3)) > 0 ? [o] : [])].length > 0)).toEqual([]);
+    expect(drill(turned.setups[1].ops, 7)).toBeUndefined();
     expect(turned.check.collisions).toBe(0);
     // The same plate as any other part: its holes are no fit holes. The Ø6 drilled Ø6, the Ø8 milled round as before.
     const other = plate().setups[0].ops;
