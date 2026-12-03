@@ -684,6 +684,30 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-03
 - **Context:** CAM AI
 
+### A098: One toolpath of a tool deleted alone
+
+- **Type:** stated
+- **Assumption:** A tool's operation that cuts in several places (a region cut level by level, each drilled hole) lists them as toolpaths in the tool's panel, and a click on a path in the simulation picks the one it belongs to. One is deleted alone: only its lines leave the program, the lines kept mean exactly what they meant (what a kept line had from a removed one is written on it, and the result is proved again with the app's own reader), the program is checked again as for any change by hand, and Undo or Put back brings it back. Where an operation's lines cannot be told apart for certain (a tool change inside it, an arc given by R, a cycle without its words) it is one toolpath and none is offered. The last toolpath left is removed with the operation's own Remove.
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
+### A099: A tool changed to another diameter is planned with
+
+- **Type:** stated
+- **Assumption:** A tool put in by hand on a tool of a clamping, with the same Ø and kind, takes over that tool's path at once as before. With another Ø or another kind the program is made again with it at once: an end mill is planned with its own radius, step-over and reach (a bigger one stays off the walls and leaves the corners it cannot enter to a smaller mill, a smaller one takes more passes); a drill in a drill's place drills the same holes at the same centres to the depth a drill of its Ø goes, whatever its Ø (the hole comes out as that drill makes it: said in yellow, and the part differs from the model until the user ticks that he accepts it); a drill in an end mill's place drills only the round holes that mill made there, one cycle each with no sideways move, and the mill keeps its other work; an end mill in a drill's place mills the hole alone when it fits. No end mill flattens or resizes a hole a hand drill made. A change that cannot be honoured (the tool unknown, of a kind that cannot stand in, a drill where the mill made no round hole, a tool with nothing it can cut there) changes nothing and says why. Undo makes the program again as it was; the choice survives Make again.
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
+### A100: Faults found on the 27 uploaded parts and fixed
+
+- **Type:** stated
+- **Assumption:** From the study of 27 uploaded parts against the engineers' programs (2026-12-03), each with a test part of its own: (1) a drilled hole standing in a slot's or pocket's wall no longer keeps that shape's mill off its whole circle (a small mill ran minutes on the slivers beside it): the mill runs straight across the hole's mouth, and still no end mill goes down a drilled hole (A023); (2) of two open arcs drilled before the mill (A056) whose drills would meet or leave under a fifth of the drill's Ø between them (1 mm at the most), only the first is drilled; (3) a counterbore whose ring round its drilled hole is thinner than the stock simulation's skin is milled in a later clamping too (four seats 0.5 mm wide were not cut, with the check saying 100 %), and a counterbore no tool was as wide as at its floor is named as left whatever the check's grid sees; (4) a hole drilled on across a cavity (A023) has no floor of its own and gets no flattening pass, and a through hole whose far rim is chamfered is drilled through, not short by the chamfer; (5) a wall of the part thinner than the grid the planner chooses its sides on is not stock left: no clamping more to mill it away (two clampings that cut nothing).
+- **Source:** Owner, 2026-12-03
+- **Validated:** 2026-12-03
+- **Context:** CAM AI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
