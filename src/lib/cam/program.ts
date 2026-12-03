@@ -3716,7 +3716,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const reachTo = (zEnd: number) => stockTop - zEnd + 2;
     // The end mill that goes straight down onto a drilled hole of Ø D (you, 2026-12-03): a plain one (SF) of that very Ø
     // (HOLE_READ) that reaches, Ø8 at the most (the widest the engineers plunge, and the library sends into material: STEEP).
-    const plunger = (D: number, zEnd: number) => mills.find((m) => m.type === 'SF' && m.diameter <= 8 + 1e-6 && Math.abs(m.diameter - D) <= HOLE_READ && m.length >= reachTo(zEnd));
+    // It makes the hole's size: never a roughing mill (the machine's comes first among the mills of a Ø).
+    const plunger = (D: number, zEnd: number) => mills.find((m) => m.type === 'SF' && m.role !== 'rough' && m.category !== 'fraise ebauche' && m.diameter <= 8 + 1e-6 && Math.abs(m.diameter - D) <= HOLE_READ && m.length >= reachTo(zEnd));
     const pinOf = (h: Hole) => (input.partType === 'pinPlate' ? PIN_DRILLS.find(([n]) => Math.abs(h.r * 2 - n) < 0.03)?.[1] : undefined);
     const drillFor = (h: Hole, zEnd: number) => {
       const long = drills.filter((x) => x.length >= reachTo(zEnd));
