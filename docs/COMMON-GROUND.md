@@ -13,9 +13,9 @@ High confidence assumptions. Treat as premises.
 ### A053: Fewer rest mills, aggressive in POM
 
 - **Type:** stated
-- **Assumption:** After the main mill CAM AI goes straight to the smallest mill a shape needs (e.g. Ø8 then Ø3), skipping the sizes between; that mill roughs and finishes what is left. Every material; in POM it is the most aggressive (deeper steps, one finishing pass, no repeated loops).
+- **Assumption:** After the main mill CAM AI goes straight to the smallest mill a shape needs (e.g. Ø8 then Ø3), skipping the sizes between; that mill roughs and finishes what is left. Every material; in POM it is the most aggressive (deeper steps, one finishing pass, no repeated loops). The owner (2026-12-03, "ok"): only where it costs no time: a clamping planned with one rest mill keeps it only when its levels mill no longer than in the usual plan (their rings at each mill's feed, a pass per depth of cut, a tool change a mill); else the usual plan. Measured over the 27 uploaded parts: 491 min with the rule everywhere, 415 without it.
 - **Source:** Owner, 2026-11-30
-- **Validated:** 2026-11-30
+- **Validated:** 2026-12-03
 - **Context:** Planner (program.ts, tools.ts)
 
 ### A054: Corner-radius mill for rounded edges, in the clamping before
@@ -319,9 +319,9 @@ High confidence assumptions. Treat as premises.
 ### A036: The drill for a hole
 
 - **Type:** stated
-- **Assumption:** A hole is drilled with a drill of its own Ø (within 0.015 mm: a drawn Ø2 can read Ø2.01 from the model's facets). Failing that, the nearest smaller drill down to 0.05 mm under it (a Ø2.95 for a Ø3), never a bigger one (the owner, 2026-12-03: "take the next drill under, never over"; before, up to 0.12 mm over it, as the engineers drill Ø3.2 holes with Ø3.3: such a hole is now an end mill's), and that drill's tool says in yellow both sizes, the drill's and the drawing's. Never a smaller drill and then a mill to bring the hole to size: a hole is milled only when no drill comes that close. Drilling stays first, before the milling (the order rule).
+- **Assumption:** A hole is drilled with a drill of its own Ø (within 0.015 mm: a drawn Ø2 can read Ø2.01 from the model's facets). Failing that, the nearest smaller drill down to 0.05 mm under it (a Ø2.95 for a Ø3), under Ø3 never a bigger one (the owner, 2026-12-03: "take the next drill under, never over"); from Ø3 up a bigger one up to 0.12 mm over it (the owner, later that day: "keep that exception [Ø3.2 holes with Ø3.3], and for any hole that is bigger [...] like 3 or 4 or 5 or anything bigger, it probably won't be a hole that needs a perfect fit"), and that drill's tool says in yellow both sizes, the drill's and the drawing's. Never a smaller drill and then a mill to bring the hole to size: a hole is milled only when no drill comes that close. Drilling stays first, before the milling (the order rule).
 - **Source:** Owner, 2026-11-27 (an answer on the hole order; then 0.05 under and 0.12 over, Q021 and Q022)
-- **Validated:** 2026-11-27
+- **Validated:** 2026-12-03
 - **Context:** Hole drilling
 
 ---
@@ -495,7 +495,7 @@ High confidence assumptions. Treat as premises.
 ### A068: Holes of Ø2 and up: a drill up to 0.1 mm under
 
 - **Type:** stated
-- **Assumption:** A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled. Pin plates (the owner, 2026-12-03, "do as you recommend", built on the condition that they are fit holes): a closed Ø6 or Ø8 through hole not over a jaw gets a pilot drill (the largest of 0.68 to 0.9 x its Ø), then the end mill of its Ø straight down it, its flat end 0.5 mm under the part, where both end in the stock; else as above.
+- **Assumption:** A hole of Ø2 or more is drilled with the drill of its Ø, else one up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), before any end mill; under Ø2 up to 0.05 mm under as before. An end mill makes it only when no such drill is there. A counterbore over it is still milled. Pin plates (the owner, 2026-12-03): their Ø6 and Ø8 holes are no fit holes, and "its preferable for the app to find a tool that will exactly drill that hole with 6 or 8 diameter drills" (an Ø8.1 or Ø8.01 by the Ø8): drilled as above; only where the shop has no drill of their Ø, a closed one not over a jaw gets a pilot drill (the largest of 0.68 to 0.9 x its Ø), then the end mill of its Ø straight down it, its flat end 0.5 mm under the part, where both end in the stock (the engineers' way).
 - **Source:** Owner, 2026-12-01 (an uploaded part whose holes were milled)
 - **Validated:** 2026-12-03
 - **Context:** CAM AI
@@ -960,3 +960,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-02: A087-A091 from the owner: part problem reports, batch programming, brand plus material in place of a machine, the maker in the header, the output file name.
 - 2026-12-02: A092-A093 from the owner (every sharp inside corner turned to the tool; the ball end mill only for extreme shapes); A057 revised: no ball in place of a missing corner-radius mill.
 - 2026-12-03: from the owner's answers to the 27-part study: A023 (the end mill of a hole's own Ø straight down onto a drilled hole, aluminium and PC GF too), A056 (an arc's own-Ø drill first), A068 (pin plates' Ø6 and Ø8 fit holes: a pilot drill, then the end mill of their Ø).
+- 2026-12-03: from the owner: A053 kept only where it costs no time; A036 a drill up to 0.12 mm over from Ø3 up (under Ø3 never over); A068 pin plates' Ø6 and Ø8 holes drilled with drills of their Ø, the pilot and end mill only where there is none.
