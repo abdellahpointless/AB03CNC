@@ -56,7 +56,7 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   the floor round the slot is drawn flat, no drill point.
   rule-slot-over-hole 20 x 20 x 18. A Ø5 hole from the bottom, 11 deep; from the top a slot 2 wide with round ends
                   (X 8 to 12) down to the hole's flat end, wholly over the hole: no floor of its own, a room all the same.
-  rule-side-seat  30 x 20 x 15. In its Y- face (X 15, Z 7.5) a blind hole Ø3, 5.5 deep, drawn with a drill point, and
+  rule-side-seat  30 x 20 x 15. In its Y- face (X 15, Z 7.5) a blind hole Ø3, 7 deep, drawn with a drill point, and
                   round its mouth a seat Ø4, 0.5 deep: a ring 0.5 wide round the drilled hole, made in a side clamping.
   rule-hole-into-cavity 40 x 30 x 20. From its Y- face a cavity 20 wide, 8 high (Z 6 to 14, its corners R3), 18 deep;
                   from the top a Ø4 hole (X 20, Y 9) through the 6 mm wall over the cavity: under it only the cavity,
@@ -188,7 +188,7 @@ def slot_over_hole():
 def side_seat():
     along = (Align.CENTER, Align.CENTER, Align.MIN)
     at = lambda y: Pos(15, y, 7.5) * Rot(-90, 0, 0)
-    return Box(30, 20, 15, align=LO) - at(0) * Cylinder(2, 0.5, align=along) - at(0) * Cylinder(1.5, 5.5, align=along) - at(5.5) * Cone(1.5, 0, 0.9, align=along)
+    return Box(30, 20, 15, align=LO) - at(0) * Cylinder(2, 0.5, align=along) - at(0) * Cylinder(1.5, 7, align=along) - at(7) * Cone(1.5, 0, 0.9, align=along)
 
 
 def hole_into_cavity():
