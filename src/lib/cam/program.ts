@@ -2840,6 +2840,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
   };
 
+  // A later clamping's narrow rest open to its opposite side (a through window's far end past its mills): the mill is asked
+  // for at the end, only when no clamping came from that side (one planned later, or added for what is left, cuts it).
+  const farEnds: { side: string; need: Need }[] = [];
+
   // The model centred on its box.
   const b0 = bounds(input.tris);
   const c0: Vec = [0, 1, 2].map((k) => -(b0.min[k] + b0.max[k]) / 2) as Vec;
@@ -3948,6 +3952,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     };
     let narrow = 0;
     let narrowDepth = 0;
+    let far = 0;
+    let farDepth = 0;
     let zAbove = Math.max(millTop, 0);
     // Each level's ground and what each end mill took of it. The mills run largest first, each
     // top down: one coming to a level can meet, above it, ground a smaller one takes there later.
@@ -4217,13 +4223,23 @@ function planFor(input: CamInput, vertical: number): CamResult {
           todo = past;
         }
       }
-      // What no end mill here could reach: listed once it adds up to more than slivers.
-      if (area(todo) > 0.5) {
-        narrow += area(todo) * (levelTop - z);
-        narrowDepth = Math.max(narrowDepth, -z);
+      // What no end mill here could reach: listed once it adds up to more than slivers. Not, under the part's bottom, a
+      // hole drilled through it (only its drill's point is left there, never cleaned: above).
+      const rest = z < -H - 1e-6 && area(todo) > 0.5 ? difference(todo, drilledHere.filter((x) => x.z < -H).map((x) => circle(x.h.c, x.tool.diameter / 2 + 0.15))) : todo;
+      if (area(rest) > 0.5) {
+        // With nothing of the part under it and no clamping from the opposite side yet, it is that side's (farEnds). Only
+        // what is seen through the grid's skin, as that clamping will see it: the first clamping's rest, at its true width,
+        // can be too thin for a later one's grid, and is asked for here as before.
+        const open = !left.skin || setups.some((st) => st.side === oppName) ? 0 : z < -H - 1e-6 ? area(rest) : area(difference(rest, belowOf(z)));
+        far += open * (levelTop - z);
+        if (open > 0.5) farDepth = Math.max(farDepth, -z);
+        narrow += (area(rest) - open) * (levelTop - z);
+        if (area(rest) - open > 0.5) narrowDepth = Math.max(narrowDepth, -z);
       }
     }
-    if (narrow > 5) needOnce({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(narrowDepth + 2), why: { key: 'narrow', mm3: Math.round(narrow) } });
+    const thinMill = (mm3: number, depth: number): Need => ({ category: 'fraise', diameter: mills.length ? Math.max(1, Math.floor(mills[mills.length - 1].diameter / 2)) : 6, minLength: Math.ceil(depth + 2), why: { key: 'narrow', mm3: Math.round(mm3) } });
+    if (narrow > 5) needOnce(thinMill(narrow, narrowDepth));
+    if (far > 0 && narrow + far > 5) farEnds.push({ side: oppName, need: thinMill(narrow + far, Math.max(narrowDepth, farDepth)) });
     // A053 (you, 2026-11-30): one rest mill a clamping, not one a level: planned again once with the smallest any level
     // needed (the operator prepares one tool, not three of sizes in between).
     // Where the smallest cannot cut every level the others come back for those: when that saves no tool, planned the
@@ -4898,6 +4914,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (!best || best.v * cell < 5) break;
     if (!addSetup(best.si)) break;
   }
+  for (const f of farEnds) if (!setups.some((st) => st.side === f.side)) needOnce(f.need);
   // You (2026-12-01): the clampings asked are made, or the operator is asked (fewer needed: N anyway, or those?) or told
   // (asked again for N, a side had nothing left to cut: the blank has no stock that side).
   if (count && setups.length < count) notes.push({ key: input.setupForce ? 'setupsShort' : 'setupsFewer', count, used: setups.length });

@@ -432,4 +432,32 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(without.setups.flatMap((s) => s.ops).some((o) => o.purpose === 'drill' && o.tool.diameter === 7)).toBe(false);
     expect(without.missing.find((m) => m.category === 'foret' && m.diameter === 7)?.why.key).toBe('holeMilled');
   }, 600_000);
+
+  it('asks for a thin mill for a through window’s far end only when no clamping comes from its other end', async () => {
+    // A window 2.2 wide through 40 mm along X: the Ø2 mill stops short from X+; a clamping added from X- takes the rest.
+    const r = await plan('rule-side-window', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+', 'X-']);
+    expect(r.missing).toEqual([]);
+    // Three clampings asked: none from X-, the far end stays, and the mill that would reach it is asked for.
+    const three = await plan('rule-side-window', { material: 'ALU', setupCount: 3 });
+    expect(three.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
+    expect(three.missing.filter((m) => m.why.key === 'narrow')).toHaveLength(1);
+  }, 600_000);
+
+  it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {
+    const r = await plan('rule-thin-through', { material: 'ALU' });
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    // 0.6 wide, 6 long, through 12 mm: open to the turned-over clamping too, whose grid is blind to so thin a slot.
+    expect(r.missing.filter((m) => m.why.key === 'narrow')).toHaveLength(1);
+  }, 600_000);
+
+  it('asks for no thin mill for holes drilled through over a parallel: under the part only the drill’s point is left', async () => {
+    const r = await plan('rule-holes-over-parallel', { material: 'ALU' });
+    sound(r);
+    // The turned-over clamping drills the four Ø1.8 holes from their counterbores, the point 0.95 mm into the parallel.
+    const drill = r.setups[1].ops.find((o) => o.purpose === 'drill' && o.tool.diameter === 1.8)!;
+    expect(reach(drill)[2]).toBeCloseTo(-12.95, 2);
+    expect(r.missing).toEqual([]);
+  }, 600_000);
 });
