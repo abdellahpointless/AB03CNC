@@ -2100,7 +2100,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                       // Listed like every change (the owner: one Make again for all); made with the others. Kept too: where
                       // the plan made again still uses the old tool in this clamping, the new one takes its paths (you).
                       const st = catalog(templatesFor, tools, { toolDb: toolDb.db, fast }).find((x) => x.code === standIn);
-                      const made = madeCode(ops[0].key);
+                      // (By the tool the planner chose there, also when this one was itself put in its place by hand.)
+                      const made = madeSwaps.find((x) => x.side === s.side && x.code === sel.code)?.from ?? madeCode(ops[0].key);
                       const sk = `${result.setups[sel.i].side}|${made}`;
                       const swapsWas = toolSwaps;
                       if (st) setToolSwaps((w) => ({ ...w, [sk]: { d: st.diameter, l: st.length, code: st.code } }));

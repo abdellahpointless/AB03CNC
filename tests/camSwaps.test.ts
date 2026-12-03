@@ -76,6 +76,7 @@ describe('a mill changed to one of another Ø: its path planned for it (you, 202
     // A tool typed by hand: of the old one's type, in no machine, a T number no other tool of the program has.
     expect(op.tool).toMatchObject({ type: 'SF', diameter: 8, length: 40, inMachine: false, template: null });
     expect(op.tool.code.endsWith('_HAND')).toBe(true);
+    expect(op.tool.number).toBeLessThanOrEqual(99);
     expect(haasTools.some((t) => t.number === op.tool.number)).toBe(false);
     expect(r.setups.flatMap((s) => s.ops).filter((o) => o.tool.number === op.tool.number).every((o) => o.tool === op.tool)).toBe(true);
     // Its cutting data is what the planner gives a Ø8 of that type, not the Ø6's.

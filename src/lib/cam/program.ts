@@ -3132,12 +3132,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const [side, code] = [at.slice(0, at.indexOf('|')), at.slice(at.indexOf('|') + 1)];
     if (!notes.some((n) => n.key === key && n.side === side && n.code === code)) notes.push({ key, side, code, d });
   };
+  // A tool typed by hand: a code no inventory has (handCode: only the remapper gives it a machine tool), the cutting data
+  // the planner gives a tool of that type and Ø (no template: cutData's learned values), never the old tool's. While
+  // planning, a T number no tool of the shop or the machine has; in the program, editProgram's (below).
+  const hands = new Map<string, CamTool>();
   {
-    // A tool typed by hand: a code no inventory has (handCode: only the remapper gives it a machine tool), the cutting data
-    // the planner gives a tool of that type and Ø (no template: cutData's learned values), never the old tool's, and a T
-    // number no tool of the shop or the machine has (from 99 down as editProgram numbers one, else from 200: a Haas takes those).
     const taken = new Set([...tools, ...input.tools].map((x) => x.number));
-    const hands = new Map<string, CamTool>();
     const typed = (from: CamTool, d: number, l: number): CamTool => {
       const code = handCode(from.type, d, l);
       let h = hands.get(code);
@@ -5118,6 +5118,18 @@ function planFor(input: CamInput, vertical: number): CamResult {
   }
   // A tool put in by hand for a clamping this plan does not have: said too.
   for (const [at, s] of swaps) if (!setups.some((st) => at.startsWith(`${st.side}|`))) swapNote('swapRefused', at, s.to.diameter);
+  // The tools typed by hand, numbered as editProgram numbers one: from 99 down, a T number nothing else in the program
+  // uses, nor the machine has (the operator would load the tool sitting there).
+  const typedHere = new Set(setups.flatMap((st) => st.ops.map((o) => o.tool)).filter((x) => hands.get(x.code) === x));
+  if (typedHere.size) {
+    const numbers = new Set([...setups.flatMap((st) => st.ops.map((o) => o.tool)).filter((x) => !typedHere.has(x)), ...input.tools].map((x) => x.number));
+    for (const h of typedHere) {
+      let n = 99;
+      while (numbers.has(n)) n--;
+      numbers.add(n);
+      h.number = n;
+    }
+  }
   // You (2026-12-01): the clampings asked are made, or the operator is asked (fewer needed: N anyway, or those?) or told
   // (asked again for N, a side had nothing left to cut: the blank has no stock that side).
   if (count && setups.length < count) notes.push({ key: input.setupForce ? 'setupsShort' : 'setupsFewer', count, used: setups.length });
