@@ -12,7 +12,7 @@ import { faceText, FONTS, textOk, textStrokes, type FontName } from './strokeFon
 import { engravings, SIDES, sideFeatures, SPIN, upTurn, type Hole, type SideFeatures } from './features';
 import { exactCylinders, exactFaces, faceEdges, type ExactFace } from './faces';
 import type { Brep } from '../plan/stepBrep';
-import { recognizeFaces, shapeEditable, shapeSize, shapeStack, type Feature, type Recognition } from './recognize';
+import { recognizeFaces, shapeEditable, shapeSize, shapeStack, throughCounterbores, type Feature, type Recognition } from './recognize';
 import { roundFor, roundsOf, slopePasses, slopesOf, type Slope } from './slopes';
 import { chamferCorners } from './chamferCorners';
 import { area, bounds, components, difference, dragged, inside, intersection, offset, rect, simplify, slice, turnTris, union, type P2, type Region } from './geom';
@@ -3008,7 +3008,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // A top plate's white face up first whatever else (never faced: all the Z stock is on the other side, under the part
   // in clamping 1, where the 0.5 mm method's jaws grip it).
   const whiteUp = [a, bSide].find((si) => SIDES[si].name === input.white);
-  const pair = first >= 0 ? [first, second >= 0 && second !== first ? second : first === a ? bSide : a] : whiteUp !== undefined ? [whiteUp, whiteUp === a ? bSide : a] : busy(a) >= busy(bSide) !== !!input.simplerFirst ? [a, bSide] : [bSide, a];
+  // You (2026-12-03: "Okay go ahead"): before the busiest face, the one with more counterbores over a through hole (the
+  // engineers: 15 of 15 parts; the hole is drilled from there into the stock under the part). The other face still the fallback.
+  const bores = throughCounterbores(shapes ?? []);
+  const bored = (si: number) => bores.get(SIDES[si].name) ?? 0;
+  const aFirst = bored(a) !== bored(bSide) ? bored(a) > bored(bSide) : busy(a) >= busy(bSide);
+  const pair = first >= 0 ? [first, second >= 0 && second !== first ? second : first === a ? bSide : a] : whiteUp !== undefined ? [whiteUp, whiteUp === a ? bSide : a] : aFirst !== !!input.simplerFirst ? [a, bSide] : [bSide, a];
   // The blank 2 mm over the part on the first clamping's side, as the shop faces it (2-3 mm in 64 of 95 first
   // clampings), the rest under the part, where the jaws grip it and the outside goes through (a centred blank
   // left the jaws only the foot of the part's wall).

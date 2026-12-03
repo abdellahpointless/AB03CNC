@@ -48,6 +48,24 @@ describe('the program against the model’s shapes', () => {
   }, 120_000);
 });
 
+describe('which face goes up first when none was picked (you, 2026-12-03)', () => {
+  // The three plates of tests/camLayouts.test.ts: the bottom is the busier face (two pockets, a blind hole).
+  const first = async (name: string) => {
+    const { tris, faces } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
+    const b = bounds(tris);
+    const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
+    const r = camProgram({ material: 'POM', tools: haasTools, brand: 'HAAS', tris, faces, raw });
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    return r.setups[0].side;
+  };
+  it('a through hole’s counterbore: its face, not the busier one', async () => {
+    expect(await first('rule-counterbore-up')).toBe('Z+');
+  }, 600_000);
+  it.each(['rule-counterbore-blind', 'rule-countersink-far'])('a counterbore over a blind hole, a far countersink: the busier face as before (%s)', async (name) => {
+    expect(await first(name)).toBe('Z-');
+  }, 600_000);
+});
+
 describe('step 4: the shapes list', () => {
   it('each shape’s clampings, from what cut its faces: the step and the boss under the body in the second, the rest in the first', async () => {
     const r = await plan('step-foot-under-body', 'POM');

@@ -130,6 +130,19 @@ export function shapeSize(f: Feature): string {
 }
 
 /**
+ * You (2026-12-03, asked "Which side first? The engineers put the counterbore face up first on 15 of 15 such parts": "Okay
+ * go ahead"): how many counterbores over a hole that goes through the part (its axis, its place) each side carries. The
+ * side with the most goes up in clamping 1: hole and counterbore are made there, the drill breaking out into the stock
+ * under the part. Not a counterbore over a blind hole, not a countersink.
+ */
+export function throughCounterbores(shapes: Feature[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const over = (c: Feature) => shapes.some((h) => h.kind === 'hole' && h.through && h.axis === c.axis && !!h.at && !!c.at && Math.hypot(h.at[0] - c.at[0], h.at[1] - c.at[1]) < 0.01);
+  for (const c of shapes) if (c.kind === 'counterbore' && c.from.length === 1 && over(c)) out.set(c.from[0], (out.get(c.from[0]) ?? 0) + 1);
+  return out;
+}
+
+/**
  * Step 4: a shape the operator may ignore or move to another clamping: one inside the part (a hole not broken open, a
  * pocket, recess, slot or window whose room keeps off the part's outline: bb, the model's box), reached along an axis.
  * Not a shape on the outline (a step, a notch, an open slot: keeping it as stock changed how the part is held), nor
