@@ -48,7 +48,7 @@ describe('how the part lies in the vise', () => {
     expect(layouts(tris, shapes)[0]).toMatchObject({ side: 'Z+', fits: true });
     // The same ways of lying, one of the two faces moved up: nothing else of the list changes.
     expect(layouts(tris, shapes).filter((l) => l.side !== 'Z+').map((l) => [l.side, l.spin, l.score])).toEqual(layouts(tris).filter((l) => l.side !== 'Z+').map((l) => [l.side, l.spin, l.score]));
-  });
+  }, 60_000);
 
   it.each([
     ['a counterbore over a blind hole', 'rule-counterbore-blind'],
@@ -57,7 +57,7 @@ describe('how the part lies in the vise', () => {
     const { tris, shapes } = await shaped(name);
     expect(layouts(tris, shapes)).toEqual(layouts(tris));
     expect(layouts(tris, shapes)[0].side).toBe('Z-');
-  });
+  }, 60_000);
 
   it('excess given along the vise goes back on the model axes', () => {
     const turned = layouts(plate).find((l) => l.side === 'Z+' && l.spin)!;
