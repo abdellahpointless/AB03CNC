@@ -747,6 +747,7 @@ const cam: Translation<typeof en> = {
     },
     settings: 'Ayarlar',
     drillSize: 'Tam ölçü değil: çizimde Ø{{d}} olan delik Ø{{used}} ile delinir (eldeki en yakın matkap).',
+    drillSizeHand: 'Çizimdeki ölçü değil: çizimde Ø{{d}} olan delik Ø{{used}} ile delinir (sizin koyduğunuz matkap).',
     moveTo: {
       label: 'Bu delikleri şurada del',
       here: 'OP{{op}} (burada, CAM AI’ın seçimi)',

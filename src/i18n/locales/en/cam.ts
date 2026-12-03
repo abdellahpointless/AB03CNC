@@ -744,6 +744,7 @@ const cam = {
     },
     settings: 'Settings',
     drillSize: 'Not the exact size: drilled Ø{{used}} where the drawing has Ø{{d}} (the nearest drill there is).',
+    drillSizeHand: 'Not the drawn size: drilled Ø{{used}} where the drawing has Ø{{d}} (the drill you put in).',
     moveTo: {
       label: 'Drill these holes in',
       here: 'OP{{op}} (here, CAM AI’s choice)',
