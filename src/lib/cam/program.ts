@@ -3861,7 +3861,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
         milled.push(h);
         continue;
       }
-      const exact = instead ? undefined : drillFor(h, h.top - depth);
+      // You (2026-12-03: "do as you recommend", to "if these are fit holes, I recommend the engineers' way for pin
+      // plates"; built on that condition): a pin plate's Ø6 and Ø8 through holes are made as its engineers make them (14
+      // of 14): a pilot drill right through, the largest of 0.68 to 0.9 x the hole's Ø, then the end mill of the hole's Ø
+      // straight down the pilot (plunges, below), its flat end 0.5 mm past the part's bottom. Only where both end in
+      // stock: the pilot's point over the stock's underside (so no limit of a through hole over a parallel or the table
+      // applies) and never out over a jaw; the flat end stops above that point. Else as before (A036: its drill, or milled).
+      const fit = !instead && input.partType === 'pinPlate' && h.through && h.closed && h.bottom < -H + 0.01 && [6, 8].some((n) => Math.abs(h.r * 2 - n) <= HOLE_READ) && !overJaw(h, band) ? plunger(h.r * 2, -H - 0.5) : undefined;
+      const pilot = fit && drills.filter((x) => x.diameter >= 0.68 * fit.diameter - 1e-6 && x.diameter <= 0.9 * fit.diameter + 1e-6 && -H - (0.3 * x.diameter + 0.5) >= base + 0.1 && x.length >= reachTo(-H - (0.3 * x.diameter + 0.5))).sort((p, q) => q.diameter - p.diameter)[0];
+      const exact = instead ? undefined : pilot || drillFor(h, h.top - depth);
       const stand0 = instead || exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
       // The planner's own drill for it, and the one put in its place by hand (the same hole, its Ø the user's call).
       const own = exact ?? stand0;
@@ -3930,6 +3938,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && ownFloor && d === own ? { flat: true } : {}), ...(d !== own ? { hand: true } : {}) });
         keepHoles.push(h);
         if (d !== own) handHoles.add(h);
+        else if (fit && d === pilot) {
+          // The hole is that mill's alone, from its top down through the part: no level's mill goes into it (handHoles).
+          plunges.push({ h, tool: fit });
+          handHoles.add(h);
+        }
         drilled.set(k, rest);
       } else {
         // No drill: milled when an end mill fits (slower). The drill is listed where the shop's list has one of that Ø (too
@@ -4729,10 +4742,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     for (const [tool, work] of flats) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, 'flatten', undefined, undefined, !input.holes?.legacy));
     // You (2026-12-03): the holes an end mill of their own Ø goes straight down into (plunges), each from where its
-    // material starts to its seat, after the levels' mills and the flattening (a mill that does both keeps its two
-    // runs together).
+    // material starts to its seat (a pin plate's fit hole: through, half a mm under the part), after the levels' mills
+    // and the flattening (a mill that does both keeps its two runs together). Never one whose pilot's operation was
+    // removed: nothing is drilled there to go down.
     const down = new Map<CamTool, Work[]>();
-    for (const { h, tool } of plunges) (down.get(tool) ?? down.set(tool, []).get(tool)!).push({ z: h.bottom, above: surface(h), rings: [downAt(h.c)], keep: [], inside: true });
+    for (const { h, tool } of plunges.filter((x) => !undrilled.has(x.h))) (down.get(tool) ?? down.set(tool, []).get(tool)!).push({ z: h.through ? -H - 0.5 : h.bottom, above: surface(h), rings: [downAt(h.c)], keep: [], inside: true });
     for (const [tool, work] of down) ops.push(milling(tool, work, mat, limits, millTop, plane, left.at, ops.some((o) => o.kind === 'pocket') ? 'rest' : 'rough', undefined, undefined, !input.holes?.legacy));
     // 3b. The walls are finished from the side out of their roughing: one pass (shop rule: more cost
     // too much time); a top plate's or contour insert's pockets only. A seal cage's
