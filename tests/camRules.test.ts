@@ -636,4 +636,36 @@ describe('planner rules (the 27-part study, 2026-12-03): finishing asked for', (
     expect(made(cage, { partType: 'sealCage', oneRing: false }).code).toBe(three.code);
     expect(made(cage, { partType: 'other', oneRing: true }).code).toBe(made(cage, { partType: 'other' }).code);
   }, 600_000);
+
+  it('finishes the outline with one lap of the plain mill when asked, in aluminium: no pocket wall, no deeper grip; nothing in POM', () => {
+    // 60 x 40 x 12, a 20 x 10 pocket 6 deep in its top (centred: the outline at X ±30, Y ±20).
+    const plate = heightPart(Array.from({ length: 40 }, (_, j) => Array.from({ length: 60 }, (_, i) => (i >= 20 && i < 40 && j >= 15 && j < 25 ? 6 : 12))));
+    const raw: [number, number, number] = [64, 44, 19];
+    const off = made(plate, { raw });
+    const on = made(plate, { raw, outlineLap: true });
+    sound(on);
+    expect(on.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+    // One finishing operation more, in the clamping that cuts the outline, after its roughing; every other operation as before.
+    const names = (r: typeof on) => r.setups.map((s) => s.ops.filter((o) => o.kind !== 'finish').map((o) => `${o.name} ${o.tool.code}`));
+    expect(names(on)).toEqual(names(off));
+    expect(all(off).filter((o) => o.kind === 'finish')).toEqual([]);
+    const laps = on.setups.map((s) => s.ops.filter((o) => o.kind === 'finish'));
+    expect(laps.map((l) => l.length)).toEqual([1, ...on.setups.slice(1).map(() => 0)]);
+    const lap = laps[0][0];
+    const rough = on.setups[0].ops.find((o) => o.kind === 'pocket')!;
+    expect(on.setups[0].ops.indexOf(lap)).toBeGreaterThan(on.setups[0].ops.indexOf(rough));
+    // The plain mill of the roughing mill's Ø (the shop: SFH 16 roughs, SF 16 finishes).
+    expect(lap.tool.type).toBe('SF');
+    expect(lap.tool.diameter).toBe(rough.tool.diameter);
+    // On the wall at size, all round the outside: its centre never nearer the part than its radius, and never in the pocket.
+    let near = Infinity;
+    feedPoints(lap.lines, (x, y) => (near = Math.min(near, Math.hypot(Math.max(Math.abs(x) - 30, 0), Math.max(Math.abs(y) - 20, 0)))));
+    expect(near).toBeGreaterThan(lap.tool.diameter / 2 - 0.005);
+    expect(near).toBeLessThan(lap.tool.diameter / 2 + 0.005);
+    // The turned-over clamping is held as without it.
+    expect(on.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok])).toEqual(off.setups.map((s) => [s.side, s.grip, s.cale, s.physics.ok]));
+    // Not asked: today's program. POM (the engineers finish no outline there): the same program asked or not.
+    expect(made(plate, { raw, outlineLap: false }).code).toBe(off.code);
+    expect(made(plate, { raw, material: 'POM', outlineLap: true }).code).toBe(made(plate, { raw, material: 'POM' }).code);
+  }, 600_000);
 });

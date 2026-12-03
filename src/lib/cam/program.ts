@@ -195,6 +195,9 @@ export interface CamInput {
   /** You (2026-12-03, a trial on one real cage: "Do as you recommend"): a seal cage's walls finished with one ring a level,
    * not three; the gentle cut along its thin walls stays. Whether a wall keeps its size so, only the part measured tells. */
   oneRing?: boolean;
+  /** You (2026-12-03, "Try to do like the engineers sometimes"): in aluminium and PC GF the outline's walls count as picked
+   * to finish (`finish`) in the clamping that cuts the outline, the first: ALLOW left on them, then one lap at size. */
+  outlineLap?: boolean;
   /** Who makes it (the signed-in admin), written as the programmer ("BEARBEITER"), as the shop's programs do. */
   author?: string;
   /** The machine's cooling (you: by machine, the same on every tool, never asked per tool): coolant (default) or air. */
@@ -4283,7 +4286,15 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const walls = wallsAt(z, levelTop);
       const thin = input.partType === 'sealCage' ? thinParts(keep, THIN) : undefined;
       const zone = union([...(walls.length ? swept(walls, ALLOW + 0.5) : []), ...(thin && area(thin) > 0.5 ? offset(thin, ALLOW + 0.5) : [])]);
-      const strip = zone.length ? intersection(offset(keep, ALLOW), zone) : [];
+      // You (2026-12-03, "Try to do like the engineers sometimes"): asked for, the outline too, in aluminium and PC GF (not
+      // POM, FH), where this clamping's rings go round the outside (the first, above the jaws): a band outside the part's
+      // filled outline only (no pocket's or window's wall), as the largest mill goes round it (no notch it does not
+      // enter, no corner tighter than it: those are a smaller mill's, roughed to size as before). The level's first mill
+      // alone finishes it (lapZone on its work only): one lap, no rest mill called back for its end of it.
+      const lapR = input.outlineLap && !setups.length && !inside && (mat === 'ALU' || mat === 'PCGF') && mills.length ? mills[0].diameter / 2 + ALLOW + 0.05 : 0;
+      const outer = lapR ? offset(offset(filled(keep), lapR), -lapR) : [];
+      const lapZone = outer.length ? union(zone, difference(offset(outer, ALLOW + 0.5), outer)) : zone;
+      const strip = lapZone.length ? intersection(offset(keep, ALLOW), lapZone) : [];
       const resv = reservedTris.length ? reservedAt(z) : [];
       const offR = strip.length || resv.length ? union(union(off, strip), resv) : off;
       if (strip.length) todo = opened(difference(todo, strip));
@@ -4487,7 +4498,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
             const d = pointOf(g);
             return d ? { ...g, from: d.z + 0.3 * d.tool.diameter } : g;
           });
-        if (rings.length) (perTool.get(used) ?? perTool.set(used, []).get(used)!).push({ z, above: levelTop, rings, keep: off, inside: pocketsOnly, thin, finish: area(strip) > 0.01, zone });
+        if (rings.length) (perTool.get(used) ?? perTool.set(used, []).get(used)!).push({ z, above: levelTop, rings, keep: off, inside: pocketsOnly, thin, finish: area(strip) > 0.01, zone: round ? zone : lapZone });
         // A drill put in this mill's place by hand drills the round holes it makes: which ones (drillHoles, below). A
         // hole left to the mills at one of its levels, where this mill takes most of what is to cut in its circle (a
         // counterbore open at the part's edge too: its rings run out of its mouth).
