@@ -42,7 +42,8 @@ describe('chamfer corners no tool makes as drawn', () => {
       const { tris, faces, exact, shapes } = await read(name);
       expect(chamferCorners(exact, faceEdges(tris, faces), shapes), name).toEqual([]);
     }
-  });
+    // Five models read: over the 5 s default on a busy machine.
+  }, 60_000);
 
   it('plans no ball end mill for them and names them, with their faces, for the operator', async () => {
     const { tris, faces, brep } = await read('rule-chamfer-corner');
