@@ -62,12 +62,25 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-short-slots 50 x 30 x 12. Two slots 5 wide with round ends through it along X (Y 15): one 5.2 between its ends'
                   axes (X 9 and 14.2), one 9 (X 27 and 36). A Ø4.8 or Ø4.9 drill at both ends of the short one would leave
                   0.3 to 0.4 mm between its two holes: one end of it is drilled, both of the long one.
+  rule-side-seat  30 x 20 x 15. In its Y- face (X 15, Z 7.5) a blind hole Ø3, 7 deep, drawn with a drill point, and
+                  round its mouth a seat Ø4, 0.5 deep: a ring 0.5 wide round the drilled hole, made in a side clamping.
+  rule-hole-into-cavity 40 x 30 x 20. From its Y- face a cavity 20 wide, 8 high (Z 6 to 14, its corners R3), 18 deep;
+                  from the top a Ø4 hole (X 20, Y 9) through the 6 mm wall over the cavity: under it only the cavity,
+                  down to its floor 14 under the top (drilled on to there: no wall round the drill's point, no floor of
+                  the hole's own to flatten).
+  rule-groove-bore 30 x 30 x 20. A flat-bottomed blind bore Ø4, 8 deep, from the top (X 15, Y 15), a relief groove Ø6,
+                  1.5 high, round its floor: its wall ends over the groove, its floor is its own all the same.
+  rule-far-chamfer-hole 30 x 20 x 12. A Ø4 hole through (X 15, Y 10), its rim in the bottom face chamfered 0.2: its
+                  wall ends 0.2 over the bottom, the hole is through all the same.
+  rule-thin-rim   30 x 19 x 16. A pocket 29.5 x 18.5, 5 deep, in the top (corners R4): a rim 0.25 thick all round it.
+                  With the blank 4 mm wider, the rim's long walls lie between two rows of the 0.35 mm samples the planner
+                  chooses its sides on (no sample in them): they are the part, not stock left for a side clamping.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
 """
 import sys
 from pathlib import Path
-from build123d import Align, Axis, Box, BuildSketch, Circle, Cylinder, Locations, Plane, Pos, Rectangle, Rot, chamfer, export_step, extrude, fillet, Unit
+from build123d import Align, Axis, Box, BuildSketch, Circle, Cone, Cylinder, GeomType, Locations, Plane, Pos, Rectangle, Rot, chamfer, export_step, extrude, fillet, Unit
 
 LO = (Align.MIN, Align.MIN, Align.MIN)
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / 'tests' / 'models'
@@ -194,6 +207,35 @@ def short_slots():
     return Box(50, 30, 12, align=LO) - slot(9, 14.2) - slot(27, 36)
 
 
+def side_seat():
+    along = (Align.CENTER, Align.CENTER, Align.MIN)
+    at = lambda y: Pos(15, y, 7.5) * Rot(-90, 0, 0)
+    return Box(30, 20, 15, align=LO) - at(0) * Cylinder(2, 0.5, align=along) - at(0) * Cylinder(1.5, 7, align=along) - at(7) * Cone(1.5, 0, 0.9, align=along)
+
+
+def hole_into_cavity():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    cavity = Box(20, 18, 8, align=LO)
+    cavity = Pos(10, 0, 6) * fillet(cavity.edges().filter_by(Axis.Y), radius=3)
+    return Box(40, 30, 20, align=LO) - cavity - Pos(20, 9, 14) * Cylinder(2, 6, align=up)
+
+
+def groove_bore():
+    up = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Box(30, 30, 20, align=LO) - Pos(15, 15, 12) * Cylinder(2, 8, align=up) - Pos(15, 15, 12) * Cylinder(3, 1.5, align=up)
+
+
+def thin_rim():
+    pocket = fillet(Box(29.5, 18.5, 6, align=LO).edges().filter_by(Axis.Z), radius=4)
+    return Box(30, 19, 16, align=LO) - Pos(0.25, 0.25, 11) * pocket
+
+
+def far_chamfer_hole():
+    p = Box(30, 20, 12, align=LO) - Pos(15, 10, 0) * Cylinder(2, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    rim = [x for x in p.edges().filter_by(GeomType.CIRCLE) if abs(x.center().Z) < 1e-6]
+    return chamfer(rim, length=0.2)
+
+
 def edge_r5():
     p = Box(40, 30, 20, align=LO)
     e = [x for x in p.edges().filter_by(Axis.X) if x.center().Z > 19 and x.center().Y > 29]
@@ -241,7 +283,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot)):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

@@ -19,7 +19,7 @@ import { area, bounds, components, difference, dragged, inside, intersection, of
 import { clearLevel, filled, forgetRings, swept, thinParts, trim, wallRings, type Ring } from './clear';
 import { GOUGE_MM3 } from './limits';
 import { arcs, collinear, shopStyle, shorten, straighter } from './style';
-import { clearOps, cutsInto } from './depthCheck';
+import { clearOps, cutsInto, feedPoints, profileOf } from './depthCheck';
 import { catalog, cutData, DEFAULT_LIMITS, FAMILY, knowledge, MILLS, roundingOf, toolComment, usable, type CamMaterial, type CamNote, type CamTool, type Cut, type CutEdit, type Limits, type Need } from './tools';
 import type { ToolDb } from './toolDb';
 import type { OpKind } from './learn';
@@ -2359,6 +2359,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const shapes = shapeNotes(input, r.pose, check.pieces);
   const named = new Set(shapes.map((n) => n.i!));
   const rounds = roundNotes(input, r, named);
+  const seats = seatNotes(input, r, named);
   const drop = (n: CamNote) => n.key === 'shapeLeft' || n.key === 'shapeNoReach' || n.key === 'roundLeft' || n.key === 'chamferIgnored' || n.key === 'chamferCorner' || (n.key === 'holeShortAt' && named.has(n.i!)) || (shapes.length > 0 && n.key === 'undercut');
   // The chamfers no straight tool reaches: ignored (the check accepts them, above), named.
   const all = modelShapes(input) ?? [];
@@ -2367,7 +2368,7 @@ function checked(input: CamInput, r: CamResult): CamResult & { check: CamCheck }
   const corners = modelCorners(input)
     .filter((c) => !input.ignoreShapes?.includes(c.i))
     .map((c): CamNote => ({ key: 'chamferCorner', shape: all[c.i].kind, size: shapeSize(all[c.i]), i: c.i, count: c.faces.length, faces: c.faces }));
-  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...chamfers, ...corners], code, check };
+  return { ...r, notes: [...r.notes.filter((n) => !drop(n)), ...shapes, ...rounds, ...seats, ...chamfers, ...corners], code, check };
 }
 
 /**
@@ -2394,6 +2395,49 @@ function roundNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[
       return sum + (e.area * e.r * (Math.tan(th / 2) - th / 2)) / th;
     }, 0);
     return mm3 >= 1 ? [{ key: 'roundLeft', shape: f.kind, size: shapeSize(f), side: f.from.join(' '), mm3: Math.round(mm3), i }] : [];
+  });
+}
+
+/**
+ * A STEP model's counterbores no tool is as wide as, down at their floor: the ring left round the drilled hole, named on
+ * the shape, as the check is blind to one that thin (a difference shows three of its cells thick, 2 mm on a 50 mm part;
+ * four Ø4 seats on Ø3 holes never milled read as a match of 1). From the plan's own moves, each clamping in its frame.
+ */
+function seatNotes(input: CamInput, r: CamResult, named: Set<number>): CamNote[] {
+  const shapes = modelShapes(input);
+  const tris = shapeTrisOf(input);
+  if (!shapes || !tris) return [];
+  const b = bounds(input.tris);
+  // Each one's floor's middle in the model centred on its box (as the clampings lay it), and the side it opens to.
+  const seats = shapes.flatMap((f, i) => {
+    const a = 'XYZ'.indexOf(f.axis ?? '-');
+    const d = SIDES.find((x) => x.name === f.from[0])?.d;
+    if (f.kind !== 'counterbore' || a < 0 || !f.at || !f.d || !f.depth || !d || named.has(i) || input.ignoreShapes?.includes(i)) return [];
+    const along = tris[i].flatMap((t) => [0, 1, 2].map((c) => input.tris[t * 9 + c * 3 + a]));
+    if (!along.length) return [];
+    const c = [0, 1, 2].map((k) => (k === a ? (d[a] > 0 ? Math.min(...along) : Math.max(...along)) : f.at![k > a ? k - 1 : k]) - (b.min[k] + b.max[k]) / 2) as Vec;
+    return [{ f, i, d, c, R: f.d / 2, depth: f.depth, wide: 0 }];
+  });
+  for (const s of r.setups) {
+    const here = seats.filter((x) => apply(s.R, x.d)[2] > 0.999).map((x) => ({ x, p: apply(s.R, x.c).map((v, k) => v + s.t[k]) }));
+    if (!here.length) continue;
+    for (const op of s.ops) {
+      const rad = profileOf(op.tool);
+      if (!rad) continue;
+      // A tool inside one, its tip at the floor or under it (the hole's drill): how wide it is at the counterbore's top.
+      feedPoints(op.lines, (px, py, pz) => {
+        for (const { x, p } of here) {
+          const off = Math.hypot(px - p[0], py - p[1]);
+          if (pz < p[2] + 0.05 && off < x.R) x.wide = Math.max(x.wide, off + rad(p[2] + x.depth - pz));
+        }
+      });
+    }
+  }
+  // The operator's side stock stays on its wall on purpose.
+  const short = 0.06 + (input.sideStock ?? 0);
+  return seats.flatMap(({ f, i, R, depth, wide }): CamNote[] => {
+    const mm3 = wide < R - short ? Math.PI * (R * R - wide * wide) * depth : 0;
+    return mm3 >= 1 ? [{ key: 'shapeLeft', shape: f.kind, size: shapeSize(f), side: f.from.join(' '), mm3: Math.round(mm3), i }] : [];
   });
 }
 
@@ -3512,6 +3556,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // solid here down through their bottom, so no mill
     // goes down one to what lies under it (an end mill of the hole's Ø would drill it, and take the levels under it).
     const otherSide = new Set<Hole>();
+    // The counterbores left to the milling (below): exact circles in stock no clamping before cut.
+    const seats: Hole[] = [];
     // You: a hole with a bigger one round it (a counterbore) is made in the same clamping as that one. One opening
     // in the opposite face, on its axis, down to where this hole ends: both are made from there, never one from
     // either side after a turn (they would not meet on one axis).
@@ -3554,11 +3600,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // in the model under where the reader ended it (a cross hole or a drawn thread splits it; Pf2990f37, P242c06c0,
       // P5295c45b) goes on as one hole: through the part's bottom, drilled through (the through hole's limits over a
       // parallel and the vise floor kept); else to where the model closes, found to 0.02 mm, its point there if drawn.
-      if (!h.through && !seat && !pointed && h.bottom > -H + 0.3) {
-        const open = (z: number) => {
-          const s = slice(P, z);
-          return [[0, 0], [0.9, 0], [0, 0.9], [-0.9, 0], [0, -0.9]].every(([dx, dy]) => inside(s, [h.c[0] + dx * h.r, h.c[1] + dy * h.r]) === 0);
-        };
+      const open = (z: number) => {
+        const s = slice(P, z);
+        return [[0, 0], [0.9, 0], [0, 0.9], [-0.9, 0], [0, -0.9]].every(([dx, dy]) => inside(s, [h.c[0] + dx * h.r, h.c[1] + dy * h.r]) === 0);
+      };
+      // A through hole whose rim in the far face is chamfered: its wall ends at the chamfer, 0.3 mm or less over the
+      // bottom, where the walk below has no room to look (it was drilled that much short and "flattened"). Open half way
+      // from there to the bottom, it goes on through like any other; a floor that thin stays one.
+      if (!h.through && !seat && !pointed && (h.bottom > -H + 0.3 || open((h.bottom - H) / 2))) {
         let z = h.bottom - 0.25;
         while (z > -H + 0.05 && open(z)) z -= 0.5;
         // Through. Over a jaw: where it leaves the part (beside a step it can be over the stock's bottom), not that bottom.
@@ -3591,7 +3640,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const millsIt = mills.length > 0 && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
       // You: a counterbore is made by an end mill after its smaller hole is drilled, never by a drill of its Ø (whose
       // point the mill then had to flatten): left to the milling, no drill listed for it.
-      if (seat && millsIt) continue;
+      if (seat && millsIt) {
+        seats.push(h);
+        continue;
+      }
       const exact = drillFor(h, h.top - depth);
       const stand = exact || millsIt ? undefined : drills.filter((x) => x.length >= reachTo(h.top - depth) && x.diameter < h.r * 2 && x.diameter >= h.r * 2 * 0.8).sort((p, q) => q.diameter - p.diameter)[0];
       const d = exact ?? stand;
@@ -3631,7 +3683,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
         }
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed ? { flat: true } : {}) });
+        // A hole drilled on across a cavity (above) ends on the cavity's far wall, in open room: no wall of its own round
+        // the drill's point, so no floor of its own to flatten (a mill then "flattened" it in air). Any other hole has
+        // its wall just over where it ends, somewhere round it (an open hole too); and a relief groove round a bore's
+        // floor is no room: the part stands all round it a hole's width out, the drill's cone on that floor is the bore's.
+        const end = slice(P, h.bottom + 0.1 * h.r);
+        const solidAt = (d: number) => [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => inside(end, [h.c[0] + d * Math.cos((i * Math.PI) / 4), h.c[1] + d * Math.sin((i * Math.PI) / 4)]) !== 0).length;
+        const walled = solidAt(h.r + 0.05) > 0 || solidAt(2 * h.r) === 8;
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && walled ? { flat: true } : {}) });
         keepHoles.push(h);
         drilled.set(k, rest);
       } else {
@@ -4002,6 +4061,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // A hole drilled here is no mill's work either (a Ø3 picked for a drilled Ø3.3 hole would then mill the whole level):
       // its drill's own circle, no more (the 0.15 mm above is the rings' margin, not stock the drill took).
       const drilledOut: Region = drilledHere.filter((d) => d.done <= z + 0.05).map((d) => circle(d.h.c, d.tool.diameter / 2));
+      // A later clamping's todo stops `skin` short of the part (the grid's own skin, 0.4 mm and more): a counterbore's
+      // ring round its drilled hole thinner than that (Ø4 on a Ø3 hole, 0.5 mm) was gone, no mill came for it, and the
+      // check's coarser grid saw nothing missing. A counterbore's own disc is real stock, as in the first clamping.
+      const seated: Region = left.skin ? seats.filter((h) => h.bottom < z + 0.001 && h.top > z + 0.001).map((h) => circle(h.c, h.r)) : [];
+      if (seated.length) todo = union(todo, difference(intersection(seated, left.at(z, levelTop)), keep));
       todo = opened(drilledOut.length ? difference(todo, drilledOut) : todo);
       // What the tool keeps off: the part, and below the jaw tops the jaws and the stop where the part above reaches over them.
       const over = () => inside && jaws.length > 0 && area(intersection(keep, pastJaws)) > 0.01;
@@ -4867,6 +4931,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // grid, which never quite agree with them.
     const e = Math.max(...g.step, ...rs);
     const thinWalls = [...walls, ...corners].map((w) => ({ ...w, region: offset(w.region, e) }));
+    // The model on the simulation's own, finer grid (made when a cell is left at all).
+    let own: Uint8Array | undefined;
     for (let i = 0; i < occ.length; i++) {
       if (near[i]) continue;
       const ix = i % rn[0];
@@ -4876,7 +4942,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const q = apply(R1, p0);
       const c = [0, 1, 2].map((k) => Math.floor((q[k] + t1[k] - g.origin[k]) / g.step[k]));
       if (c.some((v, k) => v < 0 || v >= g.n[k])) continue;
-      if (g.removed[c[2] * g.n[0] * g.n[1] + c[1] * g.n[0] + c[0]] !== KEPT) continue;
+      const at = c[2] * g.n[0] * g.n[1] + c[1] * g.n[0] + c[0];
+      if (g.removed[at] !== KEPT) continue;
+      // The part's own, where these cells miss it: a wall thinner than one (a seal cage's rim, 0.25 mm between two rows
+      // of 0.3 mm cells) is in no cell of `occ`; it was taken for stock left and got a side clamping, whose cuts into it
+      // A061 then lifted (two clampings, 4,850 lines that cut nothing).
+      if ((own ??= voxelize(tris, R1, t1, g))[at]) continue;
       const inWall = thinWalls.some((w) => {
         const p = apply(w.R, p0);
         const z = p[2] + w.t[2];

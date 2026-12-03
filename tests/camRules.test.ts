@@ -393,6 +393,80 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(inner.length).toBeGreaterThan(0);
     for (const o of inner) expect(reach(o)[0]).toBeGreaterThan(-15);
   }, 600_000);
+
+  it.each(['ALU', 'POM'])('mills a counterbore 0.5 mm wider than its drilled hole in a side clamping: its ring is under the grid’s skin (%s)', async (material) => {
+    const r = await plan('rule-side-seat', { material });
+    sound(r);
+    // The Y- clamping (the hole's axis at X0 Y0, its face at Z0): the Ø3 hole drilled, then an end mill at the seat's
+    // floor, 0.5 down, its edge on the Ø4 wall (no mill came: the ring had vanished in the stock grid's skin).
+    const ops = r.setups.find((s) => s.side === 'Y-')!.ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 3);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    const edge = (o: (typeof ops)[number]) => {
+      let far = 0;
+      feedPoints(o.lines, (x, y, z) => {
+        if (Math.abs(z + 0.5) < 0.01) far = Math.max(far, Math.hypot(x, y) + o.tool.diameter / 2);
+      });
+      return far;
+    };
+    const seat = ops.findIndex((o) => o.kind === 'pocket' && Math.abs(edge(o) - 2) < 0.03);
+    expect(seat).toBeGreaterThan(drill);
+  }, 600_000);
+
+  it('names a counterbore no mill reached, where the check’s grid sees nothing missing', async () => {
+    const r = await plan('rule-side-seat');
+    expect(r.notes.filter((n) => n.key === 'shapeLeft')).toEqual([]);
+    const seat = r.setups.find((s) => s.side === 'Y-')!.ops.find((o) => o.kind === 'pocket')!;
+    // Its mill removed by the operator: the ring left round the Ø3 hole, π (2² - 1.5²) 0.5 = 2.7 mm³, is thinner than a
+    // cell of the check (no piece left, a match of 1): named on the shape all the same.
+    const less = await plan('rule-side-seat', { skip: [seat.key!] });
+    expect(less.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
+    expect(less.notes.filter((n) => n.key === 'shapeLeft').map((n) => ({ shape: n.shape, size: n.size, side: n.side, mm3: n.mm3 }))).toEqual([{ shape: 'counterbore', size: 'Ø4 × 0.5', side: 'Y-', mm3: 3 }]);
+  }, 600_000);
+
+  it('drills a hole through a wall on to the floor of the cavity under it and flattens nothing there', async () => {
+    const r = await plan('rule-hole-into-cavity', { material: 'ALU' });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    // Drilled on across the cavity to where the model closes, 14 under the top, as before (A023).
+    expect(drill).toBeGreaterThanOrEqual(0);
+    expect(reach(ops[drill])[2]).toBeCloseTo(-14, 1);
+    // Round the drill's point there is only the cavity: no floor of the hole's own (a Ø3 mill "flattened" it, in air).
+    expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
+  }, 600_000);
+
+  it('still flattens a bore whose floor has a relief groove round it: the groove is no cavity', async () => {
+    const r = await plan('rule-groove-bore', { material: 'ALU' });
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    // Round the drill's point is the groove, Ø6, and the part all round that: the cone on the floor, 8 down, is the bore's.
+    expect(reach(ops[drill])[2]).toBeCloseTo(-8, 2);
+    const flat = ops.findIndex((o) => o.purpose === 'flatten');
+    expect(flat).toBeGreaterThan(drill);
+    expect(reach(ops[flat])[2]).toBeCloseTo(-8, 2);
+  }, 600_000);
+
+  it('drills a through hole whose rim in the far face is chamfered through, not short by the chamfer and flattened', async () => {
+    const r = await plan('rule-far-chamfer-hole', { material: 'ALU' });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    // The part is 12 thick, the hole's wall ends 0.2 over its bottom (it was drilled to 11.8): the drill's point past it.
+    expect(reach(ops[drill])[2]).toBeLessThan(-12.5);
+    expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
+  }, 600_000);
+
+  it('takes a rim thinner than the samples it chooses its sides on for the part, not for stock left: no side clamping', async () => {
+    const r = await plan('rule-thin-rim', { material: 'ALU' });
+    // The rim's long walls (0.25 mm) lie between two rows of the 0.35 mm samples: they read as stock left on the Y sides, a
+    // third clamping came to mill them away, and the exact check lifted its cuts off the part (1,055 lines for nothing).
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.notes.filter((n) => n.key === 'cutInto')).toEqual([]);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+    expect(gougeOf(r.check)).toBe(0);
+  }, 600_000);
 });
 
 /*
