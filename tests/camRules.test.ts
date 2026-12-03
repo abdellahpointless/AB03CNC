@@ -409,7 +409,7 @@ describe('planner rules (the 27-part study, 2026-12-03): drilled holes', () => {
     expect(drill).toBeGreaterThanOrEqual(0);
     // The Ø8 alone makes the slot: it was kept off the hole's whole circle, and a Ø2 then ran 850 lines in the two corners
     // between that circle and the wall. With the Ø8 no end mill fits into the half of the hole in the wall (A023).
-    const inSlot = ops.filter((o) => o.kind === 'pocket' && o.purpose !== 'outline');
+    const inSlot = ops.filter((o) => o.kind === 'pocket' && o.tool.diameter < 20);
     expect(inSlot.map((o) => o.tool.diameter)).toEqual([8]);
     expect(ops.indexOf(inSlot[0])).toBeGreaterThan(drill);
     // Its pass along that wall, 4 mm off it, crosses the hole's mouth in straight moves (it swung 2.5 mm out round the hole).
