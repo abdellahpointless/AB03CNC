@@ -6,6 +6,7 @@ import { JAW } from './clamp';
 import { camProgram, editProgram, forgetPlans, goodPlan, gougeOf, holdTries, opSegments, shapeEditsOf, withHold, type CamInput, type LiveEvent, type Purpose, type Zone } from './program';
 import { rememberCarves } from '../stockSim';
 import type { OpEdit } from './opEdit';
+import { partsShown } from './opParts';
 import type { CamNote, Coolant, Need } from './tools';
 import type { Contact, SetupCheck } from './physics';
 import { layouts, type Layout } from './layouts';
@@ -176,6 +177,13 @@ export interface CamSummary {
       orderLocked?: number;
       /** A drill's holes not of its own Ø: the Ø drawn and the drill's (mm), said in yellow on its tool. */
       sizes?: { d: number; used: number }[];
+      /**
+       * You (2026-12-03): its toolpaths as made, where it has more than one (opParts.ts), in their order: each one's X/Y
+       * box (x0, y0, x1, y1) and Z range as made (setup frame), its time now (s), and where its moves are in `code` now
+       * (the first and last line, from 0, of each stretch; none: deleted by hand). Absent: one toolpath, or not told
+       * apart for certain (then none is offered).
+       */
+      parts?: { box: number[]; z: number[]; seconds: number; lines: [number, number][] }[];
     }[];
     /** Where precision matters (setup frame): the contour, thin walls, engraving. */
     zones: Zone[];
@@ -266,7 +274,7 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
     try {
       // Always from the program as made: the edits are the whole set the page has now.
       const r = editProgram(e.data.toolDb ? { ...last.input, toolDb: e.data.toolDb } : last.input, last.r, e.data.edits, e.data.order);
-      return post({ type: 'edited', result: summaryOf(r, last.input) });
+      return post({ type: 'edited', result: summaryOf(r, last.input, { made: last.r, edits: e.data.edits }) });
     } catch (err) {
       console.error(err);
       return post({ type: 'error', error: 'failed' });
@@ -327,20 +335,21 @@ self.onmessage = async (e: MessageEvent<CamRequest | PrepareRequest | EditReques
 
 /**
  * Each operation's time in its program: its moves (the program writes an operation as one run of
- * moves under its "(TOOLPATH name)" line) and the tool change that starts it. Key: setup|operation.
+ * moves under its "(TOOLPATH name)" line) and the tool change that starts it; and which moves they are (from..to).
+ * Key: setup|operation.
  */
-function opSeconds(tp: ReturnType<typeof parseToolpath>, code: string, setups: { ops: { name: string; tool: { number: number; code: string } }[] }[], toolChange: number): Map<string, number> {
+function opSeconds(tp: ReturnType<typeof parseToolpath>, code: string, setups: { ops: { name: string; tool: { number: number; code: string } }[] }[], toolChange: number): Map<string, { seconds: number; from: number; to: number }> {
   // A run is a TOOLPATH section: two of one name in a row (the same tool's two operations joined) are two (hunt R2A-10).
   const starts = code.split('\n').flatMap((l, i) => (/\(TOOLPATH\b/i.test(l) ? [i] : []));
-  const runs: { setup: number; op: string; seconds: number; section: number }[] = [];
+  const runs: { setup: number; op: string; seconds: number; section: number; from: number; to: number }[] = [];
   let section = 0;
-  for (const m of tp.moves) {
+  for (const [n, m] of tp.moves.entries()) {
     while (section < starts.length && starts[section] <= m.line) section++;
     const last = runs[runs.length - 1];
-    if (last && last.setup === m.setup && last.op === (m.op ?? '') && last.section === section) last.seconds += m.seconds;
-    else runs.push({ setup: m.setup, op: m.op ?? '', seconds: m.seconds, section });
+    if (last && last.setup === m.setup && last.op === (m.op ?? '') && last.section === section) [last.seconds, last.to] = [last.seconds + m.seconds, n];
+    else runs.push({ setup: m.setup, op: m.op ?? '', seconds: m.seconds, section, from: n, to: n });
   }
-  const out = new Map<string, number>();
+  const out = new Map<string, { seconds: number; from: number; to: number }>();
   setups.forEach((s, i) => {
     let at = 0;
     s.ops.forEach((o, k) => {
@@ -350,7 +359,7 @@ function opSeconds(tp: ReturnType<typeof parseToolpath>, code: string, setups: {
       // Joined to the same tool's operation before it: no tool change of its own.
       const prev = s.ops[k - 1]?.tool;
       const joined = prev && prev.number === o.tool.number && prev.code === o.tool.code;
-      out.set(`${i}|${k}`, Math.round(runs[j].seconds + (joined ? 0 : toolChange)));
+      out.set(`${i}|${k}`, { seconds: Math.round(runs[j].seconds + (joined ? 0 : toolChange)), from: runs[j].from, to: runs[j].to });
     });
   });
   return out;
@@ -414,10 +423,22 @@ async function prepare(model: { name: string; bytes: Uint8Array }) {
   }
 }
 
-/** The page's view of a program (what the worker keeps is the whole plan, for edits). */
-function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'model'>): CamSummary {
+/**
+ * The page's view of a program (what the worker keeps is the whole plan, for edits).
+ * hand: a program changed by hand, the plan as made and the changes (an operation's toolpaths are counted as made).
+ */
+function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'model'>, hand?: { made: ReturnType<typeof camProgram>; edits: Record<string, OpEdit> }): CamSummary {
   const tp = parseToolpath(r.code, input.speeds ?? speedsFor(input.brand));
   const secondsOf = opSeconds(tp, r.code, r.setups, (input.speeds ?? speedsFor(input.brand)).toolChange);
+  const keyOf = (side: string, o: { key?: string; name: string; tool: { code: string } }, k: number) => o.key ?? `${side}|${o.name}|${o.tool.code}|${k}`;
+  const madeOps = new Map((hand?.made ?? r).setups.flatMap((s) => s.ops.map((o, k) => [keyOf(s.side, o, k), o] as const)));
+  // An operation's toolpaths (as made) and where each is in this program, or nothing (opParts.ts: partsShown).
+  const partsOf = (key: string, lines: string[], run: { from: number; to: number } | undefined) => {
+    const was = madeOps.get(key);
+    const parts = was && run && partsShown(was.lines, was.tool.diameter, hand?.edits[key]?.offParts ?? [], lines, tp.moves.slice(run.from, run.to + 1));
+    const mm = (v: number) => Math.round(v * 1000) / 1000;
+    return parts ? { parts: parts.map((p) => ({ box: p.box.map(mm), z: p.z.map(mm), seconds: Math.round(p.seconds), lines: p.lines })) } : {};
+  };
   return {
     code: r.code,
     match: r.check.match,
@@ -457,8 +478,8 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
       box: s.box,
       contact: s.contact,
       ops: s.ops.map((o, k) => ({
-        key: o.key ?? `${s.side}|${o.name}|${o.tool.code}|${k}`,
-        seconds: secondsOf.get(`${i}|${k}`) ?? 0,
+        key: keyOf(s.side, o, k),
+        seconds: secondsOf.get(`${i}|${k}`)?.seconds ?? 0,
         name: o.name,
         purpose: o.purpose,
         tool: o.tool.number,
@@ -480,6 +501,7 @@ function summaryOf(r: ReturnType<typeof camProgram>, input: Omit<CamRequest, 'mo
         ...(o.cut.fast ? { fast: true } : {}),
         orderLocked: o.orderLocked,
         sizes: o.sizes,
+        ...partsOf(keyOf(s.side, o, k), o.lines, secondsOf.get(`${i}|${k}`)),
       })),
     })),
   };

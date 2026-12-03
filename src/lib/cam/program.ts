@@ -28,6 +28,7 @@ import { checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, mill
 import { PROGRAM_MARK } from '../programMark';
 import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, stepHeight, TOP_MIN, underNeed, underStock } from './clamp';
 import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from './opEdit';
+import { withoutParts } from './opParts';
 
 /*
  * CAM AI: a program for a part from its 3D model, for one machine and its tools.
@@ -2185,7 +2186,18 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
       touched = true;
       // Deleted: out of the program (the post writes a tool change only for a tool with operations left).
       if (e.off) return [];
-      const lines = editOpLines(op.lines, e);
+      // You (2026-12-03): some of its toolpaths deleted, first, on its lines as made (the numbers are theirs); every one
+      // of them is the operation deleted. A number it does not have, or lines that cannot be taken out for certain: refused.
+      let made = op.lines;
+      if (e.offParts?.length) {
+        try {
+          made = withoutParts(op.lines, op.tool.diameter, e.offParts);
+        } catch {
+          throw new Error('An edit by hand out of range.');
+        }
+        if (!made.length) return [];
+      }
+      const lines = editOpLines(made, e);
       // Its last pass that much deeper: what the vise check loads it with.
       const moved = { ...op, lines, cut: { ...op.cut, ap: op.cut.ap + Math.max(0, e.deeper ?? 0) } };
       const pick = e.tool?.code ? shopTool(e.tool.code) : null;

@@ -331,6 +331,10 @@ export function ToolCard({
   opEdits = {},
   checking = false,
   onOpEdit,
+  part = null,
+  onPart,
+  onPartPick,
+  onPartShow,
 }: {
   /** Beside its name: the inspector's own button (fold it away). */
   aside?: ReactNode;
@@ -363,6 +367,15 @@ export function ToolCard({
   opEdits?: Record<string, OpEdit>;
   checking?: boolean;
   onOpEdit?: (key: string, e: OpEdit | null) => void;
+  /**
+   * You (2026-12-03): an operation's toolpaths, where it has more than one (Op.parts), each removed alone or put back
+   * (opEdits' offParts). part: the one picked (the view shows it bright); onPartPick: picking one, or putting the pick
+   * away; onPartShow: the one pointed at or focused, shown in the view meanwhile.
+   */
+  part?: { key: string; part: number } | null;
+  onPart?: (op: Op, part: number, off: boolean) => void;
+  onPartPick?: (pick: { key: string; part: number } | null) => void;
+  onPartShow?: (show: { key: string; part: number } | null) => void;
 }) {
   const { t } = useTranslation(['cam', 'remapper', 'common']);
   const [asking, setAsking] = useState(ask);
@@ -465,7 +478,41 @@ export function ToolCard({
               >
                 {gone ? <RotateCcw size={15} aria-hidden /> : <Trash2 size={15} aria-hidden />}
               </button>
-              {on && onOpEdit && !gone && <OpEditor key={o.key} was={opEdits[o.key]} d={o.diameter} l={o.length} busy={busy || checking} onApply={(e) => onOpEdit(o.key, e)} />}
+              {on && onOpEdit && !gone && <OpEditor key={o.key} was={moveOf(opEdits[o.key])} d={o.diameter} l={o.length} busy={busy || checking} onApply={(e) => onOpEdit(o.key, e)} />}
+              {/* Its toolpaths (you, 2026-12-03): one removed without the others; a removed one stays, crossed out. */}
+              {onPart && !gone && o.parts && o.parts.length > 1 && (() => {
+                const off = opEdits[o.key]?.offParts ?? [];
+                const name = t(`camAi.purpose.${o.purpose}`);
+                return (
+                  <ul className="w-full pl-4 pr-0 pb-1 space-y-0.5 max-h-56 overflow-y-auto" aria-label={t('camAi.paths.list', { name })}>
+                    {o.parts.map((x, n) => {
+                      const out = off.includes(n);
+                      const picked = part?.key === o.key && part.part === n;
+                      // The last one left goes with the operation (its own Remove), never alone.
+                      const last = !out && off.length >= o.parts!.length - 1;
+                      const show = (v: boolean) => !out && onPartShow?.(v ? { key: o.key, part: n } : null);
+                      return (
+                        <li key={n} className={`flex items-center gap-1 rounded-[8px] ${picked ? 'bg-[var(--accent-primary)]/12' : 'hover:bg-[rgba(var(--ov),0.06)]'}`} onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
+                          <button type="button" disabled={out} onClick={() => onPartPick?.(picked ? null : { key: o.key, part: n })} onFocus={() => show(true)} onBlur={() => show(false)} aria-pressed={picked} title={out ? undefined : t('camAi.paths.pick', { n: n + 1 })} className="no-glass flex-1 min-w-0 text-left px-2 py-1 min-h-11 disabled:cursor-default">
+                            <span className={`block text-xs ${out ? 'line-through text-[var(--text-secondary)]' : 'text-[var(--text-primary)]'}`}>{t('camAi.paths.one', { n: n + 1 })}</span>
+                            {!out && x.seconds > 0 && <span className="block text-xs text-[var(--text-secondary)] tabular-nums">{fmtTime(x.seconds)}</span>}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onPart(o, n, !out)}
+                            disabled={busy || checking || last}
+                            aria-label={t(out ? 'camAi.paths.back' : 'camAi.paths.remove', { n: n + 1 })}
+                            title={last ? t('camAi.paths.last') : t(out ? 'camAi.paths.back' : 'camAi.paths.remove', { n: n + 1 })}
+                            className="no-glass shrink-0 grid place-items-center w-9 h-9 rounded-[6px] text-[var(--text-secondary)] hover:bg-[rgba(var(--ov),0.08)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                          >
+                            {out ? <RotateCcw size={15} aria-hidden /> : <Trash2 size={15} aria-hidden />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
             </li>
           );
         })}
@@ -627,6 +674,13 @@ export function ViseView({ setup }: { setup: Setup }) {
       </g>
     </svg>
   );
+}
+
+/** An operation's change by hand without its toolpaths off (they are listed apart, each with its own Put back). */
+function moveOf(e: OpEdit | undefined): OpEdit | undefined {
+  if (!e?.offParts) return e;
+  const { offParts: _, ...rest } = e;
+  return Object.keys(rest).length ? rest : undefined;
 }
 
 /**

@@ -120,8 +120,12 @@ interface Props {
   showAll?: boolean;
   /** The part's outer walls only (holes, pockets, tunnels closed), as it is at the instant shown (item 2). */
   hull?: boolean;
-  /** A tool's path hovered (lit in its colour) and clicked: that tool. */
-  onPickTool?: (tool: number) => void;
+  /** A tool's path hovered (lit in its colour) and clicked: that tool, and the program line (from 0) of the move under the pointer. */
+  onPickTool?: (tool: number, line: number) => void;
+  /** A click (not a drag) on no path at all, while paths can be picked. */
+  onPickNone?: () => void;
+  /** Program lines (first and last of each stretch) whose cuts are drawn bright, the other paths dimmed: one toolpath of an operation picked. */
+  litLines?: readonly (readonly [number, number])[] | null;
   /**
    * You (2026-12-01): picking where the part rests on the parallels. The face under the pointer lights up (restFace: the
    * face itself when it looks down, else where the material under the point ends, all of that face over the part); a
@@ -537,6 +541,10 @@ interface Api {
   setupObjects: THREE.Object3D[];
   /** The tool whose path the ray passes nearest (within `near` mm), lit; null: none (and the light off). */
   pickPath: ((ray: THREE.Raycaster | null, near: number) => number | null) | null;
+  /** The program line of the move pickPath last found. */
+  pickLine: number;
+  /** The cuts of these program lines bright, the rest dimmed (null: none). */
+  litPart: ((lines: readonly (readonly [number, number])[] | null) => void) | null;
   stockFill: THREE.Object3D | null;
   anim: ((now: number) => boolean) | null;
   /** The vise's moving jaw: open = 0 (closed) .. 1 (open). */
@@ -580,7 +588,7 @@ interface Api {
 /** Most pixels one frame draws: what the earlier, smaller window drew on a 1080p screen (about 980 x 800 at 1.5x). */
 const MAX_PIXELS = 1_800_000;
 
-export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onTurn, hull = false, turnAlways = false, offAxisLight = false, restPick = null }: Props) {
+export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onPickNone, litLines = null, onTurn, hull = false, turnAlways = false, offAxisLight = false, restPick = null }: Props) {
   const modelViewRef = useRef(modelView);
   modelViewRef.current = modelView;
   const diffsRef = useRef(diffs);
@@ -619,6 +627,10 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
   hullRef.current = hull;
   const onPickToolRef = useRef(onPickTool);
   onPickToolRef.current = onPickTool;
+  const onPickNoneRef = useRef(onPickNone);
+  onPickNoneRef.current = onPickNone;
+  const litLinesRef = useRef(litLines);
+  litLinesRef.current = litLines;
   const restPickRef = useRef(restPick);
   restPickRef.current = restPick;
   const onTurnRef = useRef(onTurn);
@@ -736,6 +748,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       progress: () => undefined,
       setupObjects: [],
       pickPath: null,
+      pickLine: -1,
+      litPart: null,
       stockFill: null,
       anim: null,
       jaw: null,
@@ -809,9 +823,11 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     const release = (e: PointerEvent) => {
       const click = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4;
       down = null;
-      if (!click) return;
+      // Not while measuring or picking a rest: those clicks are theirs.
+      if (!click || !api.current?.pickPath || !onPickToolRef.current || measureOn.current || restPickRef.current) return;
       const t = at(e);
-      if (t !== null) onPickToolRef.current?.(t);
+      if (t !== null) onPickToolRef.current(t, api.current.pickLine);
+      else onPickNoneRef.current?.();
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerdown', press);
@@ -824,6 +840,12 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       el.removeEventListener('pointerleave', off);
     };
   }, []);
+
+  // The toolpath picked, as the page changes it (the setup's scene lights it itself when it is built again).
+  useEffect(() => {
+    api.current?.litPart?.(litLines);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [litLines && JSON.stringify(litLines)]);
 
   // Where the part rests on the parallels (restPick): the face under the pointer lit, a click (not a drag) picks it.
   const resting = !!restPick;
@@ -1287,10 +1309,40 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       if (tool !== null) {
         litGeo.setDrawRange(feedStart[runFrom[k]], feedEnd(runTo[k]) - feedStart[runFrom[k]]);
         litMat.color.set(colorOf(tool));
+        a.pickLine = moves[k].line;
       }
       a.invalidate();
       return tool;
     };
+    // One toolpath of an operation picked (you, 2026-12-03): its cuts bright over everything, the other paths dimmed.
+    // Its trips can lie apart in the program (two regions cut level by level), so it has points of its own.
+    const partMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthTest: false });
+    const part = new THREE.LineSegments(new THREE.BufferGeometry(), partMat);
+    part.renderOrder = 9;
+    part.frustumCulled = false;
+    part.visible = false;
+    part.userData.has = false;
+    world.add(part);
+    a.litPart = (lines) => {
+      const pos: number[] = [];
+      let tool: number | null = null;
+      if (lines?.length)
+        moves.forEach((m, n) => {
+          if (m.kind === 'rapid' || !lines.some(([from, to]) => m.line >= from && m.line <= to)) return;
+          tool = m.tool;
+          for (let i = feedStart[n] * 3; i < feedEnd(n) * 3; i++) pos.push(feedPos[i]);
+        });
+      part.geometry.dispose();
+      part.geometry = new THREE.BufferGeometry();
+      part.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      part.visible = part.userData.has = pos.length > 0;
+      if (part.visible) partMat.color.set(colorOf(tool));
+      (feeds.material as THREE.LineBasicMaterial).opacity = part.visible ? 0.25 : 0.85;
+      // The tool's run under the pointer too, or the picked one would not stand out from it.
+      litMat.opacity = part.visible ? 0.3 : 1;
+      a.invalidate();
+    };
+    a.litPart(litLinesRef.current);
     const rapidGeo = new THREE.BufferGeometry();
     rapidGeo.setAttribute('position', new THREE.Float32BufferAttribute(rapidPos, 3));
     const rapids = new THREE.LineSegments(rapidGeo, new THREE.LineDashedMaterial({ color: 0x7f8ba0, dashSize: 2, gapSize: 2, transparent: true, opacity: 0.5 }));
@@ -1304,7 +1356,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     trail.frustumCulled = false;
     trail.visible = false;
     world.add(trail);
-    a.setupObjects.push(ghost, feeds, rapids, trail);
+    a.setupObjects.push(ghost, feeds, rapids, trail, part);
 
     // Fixture and the outline of the part.
     const stockGroup = new THREE.Group();

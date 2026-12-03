@@ -322,7 +322,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // left out; a typed cutting value or an operation removed is shown only while it is still pending.
   // now: in the program shown already (checked again); the others wait for Make again.
   // sideStock: the side stock the program shown was made with (one change for it, however many keys are typed).
-  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string; hold?: true };
+  // part: one toolpath of an operation deleted (its key and number): off the list again when it is put back.
+  type Change = { id: number; label: string; undo?: () => void; swap?: { exclude: string; prefer: string }; skip?: Record<string, string>; cuts?: string; removed?: string; now?: true; sideStock?: number; jawGap?: number; shape?: string; hold?: true; part?: string };
   const [changes, setChanges] = useState<Change[]>([]);
   const changeId = useRef(0);
   // The later clampings' turns the program shown was made with (the panel's "until it is made again").
@@ -1142,6 +1143,35 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   useEffect(() => {
     if (focusTool) setSimFocus(focusTool);
   }, [focusTool]);
+  // You (2026-12-03): one toolpath of an operation picked (a click on it in the simulation, or in its tool's list), by
+  // the operation's key and the toolpath's number as made; and the one pointed at in the list, shown bright meanwhile.
+  const [partPick, setPartPick] = useState<{ key: string; part: number } | null>(null);
+  const [partShow, setPartShow] = useState<{ key: string; part: number } | null>(null);
+  // What it is in the program shown (null: not in it, or deleted): its clamping, its operation, its lines there, and
+  // how many of the operation's toolpaths are still in the program.
+  const partOf = (p: { key: string; part: number } | null) => {
+    for (const [i, st] of (p && result ? result.setups : []).entries()) {
+      const o = st.ops.find((x) => x.key === p!.key);
+      const lines = o?.parts?.[p!.part]?.lines;
+      if (o && lines?.length) return { i, o, n: p!.part, lines, left: o.parts!.filter((x) => x.lines.length).length };
+    }
+    return null;
+  };
+  const partPicked = partOf(partPick);
+  // Another program (made again, or changed by hand): its toolpaths are counted anew, the pick goes.
+  useEffect(() => {
+    setPartPick(null);
+    setPartShow(null);
+  }, [result?.code]);
+  // Escape puts the pick away (not under an open menu or dialog, nor under the batch screen).
+  useEffect(() => {
+    if (!partPick || batchOpen || (inBatch && !inBatch.shown)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role=dialog],[role=menu],[data-radix-popper-content-wrapper]')) setPartPick(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [partPick, batchOpen, inBatch?.shown]);
   // [ and ] fold the tool list and the inspector away (never while typing).
   useEffect(() => {
     // Only the page shown: the batch screen over this one, or a batch part not shown, leaves the panels alone.
@@ -1530,6 +1560,29 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     sentEdits.current.push({ edits: next, order, id: changeId.current });
     worker.current?.postMessage({ type: 'edit', edits: next, order, toolDb: toolDbRef.current.db });
   };
+  // You (2026-12-03): one toolpath of an operation deleted, or put back: its lines alone out of the program as made
+  // (offParts), checked again like every change by hand; the bar lists it, with Undo.
+  // The edits as they are now with that one toolpath off or back, nothing else of them touched: Undo and Put back are
+  // two ways to bring one back, and neither may delete again what the other restored (a snapshot would).
+  const withPart = (key: string, part: number, off: boolean) => {
+    const now = editsRef.current;
+    const list = [...(now[key]?.offParts ?? []).filter((n) => n !== part), ...(off ? [part] : [])].sort((a, b) => a - b);
+    const e: OpEdit = { ...now[key], offParts: list };
+    if (!list.length) delete e.offParts;
+    const next = { ...now };
+    if (Object.keys(e).length) next[key] = e;
+    else delete next[key];
+    return next;
+  };
+  const setPartOff = (key: string, part: number, off: boolean) => {
+    const i = result?.setups.findIndex((st) => st.ops.some((o) => o.key === key)) ?? -1;
+    const o = result?.setups[i]?.ops.find((x) => x.key === key);
+    if (!o) return;
+    applyEdits(withPart(key, part, off), key);
+    const tag = `${key}#${part}`;
+    if (off) addChange({ now: true, part: tag, label: t('camAi.bar.pathDeleted', { n: part + 1, tool: o.tool, clamp: i + 1 }), undo: () => applyEdits(withPart(key, part, false), key) });
+    else setChanges((l) => l.filter((c) => c.part !== tag));
+  };
   // The browser's setups: the two picked ones before a program, the program's after.
   const setupNodes = result ? result.setups.map((s, i) => ({ i, side: s.side })) : chosen ? [{ i: 0, side: chosen.side }, ...(locked1 ? [{ i: 1, side: side2 }] : [])] : [];
   const paths =
@@ -1886,7 +1939,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     onOpEdit={(key, e) => {
                       const was = opEdits;
                       const next = { ...opEdits };
-                      if (e) next[key] = e;
+                      // Its toolpaths deleted stay deleted, whatever is applied or undone here (they are their own change).
+                      const offParts = opEdits[key]?.offParts;
+                      if (e || offParts) next[key] = { ...e, ...(offParts ? { offParts } : {}) };
                       else delete next[key];
                       applyEdits(next, key);
                       addChange({ now: true, label: t('camAi.bar.edited'), undo: () => applyEdits(was, key) });
@@ -1944,6 +1999,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                             }),
                         });
                     }}
+                    part={partPick}
+                    onPart={(o, n, off) => setPartOff(o.key, n, off)}
+                    onPartPick={setPartPick}
+                    onPartShow={setPartShow}
                     removing={skipDraft}
                     onRemove={toggleOp}
                     gone={Object.entries(gone)
@@ -2659,10 +2718,26 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     pieces={result.pieces}
                     marked={shapeTris}
                     focus={simFocus}
-                    onPickTool={(i, tool) => {
-                      const op = result.setups[i]?.ops.find((o) => o.tool === tool);
+                    onPickTool={(i, tool, line) => {
+                      // The toolpath under the pointer, where its operation has more than one: picked with its tool.
+                      const ops = result.setups[i]?.ops ?? [];
+                      const of = ops.find((o) => o.parts?.some((x) => x.lines.some(([a, b]) => line >= a && line <= b)));
+                      const op = of ?? ops.find((o) => o.tool === tool);
                       if (op) setSel({ kind: 'tool', i, code: op.code });
+                      setPartPick(of ? { key: of.key, part: of.parts!.findIndex((x) => x.lines.some(([a, b]) => line >= a && line <= b)) } : null);
                     }}
+                    onPickNone={() => setPartPick(null)}
+                    lit={(partOf(partShow) ?? partPicked)?.lines ?? null}
+                    partBar={
+                      partPicked && {
+                        label: t('camAi.paths.where', { tool: partPicked.o.tool, n: partPicked.n + 1, of: partPicked.o.parts!.length }),
+                        // The last one left goes with the operation, never alone.
+                        onDelete: partPicked.left > 1 ? () => setPartOff(partPicked.o.key, partPicked.n, true) : undefined,
+                        why: t('camAi.paths.last'),
+                        busy: busy || checking,
+                        onClose: () => setPartPick(null),
+                      }
+                    }
                     onSetup={followSim}
                     selected={sel.kind === 'tool' ? { setup: sel.i, tool: result.setups[sel.i]?.ops.find((o) => o.code === sel.code)?.tool ?? -1 } : null}
                     runLabel={runLabel}

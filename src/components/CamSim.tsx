@@ -21,6 +21,8 @@ import {
   IconWall as Wall,
   IconBox as Hull,
   IconArrowBarToDown as Rest,
+  IconTrash as Trash,
+  IconX as X,
 } from '@tabler/icons-react';
 import { Popover } from 'radix-ui';
 import { parseToolpath, speedsFor, type Vec } from '../lib/toolpath';
@@ -85,6 +87,9 @@ export default function CamSim({
   onMeasureToggle,
   onModel,
   onPickTool,
+  onPickNone,
+  lit = null,
+  partBar = null,
   onSetup,
   previews = {},
   pieces,
@@ -117,8 +122,14 @@ export default function CamSim({
   onMeasureToggle: () => void;
   /** How the simulated part compares with the model, when one is laid over it. */
   onModel?: (s: ModelState) => void;
-  /** A tool's path clicked in the 3D view: that tool, in the clamping shown. */
-  onPickTool?: (setup: number, tool: number) => void;
+  /** A tool's path clicked in the 3D view: that tool, in the clamping shown, and the program line of the move clicked. */
+  onPickTool?: (setup: number, tool: number, line: number) => void;
+  /** A click on no path. */
+  onPickNone?: () => void;
+  /** You (2026-12-03): one toolpath of an operation picked, or pointed at in the page's list: its program lines, drawn bright. */
+  lit?: readonly (readonly [number, number])[] | null;
+  /** The toolpath picked: what it is ("T12 · toolpath 2 of 3"), deleting it (none: it may not go, and why), putting the pick away. */
+  partBar?: { label: string; onDelete?: () => void; why?: string; busy: boolean; onClose: () => void } | null;
   /** Played or moved by hand into another clamping: that one (the page's tabs follow it). */
   onSetup?: (setup: number) => void;
   /** A clamping's parallels and spacers as asked (item 3), drawn there until the program is made again. */
@@ -440,7 +451,7 @@ export default function CamSim({
     <div ref={shell} className="absolute inset-0 flex flex-col">
       <div className="ink-dark relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
         <Suspense fallback={null}>
-            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl) => onPickTool(sel?.index ?? 0, tl))} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
+            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl, line) => onPickTool(sel?.index ?? 0, tl, line))} onPickNone={onPickNone} litLines={lit} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
         </Suspense>
 
         {/* One floating toolbar. */}
@@ -507,6 +518,19 @@ export default function CamSim({
             </Popover.Root>
           )}
         </div>
+
+        {/* The toolpath picked (you, 2026-12-03): what it is, and deleting it alone; under the toolbar, over the view. */}
+        {partBar && (
+          <div role="group" aria-label={partBar.label} className="absolute top-[60px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-24px)] flex items-center gap-1 pl-3 pr-1 py-1 rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 backdrop-blur shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+            <span className="min-w-0 truncate text-xs font-mono text-[var(--text-primary)] tabular-nums" aria-live="polite">{partBar.label}</span>
+            <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] text-[13px] text-[#fca5a5] hover:bg-[#f87171]/15 disabled:opacity-40 disabled:hover:bg-transparent" disabled={partBar.busy || !partBar.onDelete} title={partBar.onDelete ? undefined : partBar.why} onClick={partBar.onDelete}>
+              <Trash size={16} stroke={1.6} aria-hidden /> {t('camAi.paths.delete')}
+            </button>
+            <button type="button" className={`${tool} shrink-0 max-sm:w-11 max-sm:h-11`} aria-label={t('camAi.paths.unpick')} title={`${t('camAi.paths.unpick')}  Esc`} onClick={partBar.onClose}>
+              <X size={16} stroke={1.6} />
+            </button>
+          </div>
+        )}
 
         {section && (
           <div className="absolute left-3 top-16 z-10 w-56 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 px-3 py-2 space-y-2">
