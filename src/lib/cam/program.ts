@@ -3588,11 +3588,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // in the model under where the reader ended it (a cross hole or a drawn thread splits it; Pf2990f37, P242c06c0,
       // P5295c45b) goes on as one hole: through the part's bottom, drilled through (the through hole's limits over a
       // parallel and the vise floor kept); else to where the model closes, found to 0.02 mm, its point there if drawn.
-      if (!h.through && !seat && !pointed && h.bottom > -H + 0.3) {
-        const open = (z: number) => {
-          const s = slice(P, z);
-          return [[0, 0], [0.9, 0], [0, 0.9], [-0.9, 0], [0, -0.9]].every(([dx, dy]) => inside(s, [h.c[0] + dx * h.r, h.c[1] + dy * h.r]) === 0);
-        };
+      const open = (z: number) => {
+        const s = slice(P, z);
+        return [[0, 0], [0.9, 0], [0, 0.9], [-0.9, 0], [0, -0.9]].every(([dx, dy]) => inside(s, [h.c[0] + dx * h.r, h.c[1] + dy * h.r]) === 0);
+      };
+      // A through hole whose rim in the far face is chamfered: its wall ends at the chamfer, 0.3 mm or less over the
+      // bottom, where the walk below has no room to look (it was drilled that much short and "flattened"). Open half way
+      // from there to the bottom, it goes on through like any other; a floor that thin stays one.
+      if (!h.through && !seat && !pointed && (h.bottom > -H + 0.3 || open((h.bottom - H) / 2))) {
         let z = h.bottom - 0.25;
         while (z > -H + 0.05 && open(z)) z -= 0.5;
         // Through. Over a jaw: where it leaves the part (beside a step it can be over the stock's bottom), not that bottom.
@@ -3668,7 +3671,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
           rest = Math.max(rest, z + 0.3 * d.diameter - h.bottom);
           drillAtJaws = true;
         }
-        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed ? { flat: true } : {}) });
+        // A hole drilled on across a cavity (above) ends on the cavity's far wall, in open room: no wall of its own round
+        // the drill's point, so no floor of its own to flatten (a mill then "flattened" it in air). Any other hole has
+        // its wall just over where it ends, somewhere round it (an open hole too).
+        const end = slice(P, h.bottom + 0.1 * h.r);
+        const walled = [0, 1, 2, 3, 4, 5, 6, 7].some((i) => inside(end, [h.c[0] + (h.r + 0.05) * Math.cos((i * Math.PI) / 4), h.c[1] + (h.r + 0.05) * Math.sin((i * Math.PI) / 4)]) !== 0);
+        toDrill.push({ h, tool: d, z, pin: pinOf(h) !== undefined && Math.abs(d.diameter - pinOf(h)!) < 0.005, done: !h.through && !seat ? z : z + 0.3 * d.diameter, ...(!h.through && !seat && !pointed && walled ? { flat: true } : {}) });
         keepHoles.push(h);
         drilled.set(k, rest);
       } else {

@@ -423,4 +423,27 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(less.check.pieces.filter((p) => p.kind === 'left')).toEqual([]);
     expect(less.notes.filter((n) => n.key === 'shapeLeft').map((n) => ({ shape: n.shape, size: n.size, side: n.side, mm3: n.mm3 }))).toEqual([{ shape: 'counterbore', size: 'Ø4 × 0.5', side: 'Y-', mm3: 3 }]);
   }, 600_000);
+
+  it('drills a hole through a wall on to the floor of the cavity under it and flattens nothing there', async () => {
+    const r = await plan('rule-hole-into-cavity', { material: 'ALU' });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    // Drilled on across the cavity to where the model closes, 14 under the top, as before (A023).
+    expect(drill).toBeGreaterThanOrEqual(0);
+    expect(reach(ops[drill])[2]).toBeCloseTo(-14, 1);
+    // Round the drill's point there is only the cavity: no floor of the hole's own (a Ø3 mill "flattened" it, in air).
+    expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
+  }, 600_000);
+
+  it('drills a through hole whose rim in the far face is chamfered through, not short by the chamfer and flattened', async () => {
+    const r = await plan('rule-far-chamfer-hole', { material: 'ALU' });
+    sound(r);
+    const ops = r.setups[0].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 4);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    // The part is 12 thick, the hole's wall ends 0.2 over its bottom (it was drilled to 11.8): the drill's point past it.
+    expect(reach(ops[drill])[2]).toBeLessThan(-12.5);
+    expect(r.setups.flatMap((s) => s.ops).filter((o) => o.purpose === 'flatten')).toEqual([]);
+  }, 600_000);
 });
