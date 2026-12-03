@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cutsInto, depthIn, heightField, liftClear, MIN_INTO } from '../src/lib/cam/depthCheck';
+import { cutsInto, depthIn, feedPoints, heightField, liftClear, MIN_INTO } from '../src/lib/cam/depthCheck';
 import { IDENTITY } from '../src/lib/orient';
 import { stepMesh } from '../src/lib/step';
 import { camProgram } from '../src/lib/cam/program';
 import { layouts } from '../src/lib/cam/layouts';
 import { haasTools } from '../src/lib/defaultTools';
 import type { CamTool } from '../src/lib/cam/tools';
+import { plateWithHoles } from './heightPart';
 
 /*
  * You (2026-11-30, A061): no cut into what the part keeps. The exact check (every feed point against the model's top
@@ -58,6 +59,27 @@ describe('the exact depth check', () => {
     // Its point stops at the block's top (within the model's facets).
     expect(Number(/Z(-?[\d.]+)/.exec(out[3])![1])).toBeGreaterThan(-0.15);
     expect(out[4]).toBe('X-30. Y5. Z-5.');
+  });
+
+  it('reads a hole of a cycle at the depth its own line gives it, and never lifts one to deeper than it is written', () => {
+    // A plate 20 x 10, its top at Z0, a Ø2 hole at X5 and a Ø1 hole at X15: the 90° spot drill 0.8 deep in the first and
+    // 0.4 in the second, as the planner writes its spot drilling (each hole its own Z and R): inside each hole's rim.
+    const g = heightField(plateWithHoles(20, 10, 5, [{ c: [5, 5], d: 2 }, { c: [15, 5], d: 1 }]), IDENTITY, [0, 0, -5]);
+    const spot = { type: 'ZB', diameter: 2.3, length: 38, code: 'ZB_2.3' } as CamTool;
+    const lines = ['G00 X5. Y5.', 'G00 Z2.', 'G98 G81 X5. Y5. Z-0.8 R0.5 F100.', 'X15. Y5. Z-0.4 R0.5', 'G80'];
+    const at: number[][] = [];
+    feedPoints(lines, (x, y, z) => at.push([x, y, z]));
+    expect(at).toEqual([[5, 5, -0.8], [15, 5, -0.4]]);
+    // Nothing to lift (the second hole was read at the first one's -0.8, "lifted" from there and written Z-0.58: deeper
+    // than planned, its cone into the Ø1 hole's rim, and named as a cut into the part).
+    expect(liftClear(lines, g, spot)).toBeNull();
+    // Over solid ground a hole is lifted, and one after it with no Z of its own goes back to the last Z written, not the first.
+    const solid = ['G00 X5. Y5.', 'G00 Z2.', 'G98 G81 X5. Y5. Z-0.8 R0.5 F100.', 'X10. Y5. Z-0.4 R0.5', 'X15. Y5.', 'G80'];
+    const out = liftClear(solid, g, spot)!;
+    const z = (l: string) => Number(/Z(-?[\d.]+)/.exec(l)?.[1] ?? NaN);
+    expect(z(out[3])).toBeGreaterThan(-0.2);
+    expect(out[4]).toBe('X15. Y5. Z-0.4');
+    for (const [k, l] of out.entries()) if (Number.isFinite(z(solid[k]))) expect(z(l)).toBeGreaterThanOrEqual(z(solid[k]));
   });
 });
 
