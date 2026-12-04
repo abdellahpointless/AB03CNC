@@ -116,6 +116,8 @@ const cam = {
       weakHelp: 'Weak spots: the finished part coloured where its walls are thin',
       hull: 'Outer shape',
       hullHelp: 'The part as it is at this point, its outer walls only: holes, pockets and tunnels closed (what the vise and the parallels meet)',
+      partOnly: 'Part only',
+      partOnlyHelp: 'Only the part, as it is at this moment of the simulation: no vise, parallels, tool or toolpaths. Playing again brings them back',
       rest: 'Rest on the parallels',
       restHelp: 'Click the part where it should sit on the parallels: that face lights up and the part is placed on it',
       restFirst: 'Clamping 1 stands on the blank’s bottom: its parallels are set in its own panel.',

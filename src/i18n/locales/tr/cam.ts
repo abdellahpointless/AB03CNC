@@ -119,6 +119,8 @@ const cam: Translation<typeof en> = {
       weakHelp: 'Zayıf noktalar: bitmiş parça, duvarlarının ince olduğu yerde renkli',
       hull: 'Dış biçim',
       hullHelp: 'Parçanın bu andaki hâli, yalnız dış duvarları: delikler, cepler ve tüneller kapalı (mengenenin ve paralellerin değdiği yer)',
+      partOnly: 'Yalnızca parça',
+      partOnlyHelp: 'Simülasyonun bu anındaki hâliyle yalnızca parça: mengene, paraleller, takım ve takım yolları yok. Yeniden oynatınca geri gelirler',
       rest: 'Paraleller üzerine oturt',
       restHelp: 'Parçanın paralellere oturacağı yere tıklayın: o yüzey yanar ve parça onun üzerine yerleşir',
       restFirst: 'Bağlama 1 ham parçanın altına oturur: paralelleri kendi panelinde seçilir.',

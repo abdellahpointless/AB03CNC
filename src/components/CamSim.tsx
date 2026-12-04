@@ -20,6 +20,7 @@ import {
   IconStack2 as Parallels,
   IconWall as Wall,
   IconBox as Hull,
+  IconCube as PartOnly,
   IconArrowBarToDown as Rest,
   IconTrash as Trash,
   IconX as X,
@@ -161,6 +162,12 @@ export default function CamSim({
   const [heat, setHeat] = useState(false);
   // The part's outer walls only (item 2): its shape after the operation shown, every hollow closed.
   const [hull, setHull] = useState(false);
+  // Part only (you, 2026-12-04): the part as cut at the instant the playback stopped, nothing round it (Toolpath3D's
+  // isolate); turning it on pauses, playing again brings the vise, parallels, tool and paths back.
+  const [partOnly, setPartOnly] = useState(false);
+  useEffect(() => {
+    if (playing) setPartOnly(false);
+  }, [playing]);
   const [section, setSection] = useState<{ axis: 0 | 1 | 2; at: number; follow?: boolean } | null>(null);
   const [view3d, setView3d] = useState<{ kind: 'top' | 'front' | 'iso'; key: number } | null>(null);
   const [free, setFree] = useState(false);
@@ -451,7 +458,7 @@ export default function CamSim({
     <div ref={shell} className="absolute inset-0 flex flex-col">
       <div className="ink-dark relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
         <Suspense fallback={null}>
-            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl, line) => onPickTool(sel?.index ?? 0, tl, line))} onPickNone={onPickNone} litLines={lit} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
+            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} isolate={partOnly} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl, line) => onPickTool(sel?.index ?? 0, tl, line))} onPickNone={onPickNone} litLines={lit} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
         </Suspense>
 
         {/* One floating toolbar. */}
@@ -467,6 +474,19 @@ export default function CamSim({
           </button>
           <button type="button" className={tool} aria-pressed={hull} aria-label={t('camAi.sim.hull')} title={t('camAi.sim.hullHelp')} onClick={() => setHull((h) => !h)}>
             <Hull size={18} stroke={1.6} />
+          </button>
+          <button
+            type="button"
+            className={tool}
+            aria-pressed={partOnly}
+            aria-label={t('camAi.sim.partOnly')}
+            title={t('camAi.sim.partOnlyHelp')}
+            onClick={() => {
+              if (!partOnly) setPlaying(false);
+              setPartOnly((x) => !x);
+            }}
+          >
+            <PartOnly size={18} stroke={1.6} />
           </button>
           {rest && (
             <button type="button" className={`${tool} disabled:opacity-40`} aria-pressed={restOn} aria-label={t('camAi.sim.rest')} title={setupNow === 0 ? t('camAi.sim.restFirst') : t('camAi.sim.restHelp')} disabled={setupNow === 0 && !restOn} onClick={() => rest.onToggle(setupNow)}>
