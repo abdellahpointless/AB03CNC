@@ -24,6 +24,8 @@ import {
   IconArrowBarToDown as Rest,
   IconTrash as Trash,
   IconX as X,
+  IconArrowsMove as MoveIcon,
+  IconCheck as Check,
 } from '@tabler/icons-react';
 import { Popover } from 'radix-ui';
 import { parseToolpath, speedsFor, type Vec } from '../lib/toolpath';
@@ -130,7 +132,8 @@ export default function CamSim({
   /** You (2026-12-03): one toolpath of an operation picked, or pointed at in the page's list: its program lines, drawn bright. */
   lit?: readonly (readonly [number, number])[] | null;
   /** The toolpath picked: what it is ("T12 · toolpath 2 of 3"), deleting it (none: it may not go, and why), putting the pick away. */
-  partBar?: { label: string; onDelete?: () => void; why?: string; busy: boolean; onClose: () => void } | null;
+  /** onMove: the toolpath moved alone by X, Y, Z (mm, from where it is now): dragged by its arrows or typed (you, 2026-12-04). */
+  partBar?: { label: string; onDelete?: () => void; why?: string; busy: boolean; onClose: () => void; onMove?: (d: [number, number, number]) => void } | null;
   /** Played or moved by hand into another clamping: that one (the page's tabs follow it). */
   onSetup?: (setup: number) => void;
   /** A clamping's parallels and spacers as asked (item 3), drawn there until the program is made again. */
@@ -165,6 +168,14 @@ export default function CamSim({
   // Part only (you, 2026-12-04): the part as cut at the instant the playback stopped, nothing round it (Toolpath3D's
   // isolate); turning it on pauses, playing again brings the vise, parallels, tool and paths back.
   const [partOnly, setPartOnly] = useState(false);
+  // You (2026-12-04): the picked toolpath being moved (Modify): how far, as dragged or typed, until Apply or Cancel.
+  const [moving, setMoving] = useState<[number, number, number] | null>(null);
+  const [typed, setTyped] = useState<string[] | null>(null);
+  const partLabel = partBar?.label;
+  useEffect(() => {
+    setMoving(null);
+    setTyped(null);
+  }, [partLabel]);
   useEffect(() => {
     if (playing) setPartOnly(false);
   }, [playing]);
@@ -458,7 +469,7 @@ export default function CamSim({
     <div ref={shell} className="absolute inset-0 flex flex-col">
       <div className="ink-dark relative flex-1 min-h-0 bg-[radial-gradient(ellipse_at_50%_40%,#16213A_0%,#0B1222_72%)]">
         <Suspense fallback={null}>
-            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} isolate={partOnly} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl, line) => onPickTool(sel?.index ?? 0, tl, line))} onPickNone={onPickNone} litLines={lit} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
+            <Toolpath3D path={path} program={program} setup={sel} range={range} clock={clock} colorOf={colorOf} fitKey={fitKey} onSolid={setSolid} isolate={partOnly} heat={heat} pathsOnly={nx} playing={playing} measure={measure.on} mode={measure.mode} onMeasure={measure.onMeasure} jump={jump} look={look} section={section} view={view3d} seeThrough={restOn} details={false} behind={behind} model={model} modelView={model ? modelView : 'part'} diffs diffColors={DIFF_COLORS} diffPieces={pieces} marked={marked} onModel={(st) => { setModelState(st); onModel?.(st); }} hull={hull} turnAlways offAxisLight showAll={!selected} onPickTool={onPickTool && ((tl, line) => onPickTool(sel?.index ?? 0, tl, line))} onPickNone={onPickNone} litLines={lit} drag={moving && partBar?.onMove ? { offset: moving, onChange: (o) => { setMoving(o); setTyped(null); } } : null} onTurn={() => setFree(true)} restPick={restOn ? onRest : null} />
         </Suspense>
 
         {/* One floating toolbar. */}
@@ -541,11 +552,48 @@ export default function CamSim({
 
         {/* The toolpath picked (you, 2026-12-03): what it is, and deleting it alone; under the toolbar, over the view. */}
         {partBar && (
-          <div role="group" aria-label={partBar.label} className="absolute top-[60px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-24px)] flex items-center gap-1 pl-3 pr-1 py-1 rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 backdrop-blur shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+          <div role="group" aria-label={partBar.label} className="absolute top-[60px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-24px)] flex flex-wrap items-center justify-center gap-1 pl-3 pr-1 py-1 rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 backdrop-blur shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
             <span className="min-w-0 truncate text-xs font-mono text-[var(--text-primary)] tabular-nums" aria-live="polite">{partBar.label}</span>
-            <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] text-[13px] text-[#fca5a5] hover:bg-[#f87171]/15 disabled:opacity-40 disabled:hover:bg-transparent" disabled={partBar.busy || !partBar.onDelete} title={partBar.onDelete ? undefined : partBar.why} onClick={partBar.onDelete}>
-              <Trash size={16} stroke={1.6} aria-hidden /> {t('camAi.paths.delete')}
-            </button>
+            {moving ? (
+              <>
+                {/* Dragged by the arrows in the view, or typed here: how far this toolpath alone moves (mm). */}
+                {(['X', 'Y', 'Z'] as const).map((ax, k) => (
+                  <label key={ax} className="inline-flex items-center gap-1 pl-1.5 text-xs font-mono text-[var(--text-secondary)]">
+                    <span style={{ color: ['#f87171', '#4ade80', '#60a5fa'][k] }}>{ax}</span>
+                    <input
+                      type="number"
+                      step={0.1}
+                      inputMode="decimal"
+                      className="aurora-input w-[5.5rem] h-8 px-1.5 py-0 text-xs tabular-nums"
+                      aria-label={t('camAi.paths.axis', { axis: ax })}
+                      value={typed?.[k] ?? String(moving[k])}
+                      onChange={(e) => {
+                        const next = typed ?? moving.map(String);
+                        const v = e.target.value.replace(',', '.');
+                        setTyped(next.map((x, i) => (i === k ? v : x)));
+                        const n = Number(v);
+                        if (v.trim() !== '' && Number.isFinite(n) && Math.abs(n) <= 200) setMoving(moving.map((x, i) => (i === k ? Math.round(n * 1000) / 1000 : x)) as [number, number, number]);
+                      }}
+                    />
+                  </label>
+                ))}
+                <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] text-[13px] font-semibold text-[#7dd3fc] hover:bg-[#38bdf8]/15 disabled:opacity-40" disabled={partBar.busy || moving.every((v) => !v)} onClick={() => { partBar.onMove?.(moving); setMoving(null); setTyped(null); }}>
+                  <Check size={16} stroke={1.8} aria-hidden /> {t('camAi.paths.apply')}
+                </button>
+                <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 rounded-[8px] text-[13px] text-[var(--text-secondary)] hover:bg-[rgba(var(--ov),0.08)]" onClick={() => { setMoving(null); setTyped(null); }}>
+                  {t('camAi.paths.cancel')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] text-[13px] text-[#7dd3fc] hover:bg-[#38bdf8]/15 disabled:opacity-40 disabled:hover:bg-transparent" disabled={partBar.busy || !partBar.onMove} title={partBar.onMove ? t('camAi.paths.modifyHelp') : t('camAi.paths.noMove')} onClick={() => { setPlaying(false); setMoving([0, 0, 0]); }}>
+                  <MoveIcon size={16} stroke={1.6} aria-hidden /> {t('camAi.paths.modify')}
+                </button>
+                <button type="button" className="no-glass shrink-0 min-h-9 max-sm:min-h-11 px-2.5 inline-flex items-center gap-1.5 rounded-[8px] text-[13px] text-[#fca5a5] hover:bg-[#f87171]/15 disabled:opacity-40 disabled:hover:bg-transparent" disabled={partBar.busy || !partBar.onDelete} title={partBar.onDelete ? undefined : partBar.why} onClick={partBar.onDelete}>
+                  <Trash size={16} stroke={1.6} aria-hidden /> {t('camAi.paths.delete')}
+                </button>
+              </>
+            )}
             <button type="button" className={`${tool} shrink-0 max-sm:w-11 max-sm:h-11`} aria-label={t('camAi.paths.unpick')} title={`${t('camAi.paths.unpick')}  Esc`} onClick={partBar.onClose}>
               <X size={16} stroke={1.6} />
             </button>

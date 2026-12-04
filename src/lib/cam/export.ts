@@ -65,3 +65,34 @@ export function brandMachine(brand: MachineBrand, coolant: 'air' | 'lubricant', 
   };
   return { id: kind[0]?.id ?? engine, name: brand, brand, model: '', image: null, pockets: null, hasTools: true, sort: 0, maxRpm: least('maxRpm'), maxFeed: least('maxFeed'), engine };
 }
+
+/** What each check found, as the program's comment says it (English, the header's words: the operator reads it). */
+export const PROBLEM: Record<string, string> = {
+  match: 'PART NOT LIKE THE MODEL',
+  size: 'STOCK STANDS OUT OF THE PART',
+  collisions: 'TOOL INTO THE VISE',
+  cales: 'TOOL INTO A PARALLEL',
+  stops: 'TOOL INTO THE STOP',
+  misplaced: 'VISE HOLDS THE PART OFF ITS ZERO',
+  gouge: 'CUT INTO THE PART',
+  shapesLost: 'SHAPES NOT CUT WHOLE',
+  hold: 'VISE MAY NOT HOLD THE PART SAFELY',
+  cutting: 'CUTTING DATA OVER THE TOOL LIMITS',
+  order: 'TOOLS OUT OF THE ORDER THEY WERE MADE FOR',
+  other: 'HOLDING NOT AS ASKED',
+};
+
+/**
+ * The problems the check showed that the user confirmed (you, 2026-12-04: "so that even if the operator has a problem with
+ * the part, he knows that the user checked it"), written under the header's BEARBEITER line: who, when, and each problem.
+ * Only letters, digits and ` _ . + -` in a comment: a ')' would end it and run the rest as commands.
+ */
+export function withConfirmed(code: string, who: string, when: string, problems: string[]): string {
+  if (!problems.length) return code;
+  const safe = (s: string) => s.toUpperCase().replace(/[^A-Z0-9 _.+-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const lines = code.split('\n');
+  const at = lines.findIndex((l) => l.includes('BEARBEITER'));
+  const said = problems.map((p) => `(CHECKED AND CONFIRMED BY ${safe(who) || 'CNC'} ${safe(when)} - ${safe(p)})`);
+  lines.splice(at >= 0 ? at + 1 : Math.min(1, lines.length), 0, ...said);
+  return lines.join('\n');
+}

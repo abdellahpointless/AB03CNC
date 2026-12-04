@@ -703,8 +703,8 @@ export function ViseView({ setup }: { setup: Setup }) {
 
 /** An operation's change by hand without its toolpaths off (they are listed apart, each with its own Put back). */
 function moveOf(e: OpEdit | undefined): OpEdit | undefined {
-  if (!e?.offParts) return e;
-  const { offParts: _, ...rest } = e;
+  if (!e?.offParts && !e?.moveParts) return e;
+  const { offParts: _, moveParts: __, ...rest } = e;
   return Object.keys(rest).length ? rest : undefined;
 }
 

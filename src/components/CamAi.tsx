@@ -12,7 +12,7 @@ import { MODEL_MAX_BYTES, type ModelError } from '../lib/modelLimits';
 import { speedsFor } from '../lib/toolpath';
 import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { isLockedMachine, type MachineBrand } from '../regions';
-import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
+import { brandMachine, coolantFor, forMachine, PROBLEM, safeFileName, withConfirmed } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
 import CamBatch, { growIn, shrinkOut, type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, handCode, swapKeepsPath, type CamMaterial } from '../lib/cam/tools';
@@ -1004,9 +1004,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // The machine's own program, as Send and Process in the remapper give it (forMachine).
   const engineId = machine?.engine ?? '';
   const download = () => {
-    if (!judged || !machine || checking || waiting || handTool || badNumber !== undefined || !passed(judged, mayAccept)) return;
+    if (!judged || !machine || checking || waiting || handTool || badNumber !== undefined || !(passed(judged, mayAccept) || allOwned)) return;
     // The material it was cut as (for OTHER the chosen family), as the program's header names it.
-    downloadBlob(fileName, new Blob([forMachine(judged.code, engineId, fileName, templatesFor ?? undefined)], { type: 'text/plain' }));
+    downloadBlob(fileName, new Blob([forMachine(signed(judged.code), engineId, fileName, templatesFor ?? undefined)], { type: 'text/plain' }));
     countMade(judged.code, 'download');
   };
   const storeSideStock = (v: number) => {
@@ -1457,12 +1457,58 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // You: every change reaches the program downloaded. Those that wait for Make again lock Download and Send until then.
   const waiting = shownChanges.some((c) => !c.now);
 
+  // A lock with no row of its own: one row for it (you, 2026-12-04: any problem may be confirmed).
+  const noteLock = result?.notes.find((n) => n.key === 'clampRefused' || n.key === 'clampAsk' || n.key === 'jawRefused' || n.key === 'floorHit' || (n.key === 'holdOther' && !result.setups[(n.setup ?? 0) - 1]?.byHand));
+  // What the checks say, row by row (the status chip's popover). What the accept tick covers is no issue once ticked,
+  // as Download then says (the chip stayed red: hunt R2C).
+  const checks = result
+    ? [
+        { key: 'match', label: t('camAi.ws.check.match'), value: t('camAi.percent', { v: fmt(result.match * 100, 2) }), bad: result.match < 0.99 && !mayAccept },
+        { key: 'size', label: t('camAi.ws.check.size'), value: t(result.sized ? 'camAi.ws.check.sizeOk' : 'camAi.ws.check.sizeBad'), bad: !result.sized && !mayAccept },
+        { key: 'collisions', label: t('camAi.ws.check.collisions'), value: result.collisions - result.stops ? String(result.collisions - result.stops) : t('camAi.ws.check.none'), bad: result.collisions - result.stops > 0 },
+        { key: 'cales', label: t('camAi.ws.check.cales'), value: result.cales ? String(result.cales) : t('camAi.ws.check.none'), bad: result.cales > 0 },
+        { key: 'stops', label: t('camAi.ws.check.stops'), value: result.stops ? String(result.stops) : t('camAi.ws.check.none'), bad: result.stops > 0 },
+        { key: 'misplaced', label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 && !mayAccept },
+        { key: 'gouge', label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !mayAccept },
+        { key: 'shapesLost', label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !mayAccept },
+        // A clamping set by hand that the vise check does not pass (A094): said, not counted as an issue.
+        { key: 'hold', label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : result.setups.every(held) ? 'camAi.ws.check.byHand' : 'camAi.ws.check.no'), bad: !result.setups.every(held) },
+        { key: 'cutting', label: t('camAi.ws.check.cutting'), value: t(result.setups.some((s) => s.ops.some((o) => o.unsafe)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.unsafe)) },
+        { key: 'order', label: t('camAi.ws.check.order'), value: t(result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) },
+        // A lock with no row of its own (a hold asked for that could not be used, the floor hit, another side to lay it on).
+        ...(noteLock ? [{ key: 'other', label: t('camAi.ws.check.other'), value: t('camAi.ws.check.no'), bad: true }] : []),
+      ]
+    : [];
+  // You (2026-12-04): a problem the check shows, confirmed by the user ("I checked, I confirm"): it no longer locks the
+  // program, which then says at its top who confirmed what and when (export.ts withConfirmed). For the program shown only:
+  // a make again is checked again. What the accept tick takes (a part changed by hand) stays the tick's.
+  const [owned, setOwned] = useState<{ of: CamSummary | null; keys: string[] }>({ of: null, keys: [] });
+  const ownedNow = owned.of === result ? owned.keys : [];
+  const badRows = checks.filter((c) => c.bad);
+  const unrowed = !!judged && !mayAccept && (!!judged.blind || !!judged.offSize || judged.notes.some((n) => n.key === 'cutInto'));
+  const allOwned = badRows.length > 0 && badRows.every((c) => ownedNow.includes(c.key)) && !unrowed;
+  const okNow = ok || (allOwned && !(changed.length + pendingSkips));
+  const own = (key: string, on: boolean) => setOwned({ of: result, keys: on ? [...ownedNow, key] : ownedNow.filter((k) => k !== key) });
+  // What the program says of each problem confirmed: the check's words, and where (the clampings) or how many.
+  const confirmedLines = allOwned && result
+    ? badRows.map((c) => {
+        const where = c.key === 'hold' ? result.setups.filter((st) => !held(st)).map((st) => st.side).join(' ') : c.key === 'other' ? (noteLock?.key ?? '') : ['match', 'collisions', 'cales', 'stops', 'misplaced', 'gouge', 'shapesLost'].includes(c.key) ? c.value : '';
+        return `${PROBLEM[c.key] ?? c.key}${where ? ` ${where}` : ''}`;
+      })
+    : [];
+  const stamp = () => {
+    const d = new Date();
+    const two = (n: number) => String(n).padStart(2, '0');
+    return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)} ${two(d.getHours())}.${two(d.getMinutes())}`;
+  };
+  const signed = (code: string) => withConfirmed(code, user?.username ?? 'CNC', stamp(), confirmedLines);
+
   // A batch part (CamBatch, A088): confirmed as its program is shown (the checks Download asks for), for the batch to
   // download; an edit or a make after it is another program, confirmed again.
   const [confirmedOf, setConfirmedOf] = useState<CamSummary | null>(null);
-  const passedNow = !!judged && ok && passed(judged, mayAccept) && !handTool && badNumber === undefined;
+  const passedNow = !!judged && okNow && (passed(judged, mayAccept) || allOwned) && !handTool && badNumber === undefined;
   const confirmed = !!inBatch && !!result && confirmedOf === result && passedNow && !waiting && !checking;
-  const confirmedOut = useMemo(() => (confirmed && judged ? { code: forMachine(judged.code, engineId, fileName, templatesFor ?? undefined), made: judged.code, fileName } : null), [confirmed, judged?.code, engineId, fileName, templatesFor]);
+  const confirmedOut = useMemo(() => (confirmed && judged ? { code: forMachine(signed(judged.code), engineId, fileName, templatesFor ?? undefined), made: judged.code, fileName } : null), [confirmed, judged?.code, engineId, fileName, templatesFor, confirmedLines.join('\n')]);
   const runError = run.state !== 'error' ? undefined : run.error === 'failed' ? t('camAi.failed') : run.error === 'thinBlank' ? t('camAi.stock.thinRefused') : run.error === 'toolDb' ? t('camAi.db.loadFailed') : t(`camAi.modelErrors.${run.error}`);
   const phase: BatchStatus['phase'] = !prep ? (run.state === 'error' ? 'error' : 'reading') : run.state === 'busy' ? 'busy' : result ? 'done' : 'idle';
   const thumb = views[layout] ?? views[0];
@@ -1667,6 +1713,29 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     if (off) addChange({ now: true, part: tag, label: t('camAi.bar.pathDeleted', { n: part + 1, tool: o.tool, clamp: i + 1 }), undo: () => applyEdits(withPart(key, part, false), key) });
     else setChanges((l) => l.filter((c) => c.part !== tag));
   };
+  // You (2026-12-04): one toolpath moved alone (dragged by its arrows in the view, or typed): its move as made added to,
+  // checked again like every change by hand; the bar lists it, with Undo (back to the move it had before).
+  const withMoves = (key: string, list: NonNullable<OpEdit['moveParts']>) => {
+    const now = editsRef.current;
+    const e: OpEdit = { ...now[key], moveParts: list };
+    if (!list.length) delete e.moveParts;
+    const next = { ...now };
+    if (Object.keys(e).length) next[key] = e;
+    else delete next[key];
+    return next;
+  };
+  const setPartMove = (key: string, part: number, d: [number, number, number]) => {
+    const i = result?.setups.findIndex((st) => st.ops.some((o) => o.key === key)) ?? -1;
+    const o = result?.setups[i]?.ops.find((x) => x.key === key);
+    if (!o) return;
+    const was = editsRef.current[key]?.moveParts ?? [];
+    const prev = was.find((m) => m.part === part);
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const moved = { part, dx: r3((prev?.dx ?? 0) + d[0]), dy: r3((prev?.dy ?? 0) + d[1]), dz: r3((prev?.dz ?? 0) + d[2]) };
+    const list = [...was.filter((m) => m.part !== part), ...(moved.dx || moved.dy || moved.dz ? [moved] : [])].sort((a, b) => a.part - b.part);
+    applyEdits(withMoves(key, list), key);
+    addChange({ now: true, label: t('camAi.bar.pathMoved', { n: part + 1, tool: o.tool, clamp: i + 1, x: fmt(moved.dx, 2), y: fmt(moved.dy, 2), z: fmt(moved.dz, 2) }), undo: () => applyEdits(withMoves(key, was), key) });
+  };
   // The browser's setups: the two picked ones before a program, the program's after.
   const setupNodes = result ? result.setups.map((s, i) => ({ i, side: s.side })) : chosen ? [{ i: 0, side: chosen.side }, ...(locked1 ? [{ i: 1, side: side2 }] : [])] : [];
   const paths =
@@ -1716,28 +1785,10 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const opNow = sel.kind === 'setup' || sel.kind === 'tool' ? sel.i : opTab;
   // One row per tool: a tool that comes in more than once (an outline, then the roughing after the drills) says where.
   const comesIn = changesAt(inOrder(result?.setups[opNow]?.side ?? '', result?.setups[opNow]?.ops ?? [], opOrder).map((o) => o.code));
-  // What the checks say, row by row (the status chip's popover). What the accept tick covers is no issue once ticked,
-  // as Download then says (the chip stayed red: hunt R2C).
-  const checks = result
-    ? [
-        { label: t('camAi.ws.check.match'), value: t('camAi.percent', { v: fmt(result.match * 100, 2) }), bad: result.match < 0.99 && !mayAccept },
-        { label: t('camAi.ws.check.size'), value: t(result.sized ? 'camAi.ws.check.sizeOk' : 'camAi.ws.check.sizeBad'), bad: !result.sized && !mayAccept },
-        { label: t('camAi.ws.check.collisions'), value: result.collisions - result.stops ? String(result.collisions - result.stops) : t('camAi.ws.check.none'), bad: result.collisions - result.stops > 0 },
-        { label: t('camAi.ws.check.cales'), value: result.cales ? String(result.cales) : t('camAi.ws.check.none'), bad: result.cales > 0 },
-        { label: t('camAi.ws.check.stops'), value: result.stops ? String(result.stops) : t('camAi.ws.check.none'), bad: result.stops > 0 },
-        { label: t('camAi.ws.check.misplaced'), value: result.misplaced ? String(result.misplaced) : t('camAi.ws.check.none'), bad: result.misplaced > 0 && !mayAccept },
-        { label: t('camAi.ws.check.gouge'), value: result.gouge >= 1 ? `${fmt(result.gouge, 0)} mm³` : t('camAi.ws.check.none'), bad: result.gouge >= 1 && !mayAccept },
-        { label: t('camAi.ws.check.shapesLost'), value: lostShapes ? String(lostShapes) : t('camAi.ws.check.none'), bad: lostShapes > 0 && !mayAccept },
-        // A clamping set by hand that the vise check does not pass (A094): said, not counted as an issue.
-        { label: t('camAi.ws.check.hold'), value: t(result.setups.every((s) => s.physics.ok) ? 'camAi.ws.check.yes' : result.setups.every(held) ? 'camAi.ws.check.byHand' : 'camAi.ws.check.no'), bad: !result.setups.every(held) },
-        { label: t('camAi.ws.check.cutting'), value: t(result.setups.some((s) => s.ops.some((o) => o.unsafe)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.unsafe)) },
-        { label: t('camAi.ws.check.order'), value: t(result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) ? 'camAi.ws.check.no' : 'camAi.ws.check.yes'), bad: result.setups.some((s) => s.ops.some((o) => o.orderLocked !== undefined)) },
-      ]
-    : [];
   // Changes waiting for Make again (any kind: typed, removed, a clamping) are no issue: the chip says they wait, alike for all.
   const pendingMake = waiting || changed.length + pendingSkips > 0;
   // A lock with no row of its own (a hold refused, the floor hit) stays an issue: only the changes waiting are not.
-  const issues = Math.max(judged && !passed(judged, mayAccept) ? 1 : 0, checks.filter((c) => c.bad).length);
+  const issues = Math.max(judged && !passed(judged, mayAccept) && !allOwned ? 1 : 0, badRows.filter((c) => !ownedNow.includes(c.key)).length);
   const collapseBtn = 'no-glass w-8 h-8 grid place-items-center rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]';
   const barBtn = 'no-glass h-8 shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 rounded-[8px] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40 disabled:hover:bg-transparent';
   const menuItem = 'no-glass w-full flex items-center gap-2.5 h-9 px-2.5 rounded-[6px] text-[13px] text-left text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40';
@@ -2023,9 +2074,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     onOpEdit={(key, e) => {
                       const was = opEdits;
                       const next = { ...opEdits };
-                      // Its toolpaths deleted stay deleted, whatever is applied or undone here (they are their own change).
-                      const offParts = opEdits[key]?.offParts;
-                      if (e || offParts) next[key] = { ...e, ...(offParts ? { offParts } : {}) };
+                      // Its toolpaths deleted or moved stay so, whatever is applied or undone here (they are their own change).
+                      const { offParts, moveParts } = opEdits[key] ?? {};
+                      if (e || offParts || moveParts) next[key] = { ...e, ...(offParts ? { offParts } : {}), ...(moveParts ? { moveParts } : {}) };
                       else delete next[key];
                       applyEdits(next, key);
                       addChange({ now: true, label: t('camAi.bar.edited'), undo: () => applyEdits(was, key) });
@@ -2503,16 +2554,16 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         )}
         <Popover.Root>
           <Popover.Trigger asChild>
-            <button type="button" className={`no-glass h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-[8px] border text-xs font-medium ${run.state === 'busy' || checking || (result && !issues && pendingMake) ? 'border-[var(--blue-500)]/40 text-[var(--blue-text)]' : !result ? 'border-[var(--border-subtle)] text-[var(--text-secondary)]' : !issues ? 'border-[#4ade80]/40 bg-[#4ade80]/10 text-[var(--green-text,#1fb257)]' : 'border-[#f87171]/45 bg-[#f87171]/12 text-[#f87171]'}`}>
+            <button type="button" className={`no-glass h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-[8px] border text-xs font-medium ${run.state === 'busy' || checking || (result && !issues && pendingMake) ? 'border-[var(--blue-500)]/40 text-[var(--blue-text)]' : !result ? 'border-[var(--border-subtle)] text-[var(--text-secondary)]' : !issues && ownedNow.length && !ok ? 'border-[var(--orange-text)]/50 bg-[var(--orange-text)]/10 text-[var(--orange-text)]' : !issues ? 'border-[#4ade80]/40 bg-[#4ade80]/10 text-[var(--green-text,#1fb257)]' : 'border-[#f87171]/45 bg-[#f87171]/12 text-[#f87171]'}`}>
               {run.state === 'busy' || checking ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : !result ? null : issues ? <AlertTriangle size={14} stroke={2} aria-hidden /> : pendingMake ? <RefreshCw size={14} stroke={2} aria-hidden /> : <CheckCircle2 size={14} stroke={2} aria-hidden />}
               {/* On a phone its icon alone once it has one (the popover says it all): hunt A1-4. */}
-              <span className={run.state === 'busy' || checking || result ? 'sr-only sm:not-sr-only' : ''}>{run.state === 'busy' ? t('camAi.ws.checking') : checking ? t('camAi.opEdit.checking') : !result ? t('camAi.ws.notMade') : issues ? t('camAi.ws.issues', { count: issues }) : pendingMake ? t('camAi.ws.waiting') : t('camAi.ws.checked', { pct: fmt(result.match * 100, 1) })}</span>
+              <span className={run.state === 'busy' || checking || result ? 'sr-only sm:not-sr-only' : ''}>{run.state === 'busy' ? t('camAi.ws.checking') : checking ? t('camAi.opEdit.checking') : !result ? t('camAi.ws.notMade') : issues ? t('camAi.ws.issues', { count: issues }) : pendingMake ? t('camAi.ws.waiting') : ownedNow.length && !ok ? t('camAi.ws.byYou', { count: ownedNow.length }) : t('camAi.ws.checked', { pct: fmt(result.match * 100, 1) })}</span>
             </button>
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Content align="start" sideOffset={6} className="cam-pop z-[1000] w-[22rem] p-2">
               <p className={`px-2 pt-1 pb-2 text-[13px] font-semibold ${!result ? 'text-[var(--text-primary)]' : !issues && pendingMake ? 'text-[var(--blue-text)]' : ok ? 'text-[var(--green-text,#1fb257)]' : 'text-[var(--orange-text)]'}`} role="status">
-                {checking ? t('camAi.opEdit.checking') : verdict ? (!issues && pendingMake ? t('camAi.makeFirst') : verdict.text) : next ? t(`camAi.ws.next.${next}`) : t('camAi.ws.ready')}
+                {checking ? t('camAi.opEdit.checking') : verdict ? (!issues && pendingMake ? t('camAi.makeFirst') : !ok && okNow ? t('camAi.ws.ownedText') : verdict.text) : next ? t(`camAi.ws.next.${next}`) : t('camAi.ws.ready')}
               </p>
               {/* You: another side up first holds every clamping in the vise: one click lays the part so, turns by hand undone, the
                   program made put away (asked first), then its setups confirmed and Make as for a new part (it stuck: hunt B1-5). */}
@@ -2523,13 +2574,31 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               )}
               {checks.length > 0 && !checking && (
                 <ul aria-label={t('camAi.ws.checksTitle')}>
-                  {checks.map((c) => (
-                    <li key={c.label} className="flex items-center gap-2 h-8 px-2 border-t border-[var(--border-subtle)] text-[13px]">
-                      <span className={`w-2 h-2 rounded-full ${c.bad ? 'bg-[#f87171]' : 'bg-[#4ade80]'}`} aria-hidden />
-                      <span className="flex-1 text-[var(--text-primary)]">{c.label}</span>
-                      <span className="text-xs text-[var(--text-secondary)] tabular-nums">{c.value}</span>
-                    </li>
-                  ))}
+                  {checks.map((c) => {
+                    const mine = c.bad && ownedNow.includes(c.key);
+                    return (
+                      <li key={c.key} className="flex flex-wrap items-center gap-x-2 gap-y-1 min-h-8 py-1 px-2 border-t border-[var(--border-subtle)] text-[13px]">
+                        <span className={`w-2 h-2 rounded-full ${!c.bad ? 'bg-[#4ade80]' : mine ? 'bg-[var(--orange-text)]' : 'bg-[#f87171]'}`} aria-hidden />
+                        <span className="flex-1 text-[var(--text-primary)]">{c.label}</span>
+                        <span className="text-xs text-[var(--text-secondary)] tabular-nums">{c.value}</span>
+                        {/* You (2026-12-04): any problem the user takes on ("I checked, I confirm"); undone by the same button. */}
+                        {c.bad && (
+                          <button
+                            type="button"
+                            className={`no-glass basis-full ml-4 h-7 px-2.5 rounded-[6px] border text-xs font-medium inline-flex items-center gap-1.5 justify-center ${mine ? 'border-[var(--orange-text)]/50 text-[var(--orange-text)] bg-[var(--orange-text)]/10' : 'border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)]'}`}
+                            aria-pressed={mine}
+                            aria-label={t(mine ? 'camAi.ws.unconfirmFor' : 'camAi.ws.confirmFor', { what: c.label })}
+                            title={t('camAi.ws.confirmHelp')}
+                            onClick={() => own(c.key, !mine)}
+                            disabled={busy || checking}
+                          >
+                            {mine ? <CheckCircle2 size={14} stroke={1.8} aria-hidden /> : <Check size={14} stroke={1.8} aria-hidden />}
+                            {t(mine ? 'camAi.ws.confirmed' : 'camAi.ws.confirm')}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
                   <li className="flex items-center gap-2 h-8 px-2 border-t border-[var(--border-subtle)] text-[13px]">
                     <span className="w-2 h-2 rounded-full bg-[var(--text-tertiary)]" aria-hidden />
                     <span className="flex-1 text-[var(--text-primary)]">{t('camAi.ws.check.program')}</span>
@@ -2581,7 +2650,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
           </select>
         </label>
         {!inBatch && (
-          <button type="button" className={barBtn} onClick={download} disabled={!ok || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
+          <button type="button" className={barBtn} onClick={download} disabled={!okNow || busy || checking || waiting || handTool || badNumber !== undefined} title={checking ? t('camAi.opEdit.checking') : handTool ? t('camAi.opEdit.handTool') : badNumber !== undefined ? t('camAi.opEdit.badNumber', { t: badNumber }) : waiting ? t('camAi.makeFirst') : ok ? undefined : t('camAi.locked')}>
             <Download size={16} stroke={1.6} aria-hidden /> <span className="sr-only min-[900px]:not-sr-only">{t('camAi.download')}</span>
           </button>
         )}
@@ -2615,7 +2684,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
             </button>
           )
         ) : result ? (
-          <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && ok && !waiting && machine && leave(() => { countMade(result.code, 'send'); onSend(result.code, fileName, machine.id); }, true)} disabled={!ok || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
+          <button type="button" className="btn-primary h-8 px-3.5 text-[13px] shrink-0 whitespace-nowrap inline-flex items-center gap-2" onClick={() => result && okNow && !waiting && machine && leave(() => { countMade(result.code, 'send'); onSend(signed(result.code), fileName, machine.id); }, true)} disabled={!okNow || busy || checking || waiting} title={waiting ? t('camAi.makeFirst') : ok ? t('camAi.send') : t('camAi.locked')}>
             {/* Its icon alone under 1100 px (the tools a drawer), so the ⋯ menu and the file name keep their room. */}
             <Send size={16} stroke={1.8} aria-hidden /> <span className="sr-only xl:not-sr-only">{t('camAi.send')}</span>
           </button>
@@ -2836,6 +2905,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                         label: t('camAi.paths.where', { tool: partPicked.o.tool, n: partPicked.n + 1, of: partPicked.o.parts!.length }),
                         // The last one left goes with the operation, never alone.
                         onDelete: partPicked.left > 1 ? () => setPartOff(partPicked.o.key, partPicked.n, true) : undefined,
+                        onMove: (d) => setPartMove(partPicked.o.key, partPicked.n, d),
                         why: t('camAi.paths.last'),
                         busy: busy || checking,
                         onClose: () => setPartPick(null),

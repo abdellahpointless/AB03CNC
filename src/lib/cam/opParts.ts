@@ -431,15 +431,68 @@ function cutsOf(moves: PathMove[], units: Unit[]): number[] {
  * did (never met on lines the split accepts; refused, never guessed).
  */
 export function withoutParts(lines: string[], toolDiameter: number, off: readonly number[]): string[] {
+  return editParts(lines, toolDiameter, off, []);
+}
+
+/** A toolpath moved by hand (you, 2026-12-04, dragged in the view): by X, Y and Z (mm), the others as they are. */
+export interface PartMove {
+  part: number;
+  dx: number;
+  dy: number;
+  dz: number;
+}
+
+/**
+ * The lines with those parts out (withoutParts) and these moved, each alone: its X and Y words by dx and dy, its Z words
+ * (and a drilling cycle's R and Z) by dz where they are under the clearance height (the clearance stays where it is, so
+ * the way across between toolpaths is as safe as before). What its neighbours had from it, or it from them, written
+ * out; the way down to it from over its new place. Proved like withoutParts: every toolpath's cuts, moved ones by their
+ * move, point for point. Throws for a part it does not have, one both out and moved, or a move that would lift a cut to
+ * the clearance height.
+ */
+export function editParts(lines: string[], toolDiameter: number, off: readonly number[], moves: readonly PartMove[]): string[] {
   const { parts, of } = splitOf(lines, toolDiameter);
-  if (!off.every((i) => Number.isInteger(i) && i >= 0 && i < parts.length)) throw new RangeError('Not a toolpath of this operation.');
+  const isPart = (i: number) => Number.isInteger(i) && i >= 0 && i < parts.length;
+  if (!off.every(isPart) || !moves.every((m) => isPart(m.part) && [m.dx, m.dy, m.dz].every((v) => Number.isFinite(v) && Math.abs(v) <= 200))) throw new RangeError('Not a toolpath of this operation.');
   const gone = new Set(off);
+  const shiftOf = new Map(moves.filter((m) => m.dx || m.dy || m.dz).map((m) => [m.part, m] as const));
+  if ([...shiftOf.keys()].some((p) => gone.has(p)) || new Set(moves.map((m) => m.part)).size !== moves.length) throw new RangeError('Not a toolpath of this operation.');
   if (gone.size === parts.length) return [];
-  if (!gone.size) return lines;
+  if (!gone.size && !shiftOf.size) return lines;
+  // A part that owns no line (not split with certainty) cannot be moved alone.
+  if ([...shiftOf.keys()].some((p) => !parts[p].lines.length)) throw new Error('This toolpath cannot be moved alone.');
   const s = scan(lines)!;
   const cut = new Set<number>();
   for (const i of gone) for (const l of parts[i].lines) cut.add(l);
-  const refuse = () => new Error('This toolpath cannot be taken out safely.');
+  const moveAt = new Map<number, PartMove>();
+  for (const [p, m] of shiftOf) for (const l of parts[p].lines) moveAt.set(l, m);
+  // The operation's last retract (straight up, no part's own): up from where the last toolpath is, moved or not.
+  const last = s.units[s.units.length - 1];
+  const lastMove = !last.hole && shiftOf.get(of[s.units.length - 1]);
+  if (lastMove) moveAt.set(s.moves[last.to].line, lastMove);
+  const refuse = () => new Error(shiftOf.size ? 'This toolpath cannot be moved safely.' : 'This toolpath cannot be taken out safely.');
+  // A height under the clearance, moved by dz: never up to it (the cut would read as a way across).
+  const lift = (z: number, m: PartMove) => {
+    if (z >= s.clear - EPS) return z;
+    const v = z + m.dz;
+    if (v >= s.clear - EPS) throw refuse();
+    return v;
+  };
+  const text3 = (v: number) => {
+    const r = Math.round(v * 1000) / 1000;
+    return Number.isInteger(r) ? `${r}.` : String(r);
+  };
+  const moveWords = (text: string, m: PartMove) => {
+    const cmt = text.indexOf('(');
+    const [code, note] = cmt < 0 ? [text, ''] : [text.slice(0, cmt), text.slice(cmt)];
+    return code.replace(/([XYZR])(-?(?:\d+\.?\d*|\.\d+))/g, (_, k: string, v: string) => `${k}${text3(k === 'X' ? Number(v) + m.dx : k === 'Y' ? Number(v) + m.dy : lift(Number(v), m))}`) + note;
+  };
+  const moveEff = (e: Eff, m: PartMove): Eff => {
+    const p3 = (p: P3): P3 => [p[0] + m.dx, p[1] + m.dy, Number.isFinite(p[2]) ? lift(p[2], m) : p[2]];
+    if (e.kind === 'none') return e;
+    if (e.kind === 'hole') return { ...e, from: p3(e.from), to: p3(e.to), x: text3(Number(e.x) + m.dx), y: text3(Number(e.y) + m.dy), z: text3(lift(Number(e.z), m)), r: text3(lift(Number(e.r), m)) };
+    return { ...e, from: p3(e.from), to: p3(e.to) };
+  };
   const out: string[] = [];
   // The lines as they were read (was) and as they are read now, without the removed ones (now).
   const [was, now] = [start(), start()];
@@ -450,11 +503,18 @@ export function withoutParts(lines: string[], toolDiameter: number, off: readonl
     out.push(text);
     return e;
   };
-  lines.forEach((text, i) => {
-    const L = s.read[i];
+  lines.forEach((orig, i) => {
     const at = { x: was.x, y: was.y, z: was.z, zn: was.zn };
-    const e = step(was, L)!;
+    const e0 = step(was, s.read[i])!;
     if (cut.has(i)) return;
+    // A moved toolpath's line: its words, what it does and where it comes from, all by its move.
+    const m = moveAt.get(i);
+    const text = m ? moveWords(orig, m) : orig;
+    const L = m ? words(text) : s.read[i];
+    if (!L) throw refuse();
+    const e = m ? moveEff(e0, m) : e0;
+    if (m && at.x !== null && at.y !== null) [at.x, at.y, at.zn] = [text3(Number(at.x) + m.dx), text3(Number(at.y) + m.dy), Number.isFinite(at.zn) ? lift(at.zn, m) : at.zn];
+    if (m && at.z !== null) at.z = text3(lift(Number(at.z), m));
     if (L.g.includes(80)) {
       // A cycle with no hole left goes with its G80.
       if (now.cyc) put(text);
@@ -502,11 +562,17 @@ export function withoutParts(lines: string[], toolDiameter: number, off: readonl
     }
     if (!safe(put(line), e, s.clear)) throw refuse();
   });
-  // Proved once more by the app's own reader: the kept toolpaths' cuts, point for point, and nothing else.
+  // Proved once more by the app's own reader: the kept toolpaths' cuts, point for point (the moved ones by their move),
+  // and nothing else.
   const left = scan(out);
-  const kept = s.units.filter((_, j) => !gone.has(of[j]));
-  const [a, b] = [cutsOf(s.moves, kept), left ? cutsOf(left.moves, left.units) : []];
-  if (out[0] !== lines[0] || !left || a.length !== b.length || a.some((v, k) => !eq(v, b[k]))) throw refuse();
+  const kept = s.units.flatMap((u, j) => (gone.has(of[j]) ? [] : [{ u, m: shiftOf.get(of[j]) }]));
+  const a = kept.flatMap(({ u, m }) => {
+    if (!m) return cutsOf(s.moves, [u]);
+    const moved = s.moves.map((x, k) => (k < u.from || k > u.to ? x : { ...x, points: x.points.map((q): Vec => [q[0] + m.dx, q[1] + m.dy, lift(q[2], m)]), depth: x.depth === undefined ? undefined : lift(x.depth, m) }));
+    return cutsOf(moved, [u]);
+  });
+  const b = left ? cutsOf(left.moves, left.units) : [];
+  if (out[0] !== lines[0] || !left || a.length !== b.length || a.some((v, k) => Math.abs(v - b[k]) > 1e-6 && !eq(v, b[k]))) throw refuse();
   return out;
 }
 
@@ -514,14 +580,15 @@ export function withoutParts(lines: string[], toolDiameter: number, off: readonl
  * Where each part of an operation as made is in the program as it goes out (what the view draws): the first and last
  * program line of each stretch of its moves there, and its time; a part deleted by hand has none. The program's moves
  * are the operation's own written shorter (style.ts), so its trips and holes come in the same order: counted and
- * placed alike, or undefined (no toolpath of this operation is offered). Undefined too for an operation of one part.
+ * placed alike, or undefined (no toolpath of this operation is offered). Undefined too for an operation not split for certain.
  * made, d: its lines and tool Ø as made; off: the parts deleted by hand; now: its lines as they are (parts out, moved);
  * moves: its moves in the program.
  */
 export function partsShown(made: string[], d: number, off: readonly number[], now: string[], moves: readonly (PathMove & { seconds: number })[]): { box: Box; z: [number, number]; seconds: number; lines: [number, number][] }[] | undefined {
   const { parts, of } = splitOf(made, d);
   const cur = scan(now);
-  if (parts.length < 2 || !cur) return undefined;
+  // One toolpath read for certain is shown too (you, 2026-12-04: every toolpath can be moved); not split: nothing.
+  if (!parts[0].lines.length || !cur) return undefined;
   const kept = of.filter((p) => !off.includes(p));
   const shown = unitsOf(moves, cur.clear);
   if (!shown || shown.length !== kept.length || cur.units.length !== kept.length) return undefined;

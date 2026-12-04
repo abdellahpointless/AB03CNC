@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { box, buildParallels, buildVise, JAW_TOPS, JAW_TRAVEL, PLANE_EPS, steel, STEEL, STEEL_DARK, v3, VISE_DEPTH } from '../lib/vise3d';
 import { PARALLEL_LENGTH } from '../lib/cam/physics';
 import { Orbit } from '../lib/orbit';
@@ -126,6 +127,11 @@ interface Props {
   onPickNone?: () => void;
   /** Program lines (first and last of each stretch) whose cuts are drawn bright, the other paths dimmed: one toolpath of an operation picked. */
   litLines?: readonly (readonly [number, number])[] | null;
+  /**
+   * You (2026-12-04): the toolpath lit (litLines) moved by arrows on it ("Modify"): the part faint behind it. offset: where
+   * it is drawn now from where the program has it (the program's X, Y, Z, mm; typed in the bar too); onChange: dragged.
+   */
+  drag?: { offset: [number, number, number]; onChange: (o: [number, number, number]) => void } | null;
   /**
    * You (2026-12-01): picking where the part rests on the parallels. The face under the pointer lights up (restFace: the
    * face itself when it looks down, else where the material under the point ends, all of that face over the part); a
@@ -545,6 +551,13 @@ interface Api {
   pickLine: number;
   /** The cuts of these program lines bright, the rest dimmed (null: none). */
   litPart: ((lines: readonly (readonly [number, number])[] | null) => void) | null;
+  /** The view's canvas (what the drag arrows listen on). */
+  canvas: HTMLCanvasElement;
+  /** The toolpath litPart lights, and the part's material (faint while a toolpath is dragged). */
+  partLine: THREE.LineSegments | null;
+  partMaterial: THREE.Material | null;
+  /** The drag arrow under the pointer (its axis), or null: a press there is the arrows', not the view's. */
+  gizmo: (() => string | null) | null;
   stockFill: THREE.Object3D | null;
   anim: ((now: number) => boolean) | null;
   /** The vise's moving jaw: open = 0 (closed) .. 1 (open). */
@@ -588,7 +601,7 @@ interface Api {
 /** Most pixels one frame draws: what the earlier, smaller window drew on a 1080p screen (about 980 x 800 at 1.5x). */
 const MAX_PIXELS = 1_800_000;
 
-export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onPickNone, litLines = null, onTurn, hull = false, turnAlways = false, offAxisLight = false, restPick = null }: Props) {
+export default function Toolpath3D({ path, program, setup, range, clock, colorOf, fitKey, onSolid, isolate = false, heat = false, playing = false, measure = false, mode = 'faces', onMeasure, jump = null, look = 'plain', outline = false, section = null, view = null, focus = null, seeThrough = false, details = false, behind, model = null, modelView = 'part', diffs = false, diffColors, diffPieces, marked, onModel, pathsOnly = false, showAll = false, onPickTool, onPickNone, litLines = null, onTurn, hull = false, turnAlways = false, offAxisLight = false, restPick = null, drag = null }: Props) {
   const modelViewRef = useRef(modelView);
   modelViewRef.current = modelView;
   const diffsRef = useRef(diffs);
@@ -750,6 +763,10 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       pickPath: null,
       pickLine: -1,
       litPart: null,
+      canvas: renderer.domElement,
+      partLine: null,
+      partMaterial: null,
+      gizmo: null,
       stockFill: null,
       anim: null,
       jaw: null,
@@ -823,7 +840,8 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     const release = (e: PointerEvent) => {
       const click = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4;
       down = null;
-      // Not while measuring or picking a rest: those clicks are theirs.
+      // Not while measuring or picking a rest, nor on the drag arrows: those clicks are theirs.
+      if (api.current?.gizmo?.()) return;
       if (!click || !api.current?.pickPath || !onPickToolRef.current || measureOn.current || restPickRef.current) return;
       const t = at(e);
       if (t !== null) onPickToolRef.current(t, api.current.pickLine);
@@ -840,6 +858,88 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
       el.removeEventListener('pointerleave', off);
     };
   }, []);
+
+  // You (2026-12-04): the toolpath picked, dragged by arrows on it ("Modify"): the part faint (20 %) behind it, the toolpath
+  // and the arrows over everything. The arrows turned to the program's axes (red X, green Y, blue Z up; the scene's x, -z,
+  // y), 0.1 mm a step; what is dragged is said to the page, which the bar shows and the program takes on Apply.
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const dragOn = !!drag;
+  const gizmoRef = useRef<{ handle: THREE.Object3D; from: THREE.Vector3; line: THREE.LineSegments; busy: boolean } | null>(null);
+  useEffect(() => {
+    const a = api.current;
+    const line = a?.partLine;
+    if (!a || !dragOn || !line?.userData.has) return;
+    line.geometry.computeBoundingBox();
+    const from = line.geometry.boundingBox!.getCenter(new THREE.Vector3());
+    const handle = new THREE.Object3D();
+    handle.position.copy(from);
+    handle.rotation.x = -Math.PI / 2;
+    a.world.add(handle);
+    const tc = new TransformControls(a.camera, a.canvas);
+    tc.setSpace('local');
+    tc.setTranslationSnap(0.1);
+    tc.setSize(1.1);
+    tc.attach(handle);
+    const helper = tc.getHelper();
+    a.scene.add(helper);
+    const g = { handle, from, line, busy: false as boolean };
+    gizmoRef.current = g;
+    a.gizmo = () => (tc.dragging ? 'drag' : (tc.axis as string | null));
+    const skipWas = a.controls.skip;
+    a.controls.skip = (e) => tc.axis !== null || skipWas(e);
+    const mat = a.partMaterial as (THREE.Material & { opacity: number; transparent: boolean; depthWrite: boolean }) | null;
+    const was = mat && { opacity: mat.opacity, transparent: mat.transparent, depthWrite: mat.depthWrite };
+    if (mat) {
+      Object.assign(mat, { opacity: 0.2, transparent: true, depthWrite: false });
+      mat.needsUpdate = true;
+    }
+    const round = (v: number) => Math.round(v * 10) / 10 || 0;
+    const onMove = () => {
+      const d = handle.position.clone().sub(from);
+      line.position.copy(d);
+      line.updateMatrixWorld();
+      dragRef.current?.onChange([round(d.x), round(-d.z), round(d.y)]);
+    };
+    const onChange = () => a.invalidate();
+    const onDragging = (e: { value: unknown }) => {
+      g.busy = !!e.value;
+    };
+    tc.addEventListener('objectChange', onMove);
+    tc.addEventListener('change', onChange);
+    tc.addEventListener('dragging-changed', onDragging);
+    a.invalidate();
+    return () => {
+      tc.removeEventListener('objectChange', onMove);
+      tc.removeEventListener('change', onChange);
+      tc.removeEventListener('dragging-changed', onDragging);
+      tc.detach();
+      tc.dispose();
+      a.scene.remove(helper);
+      a.world.remove(handle);
+      line.position.set(0, 0, 0);
+      line.updateMatrixWorld();
+      a.controls.skip = skipWas;
+      a.gizmo = null;
+      if (mat && was) {
+        Object.assign(mat, was);
+        mat.needsUpdate = true;
+      }
+      gizmoRef.current = null;
+      a.invalidate();
+    };
+  }, [dragOn]);
+  // Typed in the bar (or put back): the toolpath and its arrows where the numbers say, unless it is being dragged.
+  useEffect(() => {
+    const g = gizmoRef.current;
+    if (!g || !drag || g.busy) return;
+    const [dx, dy, dz] = drag.offset;
+    const d = new THREE.Vector3(dx, dz, -dy);
+    g.handle.position.copy(g.from).add(d);
+    g.line.position.copy(d);
+    g.line.updateMatrixWorld();
+    api.current?.invalidate();
+  }, [drag?.offset[0], drag?.offset[1], drag?.offset[2]]);
 
   // The toolpath picked, as the page changes it (the setup's scene lights it itself when it is built again).
   useEffect(() => {
@@ -945,6 +1045,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     const worker = new Worker(new URL('../lib/stockSim.worker.ts', import.meta.url), { type: 'module' });
     const L = LOOKS[look];
     const material = partMaterial(look, input.part, program.white, a.scene.environment);
+    a.partMaterial = material;
     material.envMapRotation.copy(a.scene.environmentRotation);
     const RAWC = new THREE.Color(L.raw);
     const CUTC = new THREE.Color(L.cut);
@@ -1323,6 +1424,7 @@ export default function Toolpath3D({ path, program, setup, range, clock, colorOf
     part.visible = false;
     part.userData.has = false;
     world.add(part);
+    a.partLine = part;
     a.litPart = (lines) => {
       const pos: number[] = [];
       let tool: number | null = null;

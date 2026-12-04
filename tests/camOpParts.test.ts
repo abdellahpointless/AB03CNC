@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { editOpLines } from '../src/lib/cam/opEdit';
-import { opParts, partsShown, unitsOf, withoutParts } from '../src/lib/cam/opParts';
+import { editParts, opParts, partsShown, unitsOf, withoutParts, type PartMove } from '../src/lib/cam/opParts';
 import { camProgram, editProgram } from '../src/lib/cam/program';
 import { parseToolpath, type Move } from '../src/lib/toolpath';
 import { heightPart, plateWithHoles } from './heightPart';
@@ -519,8 +519,13 @@ describe('a planned program of a synthetic part: every part of every operation t
     for (const { op, moves } of runs(made)) {
       const parts = opParts(op.lines, op.tool.diameter);
       const shown = partsShown(op.lines, op.tool.diameter, [], op.lines, moves);
-      if (parts.length < 2) {
+      // Not split for certain: nothing offered. One toolpath for certain: offered alone (it can be moved, not deleted).
+      if (!parts[0].lines.length) {
         expect(shown).toBeUndefined();
+        continue;
+      }
+      if (parts.length < 2) {
+        expect(shown!.length).toBe(1);
         continue;
       }
       seen++;
@@ -625,4 +630,65 @@ describe('a planned program of a synthetic part: every part of every operation t
     const shown = partsShown(was.lines, was.tool.diameter, [1], now.op.lines, now.moves)!;
     expect(shown.map((p) => p.lines.length)).toEqual(shown.map((_, k) => (k === 1 ? 0 : 1)));
   }, 300_000);
+});
+
+/*
+ * One toolpath moved by hand (you, 2026-12-04: dragged in the view, "without affecting the other toolpaths"): proved with
+ * the app's own reader like the deletes above. Its cuts exactly where they were moved to (heights under the clearance
+ * by dz), every other toolpath's exactly as it was, nothing new across under the clearance height.
+ */
+function provesMove(lines: string[], d: number, moves: PartMove[], off: number[] = []): string[] {
+  const parts = opParts(lines, d);
+  const clear = clearOf(lines);
+  const out = editParts(lines, d, off, moves);
+  const mine = new Map(moves.flatMap((m) => parts[m.part].lines.map((l) => [l, m] as const)));
+  const gone = new Set(off.flatMap((i) => parts[i].lines));
+  const z = (v: number, m: PartMove) => (v >= clear - 1e-9 ? v : v + m.dz);
+  const want = cuts(lines)
+    .filter((c) => !gone.has(c.line))
+    .map((c) => {
+      const m = mine.get(c.line);
+      if (!m) return shape(c);
+      const pts = c.points.map((q) => [q[0] + m.dx, q[1] + m.dy, z(q[2], m)]);
+      return shape({ ...c, points: pts, depth: c.depth === undefined ? undefined : z(c.depth, m), cycle: c.cycle && c.cycle.replace(/Z(-?[\d.]+)/, (_, v) => `Z${z(Number(v), m)}`).replace(/R(-?[\d.]+)/, (_, v) => `R${z(Number(v), m)}`) });
+    });
+  expect(cuts(out).map(shape)).toEqual(want);
+  for (const c of cuts(out)) expect(c.feed).toBeGreaterThan(0);
+  // Across only at the clearance height: under it, a rapid goes straight up or down (or one the program had).
+  const had = new Set(rapidPieces(lines).map((x) => JSON.stringify(x)));
+  for (const [a, b] of rapidPieces(out)) if (Math.min(a[2], b[2]) < clear - 1e-9 && !had.has(JSON.stringify([a, b]))) expect([a[0], a[1]], 'across under the clearance height').toEqual([b[0], b[1]]);
+  expect(out[0]).toBe(lines[0]);
+  return out;
+}
+
+describe('one toolpath moved by hand, the others as they were', () => {
+  it('moves one pocket in X, Y and Z: its cuts by the move, the other pocket line for line', () => {
+    const out = provesMove(TWO, 8, [{ part: 0, dx: 2, dy: -1, dz: -0.5 }]);
+    expect(out.slice(23)).toEqual(TWO.slice(23));
+    // The clearance height stays where it was on the moved one too (the way across is as safe as before).
+    expect(out.filter((l) => /^G00 Z2\.$/.test(l)).length).toBe(TWO.filter((l) => /^G00 Z2\.$/.test(l)).length);
+    provesMove(TWO, 8, [{ part: 1, dx: -3.25, dy: 0, dz: 0.4 }]);
+    provesMove(TWO, 8, [{ part: 0, dx: 1, dy: 1, dz: 0 }, { part: 1, dx: -1, dy: 0, dz: -1 }]);
+  });
+
+  it('moves one and deletes another in the same change', () => {
+    const out = provesMove(TWO, 8, [{ part: 1, dx: 0, dy: 2, dz: 0 }], [0]);
+    expect(cuts(out).length).toBe(cuts(TWO).length / 2);
+  });
+
+  it('moves one hole of a chain: up to the clearance height to it and back, never across at the R plane', () => {
+    const out = provesMove(DRILL, 5, [{ part: 1, dx: 1.5, dy: -0.5, dz: -1 }]);
+    expect(out).toContain('G99 G73 X-18.5 Y9.5 Z-13. R-0.5 Q5. F480.');
+    provesMove(DRILL, 5, [{ part: 3, dx: 0, dy: 2, dz: 0 }]);
+    provesMove(DRILL, 5, [{ part: 0, dx: -2, dy: 0, dz: 0 }]);
+  });
+
+  it('refuses what it cannot do for certain: a toolpath it does not have, one both deleted and moved, a cut lifted to the clearance height', () => {
+    expect(() => editParts(TWO, 8, [], [{ part: 2, dx: 1, dy: 0, dz: 0 }])).toThrow(RangeError);
+    expect(() => editParts(TWO, 8, [0], [{ part: 0, dx: 1, dy: 0, dz: 0 }])).toThrow(RangeError);
+    expect(() => editParts(TWO, 8, [], [{ part: 0, dx: 0, dy: 0, dz: 6 }])).toThrow();
+    expect(() => editParts(TWO, 8, [], [{ part: 0, dx: Number.NaN, dy: 0, dz: 0 }])).toThrow(RangeError);
+    // No move at all: the very same lines.
+    expect(editParts(TWO, 8, [], [{ part: 0, dx: 0, dy: 0, dz: 0 }])).toBe(TWO);
+  });
 });

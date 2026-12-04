@@ -18,6 +18,9 @@ export interface OpEdit {
   /** You (2026-12-03): toolpaths of it deleted by hand, the others kept (opParts.ts): their numbers in the operation as
    * made, before any other change to it. All of them is `off`. */
   offParts?: number[];
+  /** You (2026-12-04): toolpaths of it moved by hand, each alone (dragged in the view): by their number as made, X, Y and
+   * Z in mm (opParts.ts editParts). */
+  moveParts?: { part: number; dx: number; dy: number; dz: number }[];
 }
 
 /** Only sizes a hand would type (moves up to 200 mm, deeper up to 50 mm, either way; a tool up to Ø200 and 400 mm long):
@@ -28,7 +31,11 @@ export const editInRange = (e: OpEdit) =>
   (e.deeper === undefined || (Number.isFinite(e.deeper) && Math.abs(e.deeper) <= 50)) &&
   (!e.tool || (e.tool.d > 0 && e.tool.d <= 200 && e.tool.l > 0 && e.tool.l <= 400)) &&
   (e.off === undefined || e.off === true) &&
-  (e.offParts === undefined || (Array.isArray(e.offParts) && e.offParts.length <= 500 && e.offParts.every((v) => Number.isInteger(v) && v >= 0 && v < 10_000)));
+  (e.offParts === undefined || (Array.isArray(e.offParts) && e.offParts.length <= 500 && e.offParts.every((v) => Number.isInteger(v) && v >= 0 && v < 10_000))) &&
+  (e.moveParts === undefined ||
+    (Array.isArray(e.moveParts) &&
+      e.moveParts.length <= 500 &&
+      e.moveParts.every((m) => !!m && Number.isInteger(m.part) && m.part >= 0 && m.part < 10_000 && [m.dx, m.dy, m.dz].every((v) => Number.isFinite(v) && Math.abs(v) <= 200))));
 
 /** Spindle (S) times k and feeds (F) times kf (k < 1: slower, for a bigger Ø at the same surface speed and the same feed a turn). */
 export function scaleSpeeds(lines: string[], k: number, kf = k): string[] {

@@ -28,7 +28,7 @@ import { checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, mill
 import { PROGRAM_MARK } from '../programMark';
 import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, stepHeight, TOP_MIN, underNeed, underStock } from './clamp';
 import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from './opEdit';
-import { withoutParts } from './opParts';
+import { editParts } from './opParts';
 
 /*
  * CAM AI: a program for a part from its 3D model, for one machine and its tools.
@@ -2337,9 +2337,9 @@ export function editProgram(input: CamInput, r: CamResult, edits: Record<string,
       // You (2026-12-03): some of its toolpaths deleted, first, on its lines as made (the numbers are theirs); every one
       // of them is the operation deleted. A number it does not have, or lines that cannot be taken out for certain: refused.
       let made = op.lines;
-      if (e.offParts?.length) {
+      if (e.offParts?.length || e.moveParts?.length) {
         try {
-          made = withoutParts(op.lines, op.tool.diameter, e.offParts);
+          made = editParts(op.lines, op.tool.diameter, e.offParts ?? [], e.moveParts ?? []);
         } catch {
           throw new Error('An edit by hand out of range.');
         }
