@@ -698,14 +698,12 @@ const CHIP_FRIENDLY = new Set(['ALU', 'MS', 'FH', 'EPO', 'RESOPAL']);
  * You (2026-12-03, the 27-part study): PC GF too keeps the engineers' pecks (its small drills peck far under 4 mm). */
 const PLASTICS = new Set(['POM', 'PEEK']);
 export const peckOf = (q: number, d: number, mat: string) => (PLASTICS.has(mat) ? Math.max(q, Math.min(4, 4 * d)) : q);
-/** You: a drill up to this much smaller than the hole drills it (a Ø2.95 for a Ø3), its tool marked; smaller and the hole
- * is milled. A bigger one only from Ø3 (drillOver; you, 2026-12-03: under Ø3 "take the next drill under, never over"). */
-export const DRILL_UNDER = 0.05;
+/** You: a drill up to this much smaller than the hole drills it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5), its tool marked;
+ * smaller and the hole is milled (2026-12-01 from Ø2; 2026-12-04, "yes, use 0.1 under for holes below Ø2 too": every hole).
+ * A bigger one only from Ø3 (drillOver; you, 2026-12-03: under Ø3 "take the next drill under, never over"). */
+export const DRILL_UNDER = 0.1;
 /** How far a hole's Ø read from the model's facets can be off (a drawn Ø2 reads Ø2.01): within it, the drill's own Ø. */
 export const HOLE_READ = 0.015;
-/** You (2026-12-01): a hole of Ø2 or more takes a drill up to 0.1 mm under it (a Ø1.9 for a Ø2, a Ø3.4 for a Ø3.5)
- * before any end mill; a smaller hole DRILL_UNDER. */
-export const drillUnder = (d: number) => (d >= 2 - HOLE_READ ? 0.1 : DRILL_UNDER);
 /**
  * You (2026-12-03): "keep that exception [Ø3.2 holes with Ø3.3], and for any hole that is bigger [...] like 3 or 4 or 5 or
  * anything bigger, it probably won't be a hole that needs a perfect fit, so they can be drilled with a slightly bigger
@@ -3760,7 +3758,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       return { to: m.to, ok: ti >= 0 && chosen.includes(ti) && feats[ti].holes.some((g) => holeKey(feats[ti].R, g) === k) };
     };
     const drills = usable(tools, ['SB']);
-    // The drill of that Ø, else the nearest: smaller by drillUnder at most (you: never drilled small
+    // The drill of that Ø, else the nearest: smaller by DRILL_UNDER at most (you: never drilled small
     // and milled to size), a bigger one only from Ø3 (drillOver); its tool says so (sizes). Long
     // enough that its holder (Ø50 from the typed length) stays above the stock's top down to zEnd.
     const stockTop = Math.max(sb.hi[2], 0);
@@ -3778,7 +3776,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // A bigger drill (drillOver) never for a through hole that comes out over a jaw: it would stop over the jaw and the
       // grip be refused (drillAtJaws), where the end mill that makes it otherwise holds (a library part's Ø3.2).
       const over = h.through && overJaw(h, band) ? HOLE_READ : drillOver(D);
-      return pinned ?? long.filter((x) => x.diameter >= D - drillUnder(D) - HOLE_READ && x.diameter <= D + over).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
+      return pinned ?? long.filter((x) => x.diameter >= D - DRILL_UNDER - HOLE_READ && x.diameter <= D + over).sort((p, q) => Math.abs(p.diameter - D) - Math.abs(q.diameter - D) || p.diameter - q.diameter)[0];
     };
     // done: down to where the hole is finished by the drill. A plain blind hole to the drill's tip (a flat bottom's point is
     // flattened apart, below: flat); else to where its full Ø ends.
@@ -4008,7 +4006,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // bore) is an end mill's work and nothing is asked: its engineers neither have nor ask for such a drill.
         const millable = mills.length && mills[mills.length - 1].diameter <= h.r * 2 - 0.2;
         const D = h.r * 2;
-        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - drillUnder(D) - HOLE_READ && d <= D + drillOver(D));
+        const owned = [...LIBRARY[FAMILY[mat as CamMaterial]].filter((x) => x.type === 'SB').map((x) => x.d), ...drills.map((x) => x.diameter)].some((d) => d >= D - DRILL_UNDER - HOLE_READ && d <= D + drillOver(D));
         if (!millable || owned) needOnce({ category: 'foret', diameter: Math.round(h.r * 200) / 100, minLength: Math.ceil(reachTo(h.top - depth)), why: { key: millable ? 'holeMilled' : 'hole', d: Math.round(h.r * 200) / 100, depth: Math.round((h.top - h.bottom) * 10) / 10 } });
         if (!millable) {
           keepHoles.push(h);

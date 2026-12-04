@@ -130,7 +130,7 @@ describe('a program with holes', () => {
 });
 
 // You (2026-11-27, an engineer's program for two Ø1 holes): the plastics peck 4 mm; a hole gets the drill of its own Ø,
-// else the nearest smaller one down to 0.05 mm under it (its tool says both sizes, in yellow; never a bigger one: you,
+// else the nearest smaller one down to 0.1 mm under it (its tool says both sizes, in yellow; never a bigger one: you,
 // 2026-12-03), never a smaller drill and then a mill to size. PC GF keeps the engineers' pecks (you, 2026-12-03).
 describe('the peck and the drill for a hole (you, 2026-11-27)', () => {
   const drillOf = (mat: 'ALU' | 'POM', d: number) => catalog(mat, haasTools).find((t) => t.type === 'SB' && Math.abs(t.diameter - d) < 1e-6)!;
