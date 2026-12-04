@@ -862,7 +862,10 @@ export function materialExtreme(input: SimInput, g: Grid, before: number, axis: 
         // facing thinner than a sample (the 0.5 mm on top) took the part's height for the raw block's: a clamping turned
         // after it stood 0.25 mm off (you, 2026-12-04: "décalage" in OP30).
         const face = sign > 0 ? input.part.max[axis] : input.part.min[axis];
-        const v = out < 0 || out >= n[axis] ? p[axis] + sign * reachOf(p, -1, axis, sign, Math.abs(face - p[axis])) : p[axis] + sign * reach;
+        const len = Math.abs(face - p[axis]);
+        // A tool ending on the face cuts none of it: within the search's own precision (len / 1024) it is the face.
+        const r = out < 0 || out >= n[axis] ? reachOf(p, -1, axis, sign, len) : 0;
+        const v = out < 0 || out >= n[axis] ? (len - r <= len / 512 ? face : p[axis] + sign * r) : p[axis] + sign * reach;
         if (best === null || v * sign > best * sign) best = v;
       }
     if (best !== null) return best;
