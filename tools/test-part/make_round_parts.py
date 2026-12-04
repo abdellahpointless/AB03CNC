@@ -4,6 +4,8 @@ Test parts for the corner-rounding mill (H5): rounded top edges as the shop's pr
   rnd-top-r3          50 x 36 x 20 block, outline corners R4, every top edge rounded R3, a Ø6 hole through the middle.
   rnd-pocket-rim-r2   50 x 40 x 20 block, a pocket 24 x 16 x 8 deep (corners R4) whose rim is rounded R2.
   rnd-partial-r2      40 x 30 x 15 block, only its two long top edges rounded R2 (the loop not rounded all round).
+  rnd-flange-box-r2   90 x 38 x 8 flange, corners R4, a 44 x 38 x 30 box standing across its middle; the flange's top
+                      edges and the box's rounded R2 (the flange's broken by the box: rounded on part of its loop).
 
 Run with build123d: python tools/test-part/make_round_parts.py [out-dir] (default tests/models).
 """
@@ -37,4 +39,13 @@ b = Box(40, 30, 15, align=LO)
 long = [e for e in top_edges(b, 15) if abs(e.start_point().Y - e.end_point().Y) < 1e-6]
 b = fillet(long, 2)
 export_step(b, str(OUT / 'rnd-partial-r2.step'))
+# 4. A flange whose rounded top edges a box standing across it breaks (rounded on part of the loop, R4 corner blends),
+# the box's top edges rounded too.
+f = Box(90, 38, 8, align=LO)
+f = fillet(f.edges().filter_by(Axis.Z), 4)
+b = f + Pos(23, 0, 8) * Box(44, 38, 30, align=LO)
+outer = [e for e in top_edges(b, 8) if not (23 - 1e-6 <= e.center().X <= 67 + 1e-6)]
+b = fillet(outer, 2)
+b = fillet(top_edges(b, 38), 2)
+export_step(b, str(OUT / 'rnd-flange-box-r2.step'))
 print('ok')

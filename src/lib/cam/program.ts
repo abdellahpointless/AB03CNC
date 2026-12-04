@@ -4964,16 +4964,20 @@ function planFor(input: CamInput, vertical: number): CamResult {
       for (const g of roundedLoops(P, exact.filter(flatHere), R, t, doneR)) {
         const zTip = g.top - g.r;
         // Every facet of its band (the rounds and the blends at its corners) is a round's, made or not: never a chamfer
-        // for the graver (it ran round a round when no corner-rounding mill was there: hunt R2B-7).
-        const bands = g.loops.map((l) => {
-          const own: Region = Math.sign(signedArea(l.wall)) > 0 ? [l.wall] : [[...l.wall].reverse()];
-          const band = Math.sign(signedArea(l.wall)) > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05));
+        // for the graver (it ran round a round when no corner-rounding mill was there: hunt R2B-7), a stretch rounded on
+        // part of a loop's too (it chamfered a flange's rounded corners under a box standing on it: you, 2026-12-04).
+        const mark = (band: Region) => {
           for (let k = 0; k * 9 < P.length; k++) {
             const z = (P[k * 9 + 2] + P[k * 9 + 5] + P[k * 9 + 8]) / 3;
             if (z >= zTip - 0.01 && z <= g.top + 0.01 && inside(band, [(P[k * 9] + P[k * 9 + 3] + P[k * 9 + 6]) / 3, (P[k * 9 + 1] + P[k * 9 + 4] + P[k * 9 + 7]) / 3]) !== 0) roundTris.add(k);
           }
           return band;
+        };
+        const bands = g.loops.map((l) => {
+          const own: Region = Math.sign(signedArea(l.wall)) > 0 ? [l.wall] : [[...l.wall].reverse()];
+          return mark(Math.sign(signedArea(l.wall)) > 0 ? difference(offset(own, 0.05), offset(own, -(g.r + 0.05))) : difference(offset(own, g.r + 0.05), offset(own, -0.05)));
         });
+        const runBands = g.runs.map((run) => mark(union(run.map((p) => circle(p, g.r + 0.05)))));
         // A loop no corner-rounding mill makes here is left sharp on purpose, as the inside corners at a mill's radius
         // are: no clamping more steps it off from the sides (two did once the graver no longer ran round it: hunt R3A),
         // and the shapes list names it (roundNotes).
@@ -4982,7 +4986,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // A stretch rounded on part of a loop, the same (A054: never a clamping more for it): the band within its radius.
         const leave = () => {
           g.loops.forEach((_, j) => made.has(j) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: bands[j] }));
-          g.runs.forEach((run) => madeRuns.includes(run) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: union(run.map((p) => circle(p, g.r + 0.05))) }));
+          g.runs.forEach((run, j) => madeRuns.includes(run) || corners.push({ R, t, z: zTip - 0.05, above: g.top + 0.05, region: runBands[j] }));
         };
         const tool = udms.find((u) => Math.abs((roundingOf(u) ?? 0) - g.r) < 0.01 && u.length >= stockTop - zTip + 2);
         if (!tool) {

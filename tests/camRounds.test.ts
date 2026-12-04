@@ -121,6 +121,22 @@ describe('rounded edges cut by a corner-rounding mill (H5)', () => {
     expect(note!.mm3).toBeGreaterThan(55);
     expect(note!.mm3).toBeLessThan(85);
   }, 240_000);
+
+  // You (2026-12-04): the edge on the part's top by the corner-rounding mill; the one too deep for it alerted, never touched.
+  it("a flange's rounded edge a box standing across it breaks: never the graver's; the box's top by the R2 mill, the flange's left and said so", async () => {
+    const graver = (r: Awaited<ReturnType<typeof plan>>) => r.setups.flatMap((s) => s.ops).filter((o) => o.tool.type === 'ST');
+    // No chamfer drawn: the graver ran round the flange's rounded corners (its R4 blends) when no mill was there.
+    expect(graver(await plan('rnd-flange-box-r2', 'ALU'))).toEqual([]);
+    const r = await plan('rnd-flange-box-r2', 'ALU', [R2]);
+    const ops = rounding(r);
+    expect(ops.length).toBe(1);
+    expect(ops[0].lines.find((l) => /^G01 Z/.test(l))).toMatch(/^G01 Z-2\. /);
+    expect(graver(r)).toEqual([]);
+    // The flange's, 30 under the top: past the 30 mm mill, left sharp, named, a longer one asked for.
+    expect(r.notes.some((n) => n.key === 'roundLeft')).toBe(true);
+    expect(r.missing.find((m) => m.category === 'fraise rayon')?.minLength).toBeGreaterThan(30);
+    expect(r.check.pieces.filter((p) => p.kind === 'cut')).toEqual([]);
+  }, 240_000);
 });
 
 describe('a through hole drilled short over a parallel (hunt R2B-10)', () => {

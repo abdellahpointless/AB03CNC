@@ -167,9 +167,9 @@ export function catalog(material: string, machine: Tool[], opts: { exclude?: str
     const type = TYPE_OF[m.category];
     if (used.has(m) || !type || !(m.diameter > 0)) continue;
     if (m.materials?.length && !m.materials.some((x) => INVENTORY[fam].includes(x))) continue;
-    // A corner-rounding mill's radius from its description ("R3", "R2,5", or the shop's code itself: UDM_12.00_030_R03),
-    // written as the shop's codes write it, its decimals kept (R2.5 was coded R03 and used as an R3: hunt R2B-3, R2B-4).
-    const rad = type === 'UDM' ? m.description?.match(/(?:^|[^a-z])R\s*(\d+(?:[.,]\d+)?)/i)?.[1]?.replace(',', '.') : undefined;
+    // A corner-rounding mill's radius (udmRadius), written as the shop's codes write it, its decimals kept (R2.5 was
+    // coded R03 and used as an R3: hunt R2B-3, R2B-4).
+    const rad = type === 'UDM' ? udmRadius(m) : undefined;
     const third = rad && Number(rad) > 0 ? `R${Number(rad) < 10 ? '0' : ''}${Number(rad)}` : '000';
     const code = `${type}_${m.diameter.toFixed(2).padStart(5, '0')}_${String(Math.round(m.length || 0)).padStart(3, '0')}_${third}_${SUFFIX[fam]}`;
     if (opts.exclude?.includes(code)) continue;
@@ -177,6 +177,22 @@ export function catalog(material: string, machine: Tool[], opts: { exclude?: str
   }
   return out;
 }
+
+/**
+ * A corner-rounding mill's radius from its description ("R3", "R2,5", or the shop's code itself: UDM_12.00_030_R03).
+ * None written: the shop's sizes, Ø = 2R + 6 (its Ø12 is the R3; what CAM AI asks for), so a Ø10 is an R2 (you,
+ * 2026-12-04: the edge on a part's top is the corner-rounding mill's, the Ø10 ones in Tool Inventory say no radius).
+ */
+export function udmRadius(m: Pick<Tool, 'description' | 'diameter'>): string | undefined {
+  return m.description?.match(/(?:^|[^a-z])R\s*(\d+(?:[.,]\d+)?)/i)?.[1]?.replace(',', '.') ?? (m.diameter >= 7 ? String((m.diameter - 6) / 2) : undefined);
+}
+
+/**
+ * The corner-rounding mills in the shop's Tool Inventory, every machine's, each size once: CAM AI plans with them with a
+ * brand in place of a machine (the Tool database dialog sends the shop there for them), and with the shop's standard tools.
+ */
+export const roundingMills = (inventory: Tool[]): Tool[] =>
+  [...new Map(inventory.filter((m) => m.category === 'fraise rayon' && m.diameter > 0).map((m) => [`${m.diameter}|${Math.round(m.length || 0)}|${udmRadius(m)}`, m])).values()];
 
 /**
  * What can stand in for a tool the operator does not have: same type, the same Ø first (another

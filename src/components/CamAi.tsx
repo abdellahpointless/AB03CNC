@@ -15,7 +15,7 @@ import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, PROBLEM, safeFileName, withConfirmed } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
 import CamBatch, { growIn, shrinkOut, type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
-import { alternatives, CAM_MATERIALS, catalog, FAMILY, handCode, swapKeepsPath, type CamMaterial } from '../lib/cam/tools';
+import { alternatives, CAM_MATERIALS, catalog, FAMILY, handCode, roundingMills, swapKeepsPath, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
 import type { CamMessage, CamRequest, CamSummary, Plan, Prepared, ShapeRow, TryRequest } from '../lib/cam/cam.worker';
@@ -142,8 +142,6 @@ const viseSide = (R: Mat3, side: string) => {
  * other material asks for the family to program it with). Then the program, simulated and checked
  * (lib/cam/program.ts); Download and Send only once every check passes (CamAiResult).
  */
-/** No machine's inventory (A089): every tool from the shop's standard set and the tool database. */
-const NO_TOOLS: Tool[] = [];
 
 /** inBatch: one part of batch programming (CamBatch, A088): its model, its machine, material and part type kept there. */
 export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: string, fileName: string, machine: string) => void; onExit: () => void; inBatch?: BatchProps }) {
@@ -151,7 +149,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   const batchRef = useRef(inBatch);
   batchRef.current = inBatch;
   const { t } = useTranslation(['cam', 'remapper', 'common']);
-  const { toolMachines: allMachines } = useSync();
+  const { toolbox, toolMachines: allMachines } = useSync();
   // DMG machines are not programmed in the app for now (shop decision).
   const toolMachines = useMemo(() => allMachines.filter((m) => !isLockedMachine(m)), [allMachines]);
   const [model, setModel] = useState<Model | null>(null);
@@ -433,8 +431,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // The program's machine: the brand's, written with its rules (null: FANUC with an air material, refused).
   const machine = useMemo(() => (cooling ? brandMachine(brand, cooling, toolMachines, currentRegion().id) : null), [brand, cooling, toolMachines]);
   const refusedBrand = !!cooling && !machine;
-  // No machine's inventory: the shop's standard tools for the material and the tool database (catalog).
-  const tools = NO_TOOLS;
+  // No machine's inventory (A089): the shop's standard tools for the material and the tool database (catalog), with the
+  // corner-rounding mills of Tool Inventory (you, 2026-12-04: the edge on a part's top is the corner-rounding mill's).
+  const tools = useMemo(() => roundingMills(toolMachines.flatMap((m) => toolbox[m.id] ?? [])), [toolbox, toolMachines]);
   const busy = run.state === 'busy' || run.state === 'preparing';
   const picked = prep?.layouts[layout];
   // Clamping 1 turned by hand (its settings): its blank, its sides and its parallels as it lies so, never as picked.
