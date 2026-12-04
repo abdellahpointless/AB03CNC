@@ -232,6 +232,25 @@ describe('the real face of the part between setups', () => {
     expect(centres.some((z) => z >= 0 && z < 1.667)).toBe(false);
     expect(materialExtreme(input, g, passes.length, 2, 1)).toBeCloseTo(0, 2);
   });
+
+  it('is where a facing thinner than a sample left it, not the raw block (you, 2026-12-04: OP30 stood 0.25 mm off)', () => {
+    // 0.4 mm faced off the top on a 1 mm grid: no sample centre lies in the 0.4 taken.
+    const face = { setup: 0, tool: 1, points: [[-40, 10, 0], [80, 10, 0]] as Vec[] };
+    const input: SimInput = {
+      moves: [face],
+      setups: [{ orient: [1, 0, 0, 0, 1, 0, 0, 0, 1], offset: [0, 0, 0] }],
+      part: { min: [0, 0, -9.6], max: [40, 20, 0.4] },
+      tools: [{ tool: 1, radius: 30, slope: null }],
+      maxVoxels: 8000,
+    };
+    const g = carve(input);
+    expect(g.removed.every((m) => m === KEPT)).toBe(true);
+    expect(materialExtreme(input, g, 1, 2, 1)).toBeCloseTo(0, 2);
+    // Before the facing, and on the faces it never touched: the block's own faces, exactly.
+    expect(materialExtreme(input, g, 0, 2, 1)).toBe(0.4);
+    expect(materialExtreme(input, g, 1, 2, -1)).toBe(-9.6);
+    expect(materialExtreme(input, g, 1, 0, 1)).toBe(40);
+  });
 });
 
 describe('holes from pure plunges', () => {

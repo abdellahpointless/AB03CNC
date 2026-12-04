@@ -819,6 +819,8 @@ function faceFinder(input: SimInput, before: number) {
     const q: Vec = [p[0], p[1], p[2]];
     q[axis] = p[axis] + sign * len;
     const by = cutters(q, first);
+    // Nothing before cut q (no `first`: the block's own face): the material reaches it.
+    if (!by.some((mm) => cutBy(mm, q))) return len;
     let lo = 0;
     let hi = len;
     for (let it = 0; it < 10; it++) {
@@ -856,8 +858,11 @@ export function materialExtreme(input: SimInput, g: Grid, before: number, axis: 
           reach = step[axis];
           if (m < before) reach = reachOf(p, m, axis, sign, step[axis]);
         }
-        // Untouched raw face: exactly the block's face (no voxel arithmetic).
-        const v = out < 0 || out >= n[axis] ? (sign > 0 ? input.part.max[axis] : input.part.min[axis]) : p[axis] + sign * reach;
+        // The block's face: exactly there when untouched (no voxel arithmetic), else where the moves before left it. A
+        // facing thinner than a sample (the 0.5 mm on top) took the part's height for the raw block's: a clamping turned
+        // after it stood 0.25 mm off (you, 2026-12-04: "décalage" in OP30).
+        const face = sign > 0 ? input.part.max[axis] : input.part.min[axis];
+        const v = out < 0 || out >= n[axis] ? p[axis] + sign * reachOf(p, -1, axis, sign, Math.abs(face - p[axis])) : p[axis] + sign * reach;
         if (best === null || v * sign > best * sign) best = v;
       }
     if (best !== null) return best;
