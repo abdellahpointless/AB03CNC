@@ -26,3 +26,23 @@ export function batchNext(jobs: BatchJob[], slots: number): { read: number[]; ma
   const make = jobs.filter((j) => j.mounted && j.queued && !j.kick && j.phase === 'idle').slice(0, free).map((j) => j.id);
   return { read, make };
 }
+
+/**
+ * The smallest box around a picture's seen pixels (alpha over 8) in an RGBA buffer w x h; null when nothing is seen. The
+ * batch list cuts a part's picture to it (you, 2026-12-04: "make sure the user can see the part well").
+ */
+export function alphaBox(rgba: ArrayLike<number>, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (rgba[(y * w + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+  return x1 < 0 ? null : { x0, y0, x1, y1 };
+}

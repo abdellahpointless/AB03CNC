@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit, IconShape as ShapeIcon } from '@tabler/icons-react';
+import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconArrowsMaximize as JawsOpen, IconArrowsMinimize as JawsClose, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconAlertTriangle as AlertTriangle, IconBolt as Bolt, IconBox as Box, IconCheck as Check, IconCircleCheck as CheckCircle2, IconCircle as Circle, IconCpu as Cpu, IconDownload as Download, IconRuler as Ruler, IconFileCode as FileCode2, IconFilePlus as FilePlus2, IconLoader2 as Loader2, IconLock as Lock, IconClick as MousePointerClick, IconPencil as Pencil, IconPlayerPlay as Play, IconRefresh as RefreshCw, IconRoute as Route, IconSend as Send, IconSettings as Settings2, IconSquare as Square, IconUpload as Upload, IconArrowLeft as ArrowLeft, IconCube as Cube, IconX as X, IconDots as Dots, IconClockHour4 as Clock, IconLayoutSidebarLeftCollapse as SidebarLeftCollapse, IconLayoutSidebarLeftExpand as SidebarLeftExpand, IconLayoutSidebarRightCollapse as SidebarRightCollapse, IconLayoutSidebarRightExpand as SidebarRightExpand, IconStack2 as Parallels, IconPlayerPlay as PlayerPlay, IconDatabase as Database, IconTrash as Trash, IconRotate as RotateCcw, IconFocusCentered as Fit, IconShape as ShapeIcon, IconCylinder as Cylinder, IconChevronRight as ChevronRight } from '@tabler/icons-react';
 import { Dialog, Popover } from 'radix-ui';
 import { useSync } from '../contexts/SyncContext';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +14,7 @@ import { DEFAULT_LIMITS } from '../lib/cam/limits';
 import { isLockedMachine, type MachineBrand } from '../regions';
 import { brandMachine, coolantFor, forMachine, safeFileName } from '../lib/cam/export';
 import { ReportDialog, ReportsDialog, viewShot } from './CamReports';
-import CamBatch, { type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
+import CamBatch, { growIn, shrinkOut, type BatchHandle, type BatchProps, type BatchStatus } from './CamBatch';
 import { alternatives, CAM_MATERIALS, catalog, FAMILY, handCode, swapKeepsPath, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
 import { renderViews } from '../lib/cam/thumbs';
@@ -679,7 +679,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
       setTotals(msg.layouts[first].size.map((v, k) => String(Math.round((v + AUTO_EXCESS[k]) * 10) / 10)));
       setRun({ state: 'idle' });
       // The pictures after the page has shown the steps (one offscreen renderer, a moment).
-      setTimeout(() => setViews(renderViews(msg.tris, msg.layouts.map((l) => l.R), 168, document.documentElement.classList.contains('dark'))), 30);
+      // A batch part's pictures sharper: its list shows them big (you, 2026-12-04).
+      setTimeout(() => setViews(renderViews(msg.tris, msg.layouts.map((l) => l.R), batchRef.current ? 240 : 168, document.documentElement.classList.contains('dark'))), 30);
     };
     w.postMessage({ type: 'prepare', model: { name: m.name, bytes: m.bytes.slice() } });
   };
@@ -2414,7 +2415,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
 
   // A batch part not shown: its state kept, nothing drawn (its 3D views free their graphics).
   if (inBatch && !inBatch.shown) return null;
-  if (batchOpen) return <CamBatch Workspace={CamAi} onClose={() => setBatchOpen(false)} />;
+  if (batchOpen) return <CamBatch Workspace={CamAi} onClose={() => shrinkOut(() => setBatchOpen(false))} />;
 
   if (opened)
     return (
@@ -2914,7 +2915,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               <p className="badge-danger text-xs py-1.5 px-3 max-w-md" role="alert">{runError ?? t('camAi.failed')}</p>
             </div>
             ) : (
-            <div className="absolute inset-0 grid place-items-center p-6">
+            // You (2026-12-04): one part or many, side by side; the batch button grows into the batch screen.
+            <div className="absolute inset-0 grid place-items-center p-6 overflow-y-auto">
+              <div className="w-full max-w-[44rem] grid gap-5 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
@@ -2927,12 +2930,37 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                   else go();
                 }}
                 disabled={busy}
-                className="no-glass w-full max-w-md aspect-[16/9] border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--blue-500)]/60 rounded-[var(--radius-lg)] flex flex-col items-center justify-center gap-2 text-xs text-[var(--text-secondary)] transition-colors"
+                className="no-glass w-full h-64 border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--blue-500)]/60 rounded-[var(--radius-lg)] flex flex-col items-center justify-center gap-2 px-6 text-center text-xs text-[var(--text-secondary)] transition-colors"
               >
-                <Upload size={22} className="text-[var(--blue-text)]" />
-                <span className="text-sm font-medium text-[var(--text-primary)]">{t('camAi.drop')}</span>
-                <span className="text-[var(--text-secondary)]">{t('camAi.dropHint')}</span>
+                <Upload size={26} className="text-[var(--blue-text)]" />
+                <span className="text-base font-semibold text-[var(--text-primary)]">{t('camAi.dropTitle')}</span>
+                <span className="text-[13px]">{t('camAi.drop')}</span>
+                <span>{t('camAi.dropHint')}</span>
               </button>
+              <button
+                type="button"
+                data-batch-tile
+                onClick={(e) => growIn(e.currentTarget, () => setBatchOpen(true))}
+                disabled={busy}
+                className="no-glass group w-full h-64 rounded-[var(--radius-lg)] border border-[var(--blue-text)]/35 bg-[radial-gradient(120%_90%_at_50%_0%,rgba(59,111,212,0.28),rgba(59,111,212,0.06)_60%),var(--bg-card)] shadow-[0_18px_50px_rgba(20,40,90,0.4)] flex flex-col items-center justify-center gap-2 px-6 text-center transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_60px_rgba(20,40,90,0.55)] active:scale-[0.98] motion-reduce:transition-none"
+              >
+                <span className="relative w-36 h-20 mb-1" aria-hidden>
+                  {[Box, Cylinder, Cube].map((Shape, i) => (
+                    <span
+                      key={i}
+                      className={`absolute inset-x-7 inset-y-1 grid place-items-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-[0_8px_18px_rgba(0,0,0,0.3)] text-[var(--blue-text)] transition-[translate,rotate] duration-300 motion-reduce:transition-none ${i === 0 ? '-translate-x-7 translate-y-1.5 -rotate-9 group-hover:-translate-x-10 group-hover:-rotate-13' : i === 1 ? 'translate-x-7 translate-y-1.5 rotate-9 group-hover:translate-x-10 group-hover:rotate-13' : '-translate-y-1'}`}
+                    >
+                      <Shape size={28} stroke={1.5} />
+                    </span>
+                  ))}
+                </span>
+                <span className="text-base font-semibold text-[var(--text-primary)]">{t('camAi.batch.title')}</span>
+                <span className="text-[13px] text-[var(--text-secondary)] max-w-[17rem]">{t('camAi.batch.tileText')}</span>
+                <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--blue-text)]">
+                  {t('camAi.batch.tileOpen')} <ChevronRight size={15} stroke={1.8} aria-hidden />
+                </span>
+              </button>
+              </div>
             </div>
             )}
             {prep && chosen && (

@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type DragEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, Popover } from 'radix-ui';
-import { IconArrowLeft as ArrowLeft, IconCheck as Check, IconDots as Dots, IconDownload as Download, IconPlayerPlay as Play, IconTrash as Trash, IconUpload as Upload, IconX as X } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal as Adjust, IconArrowLeft as ArrowLeft, IconCheck as Check, IconDownload as Download, IconHistory as History, IconPlayerPlay as Play, IconPlus as Plus, IconStack2 as Stack, IconTrash as Trash, IconX as X } from '@tabler/icons-react';
 import { useSync } from '../contexts/SyncContext';
 import { api } from '../lib/api';
 import { downloadBlob, todayStamp } from '../lib/download';
@@ -9,7 +9,7 @@ import { zipStore } from '../lib/zip';
 import { brandMachine, coolantFor } from '../lib/cam/export';
 import { CAM_MATERIALS, type CamMaterial } from '../lib/cam/tools';
 import { PART_TYPES, type PartType } from '../lib/cam/partType';
-import { batchNext, batchSlots, type BatchPhase } from '../lib/cam/batch';
+import { alphaBox, batchNext, batchSlots, type BatchPhase } from '../lib/cam/batch';
 import { MODEL_MAX_BYTES } from '../lib/modelLimits';
 import { isLockedMachine, type MachineBrand } from '../regions';
 import { currentRegion } from '../lib/instance';
@@ -18,10 +18,12 @@ import { ReportDialog } from './CamReports';
 
 /*
  * Batch programming (the owner, 2026-12-02, A088): as many parts as the operator uploads. Each is prepared in the page's
- * own workspace (its ⋯ for the machine, material and part type; opened, its setups, shapes and stock as for one part)
- * and marked Done; Start programs the parts done (those selected, or all) as many at a time as the computer takes, the
- * others queued. Each made is checked in the same workspace and confirmed; the confirmed ones download (the parts then
- * listed as made by CAM AI), a rejected one says why and goes as a problem report with its file.
+ * own workspace (its machine, material and part type; opened, its setups, shapes and stock as for one part) and marked
+ * Done; Make programs the parts done (those selected, or all) as many at a time as the computer takes, the others queued.
+ * Each made is checked in the same workspace and confirmed; the confirmed ones download (the parts then listed as made
+ * by CAM AI), a rejected one says why and goes as a problem report with its file.
+ * The list (you, 2026-12-04, design A): one row per part with its picture big enough to see, its settings as labels
+ * (the missing ones in orange), the four steps as a bar and one button for its next step; Make and Download at the foot.
  */
 
 type Model = { name: string; bytes: Uint8Array };
@@ -49,6 +51,8 @@ type WorkspaceProps = { onSend: (code: string, fileName: string, machine: string
 /** marked: Done pressed; downloaded: the program last downloaded (as the machine takes it); rejected: why. */
 type Item = { id: number; model: Model; part: BatchPart; mounted: boolean; marked: boolean; queued: boolean; kick: boolean; status: BatchStatus | null; rejected: string | null; downloaded: string | null };
 type Shown = 'waiting' | 'reading' | 'failed' | 'pending' | 'ready' | 'queued' | 'building' | 'made' | 'issues' | 'confirmed' | 'downloaded' | 'rejected';
+/** need: waits on the operator; ok: ready; work: being made; wait: waits its turn; done: checked; bad: failed or refused. */
+type Tone = 'need' | 'ok' | 'work' | 'wait' | 'done' | 'bad';
 
 const NEW_PART: BatchPart = { brand: 'HAAS', material: '', family: 'ALU', partType: '' };
 const partName = (m: Model) => m.name.replace(/\.(pdf|stl|step|stp)$/i, '');
@@ -64,26 +68,147 @@ const shownOf = (it: Item): Shown => {
   if (s.phase === 'done') return s.out ? (s.out.code === it.downloaded ? 'downloaded' : 'confirmed') : s.passed ? 'made' : 'issues';
   return it.marked && s.ready ? 'ready' : 'pending';
 };
-const TONE: Record<Shown, string> = {
-  waiting: 'text-[var(--text-secondary)]',
-  reading: 'text-[var(--text-secondary)]',
-  failed: 'text-[#f87171]',
-  pending: 'text-[var(--orange-text)]',
-  ready: 'text-[var(--green-text,#1fb257)]',
-  queued: 'text-[var(--blue-text)]',
-  building: 'text-[var(--blue-text)]',
-  made: 'text-[var(--blue-text)]',
-  issues: 'text-[#f87171]',
-  confirmed: 'text-[var(--green-text,#1fb257)]',
-  downloaded: 'text-[var(--green-text,#1fb257)]',
-  rejected: 'text-[#f87171]',
+/** The step a part is at (Prepare, Make, Check, Download; 4: all done) and how it stands there. */
+const STEP: Record<Shown, number> = { waiting: 0, reading: 0, failed: 0, pending: 0, ready: 1, queued: 1, building: 1, made: 2, issues: 2, rejected: 2, confirmed: 3, downloaded: 4 };
+const TONE: Record<Shown, Tone> = { waiting: 'wait', reading: 'wait', failed: 'bad', pending: 'need', ready: 'ok', queued: 'wait', building: 'work', made: 'need', issues: 'bad', rejected: 'bad', confirmed: 'done', downloaded: 'done' };
+const SAY: Record<Tone, string> = {
+  need: 'text-[var(--orange-text)]',
+  ok: 'text-[var(--blue-text)]',
+  work: 'text-[var(--blue-text)]',
+  wait: 'text-[var(--text-secondary)]',
+  done: 'text-[var(--green-text,#1fb257)]',
+  bad: 'text-[#f87171]',
 };
+const BAR: Record<Tone, string> = {
+  need: 'bg-[var(--orange-text)]',
+  ok: 'bg-[var(--blue-text)]',
+  work: 'bg-[var(--blue-text)]/30',
+  wait: 'bg-[repeating-linear-gradient(90deg,rgba(111,156,240,0.45)_0_6px,rgba(111,156,240,0.15)_6px_12px)]',
+  done: 'bg-[var(--green-text,#1fb257)]',
+  bad: 'bg-[#f87171]',
+};
+const STEPS = ['prepare', 'make', 'check', 'download'] as const;
 /** A picture given as a data URL (the part's thumbnail), as a file. */
 const dataBlob = (url: string) => {
   const [head, b64] = url.split(',');
   return new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
 };
-const btn = 'no-glass h-8 shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 rounded-[8px] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40 disabled:hover:bg-transparent';
+const btn = 'no-glass h-9 shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-3.5 rounded-[8px] border border-[var(--border-subtle)] text-[13px] text-[var(--text-primary)] hover:bg-[rgba(var(--ov),0.08)] disabled:opacity-40 disabled:hover:bg-transparent';
+const primary = 'btn-primary h-9 px-4 text-[13px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap';
+const chip = 'inline-flex items-center rounded-full border px-2.5 py-px text-xs';
+
+/** The panel the batch button grows into (and folds back into), drawn over everything for the moment of the move. */
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const boxOf = (r: { left: number; top: number; width: number; height: number }) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+const whole = () => boxOf({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+function panel() {
+  const m = document.createElement('div');
+  m.setAttribute('aria-hidden', 'true');
+  m.style.cssText = 'position:fixed;z-index:950;pointer-events:none;overflow:hidden;border:1px solid rgba(111,156,240,.35);background:radial-gradient(120% 90% at 50% 0%,rgba(59,111,212,.28),rgba(59,111,212,.06) 60%),var(--bg-page)';
+  document.body.appendChild(m);
+  return m;
+}
+const gone = (m: HTMLElement) => () => m.remove();
+
+/** The batch button grows into the batch screen (you, 2026-12-04); open() runs as it covers the window. */
+export function growIn(from: Element | null, open: () => void) {
+  if (!from || still()) return open();
+  const r = from.getBoundingClientRect();
+  const m = panel();
+  // The button's own face rides along for a moment, then gives way.
+  const face = document.createElement('div');
+  face.className = from.className;
+  face.innerHTML = from.innerHTML;
+  Object.assign(face.style, { position: 'absolute', left: '0', top: '0', margin: '0', width: `${r.width}px`, height: `${r.height}px`, border: '0', background: 'none', boxShadow: 'none', transform: 'none' });
+  m.appendChild(face);
+  face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
+  m.animate(
+    [
+      { ...boxOf(r), borderRadius: '20px', opacity: 1 },
+      { ...whole(), borderRadius: '0px', opacity: 1, offset: 0.62 },
+      { ...whole(), borderRadius: '0px', opacity: 0 },
+    ],
+    { duration: 620, easing: EASE, fill: 'forwards' },
+  ).finished.then(gone(m), gone(m));
+  setTimeout(open, 330);
+}
+
+/** Back: the batch screen folds into the batch button again (only fades where that button is not on the page). */
+export function shrinkOut(close: () => void) {
+  if (still()) return close();
+  const m = panel();
+  m.animate([{ ...whole(), opacity: 0 }, { ...whole(), opacity: 1 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).finished.then(
+    () => {
+      close();
+      // The start screen is drawn on the next frames: then the panel folds into its button.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const to = document.querySelector('[data-batch-tile]')?.getBoundingClientRect();
+          const end = to
+            ? [{ ...whole(), borderRadius: '0px', opacity: 1 }, { ...boxOf(to), borderRadius: '20px', opacity: 1, offset: 0.8 }, { ...boxOf(to), borderRadius: '20px', opacity: 0 }]
+            : [{ opacity: 1 }, { opacity: 0 }];
+          m.animate(end, { duration: to ? 460 : 220, easing: EASE, fill: 'forwards' }).finished.then(gone(m), gone(m));
+        }),
+      );
+    },
+    () => {
+      m.remove();
+      close();
+    },
+  );
+}
+
+/** Pictures cut to the part (their empty margin off, a little room kept), by the picture they were cut from. */
+const trimmed = new Map<string, string>();
+function useTrimmed(src: string | undefined) {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!src || trimmed.has(src)) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      let out = src;
+      if (g) {
+        g.drawImage(img, 0, 0);
+        const b = alphaBox(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        if (b) {
+          const pad = Math.round(Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.06);
+          const x = Math.max(0, b.x0 - pad);
+          const y = Math.max(0, b.y0 - pad);
+          const o = document.createElement('canvas');
+          o.width = Math.min(c.width, b.x1 + 1 + pad) - x;
+          o.height = Math.min(c.height, b.y1 + 1 + pad) - y;
+          o.getContext('2d')?.drawImage(c, x, y, o.width, o.height, 0, 0, o.width, o.height);
+          out = o.toDataURL('image/png');
+        }
+      }
+      // A part's picture changes with its layout: the oldest go.
+      if (trimmed.size >= 64) trimmed.delete(trimmed.keys().next().value!);
+      trimmed.set(src, out);
+      if (live) redraw((n) => n + 1);
+    };
+    img.src = src;
+    return () => {
+      live = false;
+    };
+  }, [src]);
+  return src ? (trimmed.get(src) ?? src) : undefined;
+}
+
+/** The part's picture on a soft light, as big as its box allows; the state's words until it has one. */
+function PartPicture({ src, alt, fallback }: { src?: string; alt: string; fallback: string }) {
+  const pic = useTrimmed(src);
+  return (
+    <span className="block w-full h-full rounded-[10px] bg-[radial-gradient(circle_at_50%_45%,rgba(var(--ov),0.11),rgba(var(--ov),0.03)_70%)] p-2">
+      {pic ? <img src={pic} alt={alt} className="block w-full h-full object-contain" /> : <span className="h-full grid place-items-center text-xs text-[var(--text-secondary)] text-center">{fallback}</span>}
+    </span>
+  );
+}
 
 export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentType<WorkspaceProps>; onClose: () => void }) {
   const { t } = useTranslation(['cam', 'common']);
@@ -94,6 +219,8 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
   const [leaveAsk, setLeaveAsk] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [approved, setApproved] = useState<{ part: string; by: string; at: number }[]>([]);
+  const [peek, setPeek] = useState<number | null>(null);
+  const [over, setOver] = useState(false);
   const nextId = useRef(1);
   const fileRef = useRef<HTMLInputElement>(null);
   const handles = useRef(new Map<number, BatchHandle>());
@@ -132,6 +259,20 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
     const read = await Promise.all(list.filter((f) => f.size <= MODEL_MAX_BYTES).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
     setItems((l) => [...l, ...read.map((model): Item => ({ id: nextId.current++, model, part: NEW_PART, mounted: false, marked: false, queued: false, kick: false, status: null, rejected: null, downloaded: null }))]);
   };
+  // Files dropped anywhere on the list, or on the empty screen's box.
+  const dropProps = {
+    onDragOver: (e: DragEvent) => {
+      e.preventDefault();
+      setOver(true);
+    },
+    // Leaving for a child is not leaving.
+    onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      void add(e.dataTransfer.files);
+    },
+  };
   const remove = (id: number) => {
     setItems((l) => l.filter((it) => it.id !== id));
     setPicked((s) => new Set([...s].filter((x) => x !== id)));
@@ -139,16 +280,17 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
   };
   // Opened before its turn to be read: read now.
   const open = (id: number) => {
+    setPeek(null);
     patch(id, { mounted: true });
     setView(id);
   };
-  // A part's settings changed from the list: a program made with the old ones is put away (Start makes it again).
+  // A part's settings changed from the list: a program made with the old ones is put away (Make makes it again).
   const change = (it: Item, p: Partial<BatchPart>) => {
     if (it.status?.phase === 'done') handles.current.get(it.id)?.dropMade();
     onPart(it.id, p);
   };
 
-  // Start and Download act on the parts selected, or on every part they can (Download: those not downloaded yet).
+  // Make and Download act on the parts selected, or on every part they can (Download: those not downloaded yet).
   const startable = (it: Item) => it.rejected === null && it.marked && !it.queued && !it.kick && it.status?.phase === 'idle' && it.status.ready;
   const toStart = picked.size ? items.filter((it) => picked.has(it.id) && startable(it)) : items.filter(startable);
   const toDownload = items.filter((it) => it.rejected === null && !!it.status?.out && (picked.size ? picked.has(it.id) : it.status.out.code !== it.downloaded));
@@ -168,9 +310,9 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
       setError(t('camAi.batch.notMarked', { part: partName(it.model) }));
     }
   };
-  const download = () => {
+  const download = (list: Item[]) => {
     setError(null);
-    const outs = toDownload.map((it) => ({ it, out: it.status!.out! }));
+    const outs = list.filter((it) => it.rejected === null && it.status?.out).map((it) => ({ it, out: it.status!.out! }));
     if (!outs.length) return;
     // Several: together in one ZIP (you, 2026-12-03: one by one, the browser kept only the first; it may refuse every
     // download after the first from one click).
@@ -182,6 +324,13 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
     }
   };
   const allPicked = items.length > 0 && items.every((it) => picked.has(it.id));
+  const togglePick = (id: number) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   // Each part's workspace gets the same props while its part and whether it is shown stay: the hidden ones skip a render.
   const Shell = useMemo(() => memo(Workspace), [Workspace]);
@@ -218,129 +367,214 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
     return props;
   };
   const rejected = rejecting && items.find((it) => it.id === rejecting.id);
-  const counts = items.reduce<Partial<Record<Shown, number>>>((c, it) => ({ ...c, [shownOf(it)]: (c[shownOf(it)] ?? 0) + 1 }), {});
+
+  // How each part stands: its step, its words, and the one button for what comes next.
+  const lookOf = (it: Item) => {
+    const s = it.status;
+    const st = shownOf(it);
+    const broke = (st === 'pending' || st === 'ready') && !!s?.error;
+    const tone: Tone = broke ? 'bad' : TONE[st];
+    const timed = s?.minutes !== undefined && STEP[st] >= 2 && st !== 'rejected' ? ` · ${t('camAi.batch.minutes', { min: fmt(s.minutes, 1) })}` : '';
+    const say =
+      broke || st === 'failed'
+        ? (s?.error ?? t('camAi.batch.state.failed'))
+        : st === 'pending'
+          ? s?.next
+            ? t(`camAi.ws.next.${s.next}`)
+            : t('camAi.batch.pressDone')
+          : st === 'building'
+            ? t('camAi.batch.makingPct', { pct: s?.pct ?? 0 })
+            : st === 'queued'
+              ? t('camAi.batch.queuedSlot', { count: slots })
+              : st === 'rejected'
+                ? t('camAi.batch.rejectedWhy', { why: it.rejected })
+                : `${t(`camAi.batch.state.${st}`)}${timed}`;
+    const act =
+      st === 'pending'
+        ? { label: t('camAi.batch.prepare'), cls: primary, run: () => open(it.id) }
+        : st === 'made' || st === 'issues'
+          ? { label: t('camAi.batch.check'), cls: primary, run: () => open(it.id) }
+          : st === 'confirmed' || st === 'downloaded'
+            ? { label: t('camAi.batch.downloadOne'), cls: `${btn} border-[var(--green-text,#1fb257)]/50`, run: () => download([it]), icon: true }
+            : { label: t(st === 'rejected' ? 'camAi.batch.check' : 'camAi.batch.watch'), cls: btn, run: () => open(it.id) };
+    return { st, tone, say, act, step: STEP[st] };
+  };
+  const looks = new Map(items.map((it) => [it.id, lookOf(it)]));
+  // Waiting on the operator: to prepare, to check, or failed (a rejected part is done with).
+  const needYou = items.filter((it) => { const l = looks.get(it.id)!; return l.tone === 'need' || (l.tone === 'bad' && l.st !== 'rejected'); }).length;
+  const peeked = peek !== null ? items.find((it) => it.id === peek) : undefined;
+  const steps = (
+    <span className="grid grid-cols-4 gap-1">
+      {STEPS.map((k) => (
+        <span key={k}>{t(`camAi.batch.steps.${k}`)}</span>
+      ))}
+    </span>
+  );
+  const rowGrid = 'grid-cols-[auto_auto_minmax(0,1fr)] md:grid-cols-[20px_184px_minmax(0,1fr)_minmax(220px,300px)_136px]';
 
   return (
     <div className="fixed inset-0 z-[900] flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       {view === null && (
         <>
-          <header className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-            <button type="button" className="no-glass w-8 h-8 grid place-items-center rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]" onClick={() => (any ? setLeaveAsk(true) : onClose())} aria-label={t('camAi.batch.back')} title={t('camAi.batch.back')}>
+          <header className="h-14 shrink-0 flex items-center gap-2.5 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+            <button type="button" className="no-glass w-9 h-9 grid place-items-center rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]" onClick={() => (any ? setLeaveAsk(true) : onClose())} aria-label={t('camAi.batch.back')} title={t('camAi.batch.back')}>
               <ArrowLeft size={18} stroke={1.8} aria-hidden />
             </button>
-            <h2 className="text-sm font-semibold mr-1">{t('camAi.batch.title')}</h2>
-            <span className="text-xs text-[var(--text-secondary)] mr-auto">{t('camAi.batch.slots', { count: slots })}</span>
+            <span className="w-8 h-8 grid place-items-center rounded-[8px] bg-[var(--blue-500)]/15 text-[var(--blue-text)]" aria-hidden>
+              <Stack size={18} stroke={1.7} />
+            </span>
+            <h2 className="text-base font-semibold mr-auto truncate">{t('camAi.batch.title')}</h2>
             <input ref={fileRef} type="file" multiple accept=".step,.stp,.pdf,.stl" className="hidden" onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
-            <button type="button" className={btn} onClick={() => fileRef.current?.click()}>
-              <Upload size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.add')}
-            </button>
-            <label className={`${btn} cursor-pointer`}>
-              <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((it) => it.id)))} disabled={!items.length} />
-              {t('camAi.batch.selectAll')}
-            </label>
-            <button type="button" className="btn-primary h-8 px-3.5 text-[13px] inline-flex items-center gap-2" onClick={start} disabled={!toStart.length} title={t('camAi.batch.startHint', { slots })}>
-              <Play size={16} stroke={1.8} aria-hidden /> {t('camAi.batch.start', { n: toStart.length })}
-            </button>
-            <button type="button" className={btn} onClick={download} disabled={!toDownload.length} title={t('camAi.batch.downloadHint')}>
-              <Download size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.download', { n: toDownload.length })}
-            </button>
+            {approved.length > 0 && (
+              <Popover.Root>
+                <Popover.Trigger asChild>
+                  <button type="button" className={`${btn} border-transparent text-[var(--text-secondary)]`}>
+                    <History size={16} stroke={1.6} aria-hidden />
+                    <span className="max-sm:sr-only">{t('camAi.batch.madeBefore')}</span>
+                    <span className="rounded-full bg-[rgba(var(--ov),0.08)] px-2 text-xs text-[var(--text-primary)]">{approved.length}</span>
+                  </button>
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content align="end" sideOffset={6} className="cam-pop z-[1000] w-[22rem] max-w-[calc(100vw-1rem)] max-h-[60vh] overflow-y-auto p-3 space-y-2">
+                    <p className="text-[13px] font-semibold">{t('camAi.batch.made')}</p>
+                    <ul className="text-xs space-y-1.5">
+                      {approved.slice(0, 50).map((p, i) => (
+                        <li key={`${p.part}-${p.at}-${i}`} className="flex flex-wrap gap-x-2">
+                          <span className="font-semibold">{p.part}</span>
+                          <span className="text-[var(--text-secondary)]">{t('camAi.batch.madeRow', { by: p.by, at: fmtDate(p.at) })}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            )}
+            {any && (
+              <button type="button" className={btn} onClick={() => fileRef.current?.click()}>
+                <Plus size={16} stroke={1.7} aria-hidden /> <span className="max-sm:sr-only">{t('camAi.batch.add')}</span>
+              </button>
+            )}
           </header>
           {error && <p className="badge-danger text-xs py-1.5 px-3 m-3 mb-0" role="alert">{error}</p>}
-          <main className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
-            {items.length > 0 && (
-              <p className="text-xs text-[var(--text-secondary)]" role="status">
-                {(Object.entries(counts) as [Shown, number][]).map(([k, n]) => `${t(`camAi.batch.state.${k}`)}: ${n}`).join(' · ')}
-              </p>
-            )}
-            {!items.length ? (
-              <button type="button" onClick={() => fileRef.current?.click()} className="no-glass w-full h-48 grid place-items-center rounded-[12px] border border-dashed border-[var(--border-subtle)] px-6 text-sm text-[var(--text-secondary)] hover:bg-[rgba(var(--ov),0.04)]">
-                {t('camAi.batch.empty')}
-              </button>
-            ) : (
-              <ul className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                {items.map((it) => {
-                  const s = it.status;
-                  const st = shownOf(it);
-                  const name = partName(it.model);
-                  const made = st === 'made' || st === 'issues' || st === 'confirmed' || st === 'downloaded' || st === 'rejected';
-                  return (
-                    <li key={it.id} className={`rounded-[12px] border overflow-hidden flex flex-col ${picked.has(it.id) ? 'border-[var(--blue-500)]/70' : 'border-[var(--border-subtle)]'}`}>
-                      <div className="relative h-40 overflow-hidden bg-[rgba(var(--ov),0.03)]">
-                        {/* In the flow, full size: the app’s global CSS makes every button and its children position: relative (children z-index 2): the overlays below sit at z-10. */}
-                        <button type="button" className="no-glass block w-full h-full" onClick={() => open(it.id)} aria-label={t(made ? 'camAi.batch.checkPart' : 'camAi.batch.preparePart', { part: name })}>
-                          {s?.thumb ? <img src={s.thumb} alt="" className="block w-full h-full object-contain" /> : <span className="h-full grid place-items-center text-xs text-[var(--text-secondary)]">{t(`camAi.batch.state.${st}`)}</span>}
-                        </button>
-                        <label className="absolute z-10 left-2 top-2 w-8 h-8 grid place-items-center rounded-[6px] bg-[var(--bg-panel)]/85 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={picked.has(it.id)}
-                            onChange={() =>
-                              setPicked((p) => {
-                                const n = new Set(p);
-                                if (n.has(it.id)) n.delete(it.id);
-                                else n.add(it.id);
-                                return n;
-                              })
-                            }
-                            aria-label={t('camAi.batch.select', { part: name })}
-                          />
-                        </label>
-                        <div className="absolute z-10 right-2 top-2">
-                          <PartMenu it={it} busy={s?.phase === 'busy' || it.queued || it.kick} onChange={(p) => change(it, p)} onRemove={() => remove(it.id)} onUnreject={() => patch(it.id, { rejected: null })} />
-                        </div>
-                        {st === 'building' && (
-                          <div className="absolute z-10 left-0 right-0 bottom-0 h-1 bg-[rgba(var(--ov),0.1)]" role="progressbar" aria-valuenow={s?.pct ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={t('camAi.batch.progress', { part: name })}>
-                            <div className="h-full bg-[var(--accent-primary)] transition-[width]" style={{ width: `${s?.pct ?? 0}%` }} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-2.5 space-y-1.5 flex-1 flex flex-col">
-                        <span className="truncate font-mono text-[13px] font-semibold" title={it.model.name}>{name}</span>
-                        <span className="text-xs text-[var(--text-secondary)] truncate">
-                          {[it.part.brand, it.part.material === 'OTHER' ? it.part.family : it.part.material || t('camAi.batch.noMaterial'), it.part.partType ? t(`camAi.part.types.${it.part.partType}`) : t('camAi.batch.noType')].join(' · ')}
-                        </span>
-                        <p className={`text-xs font-medium ${TONE[st]}`}>
-                          {st === 'building' ? t('camAi.batch.buildingPct', { pct: s?.pct ?? 0 }) : t(`camAi.batch.state.${st}`)}
-                          {s?.minutes !== undefined && made && ` · ${t('camAi.batch.minutes', { min: fmt(s.minutes, 1) })}`}
-                        </p>
-                        {st === 'pending' && <p className="text-xs text-[var(--text-secondary)]">{s?.next ? t(`camAi.ws.next.${s.next}`) : t('camAi.batch.pressDone')}</p>}
-                        {(st === 'failed' || ((st === 'pending' || st === 'ready') && s?.error)) && <p className="text-xs text-[#f87171]" role="alert">{s?.error}</p>}
-                        {it.rejected !== null && <p className="text-xs text-[var(--text-primary)] whitespace-pre-wrap break-words">{t('camAi.batch.rejectedWhy', { why: it.rejected })}</p>}
-                        <div className="flex flex-wrap gap-2 pt-1 mt-auto">
-                          <button type="button" className={made ? 'btn-primary h-8 px-3 text-[13px] inline-flex items-center gap-2' : btn} onClick={() => open(it.id)}>
-                            {t(made ? 'camAi.batch.check' : st === 'building' || st === 'reading' || st === 'waiting' ? 'camAi.batch.watch' : 'camAi.batch.prepare')}
-                          </button>
-                          {made && it.rejected === null && (
-                            <button type="button" className={btn} onClick={() => setRejecting({ id: it.id, shot: s?.thumb ? dataBlob(s.thumb) : null })}>
-                              <X size={15} stroke={1.8} aria-hidden /> {t('camAi.batch.reject')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {approved.length > 0 && (
-              <section className="pt-3 space-y-2" aria-labelledby="cam-batch-made">
-                <h3 id="cam-batch-made" className="section-label">{t('camAi.batch.made')}</h3>
-                <ul className="text-xs space-y-1">
-                  {approved.slice(0, 50).map((p, i) => (
-                    <li key={`${p.part}-${p.at}-${i}`} className="flex gap-2">
-                      <span className="font-mono font-semibold">{p.part}</span>
-                      <span className="text-[var(--text-secondary)]">{t('camAi.batch.madeRow', { by: p.by, at: fmtDate(p.at) })}</span>
+          {!any ? (
+            <main className="view-enter flex-1 min-h-0 overflow-y-auto grid place-items-center p-4">
+              <div
+                {...dropProps}
+                className={`w-full max-w-3xl rounded-[20px] border-2 border-dashed px-6 pt-10 pb-8 flex flex-col items-center gap-2.5 text-center bg-[radial-gradient(80%_70%_at_50%_0%,rgba(59,111,212,0.12),transparent_70%)] transition-colors ${over ? 'border-[var(--blue-text)]' : 'border-[var(--blue-500)]/35'}`}
+              >
+                <Stack size={40} stroke={1.5} className="text-[var(--blue-text)]" aria-hidden />
+                <h3 className="text-xl font-semibold">{t('camAi.batch.dropTitle')}</h3>
+                <p className="text-sm text-[var(--text-secondary)]">{t('camAi.batch.dropText')}</p>
+                <button type="button" className={`${primary} h-11 px-5 text-sm mt-2`} onClick={() => fileRef.current?.click()}>
+                  <Plus size={16} stroke={1.8} aria-hidden /> {t('camAi.batch.choose')}
+                </button>
+                <ol className="mt-6 w-full grid grid-cols-2 sm:grid-cols-4 gap-4 text-[13px] text-[var(--text-secondary)]">
+                  {(['how1', 'how2', 'how3', 'how4'] as const).map((k, i) => (
+                    <li key={k} className="flex flex-col items-center gap-1.5">
+                      <span className="w-7 h-7 grid place-items-center rounded-full bg-[rgba(var(--ov),0.07)] text-xs font-bold text-[var(--text-primary)]">{i + 1}</span>
+                      {t(`camAi.batch.${k}`)}
                     </li>
                   ))}
+                </ol>
+              </div>
+            </main>
+          ) : (
+            <>
+              <main {...dropProps} className={`view-enter flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 ${over ? 'outline-2 outline-dashed outline-[var(--blue-text)] -outline-offset-8' : ''}`}>
+                <div className={`hidden md:grid ${rowGrid} gap-x-4 items-center px-3 pb-2 text-xs text-[var(--text-secondary)]`}>
+                  <input type="checkbox" className="w-4 h-4 accent-[var(--blue-500)]" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((it) => it.id)))} aria-label={t('camAi.batch.selectAll')} title={t('camAi.batch.selectAll')} />
+                  <span />
+                  <span>{t('camAi.batch.part')}</span>
+                  {steps}
+                  <span />
+                </div>
+                <ul className="space-y-2">
+                  {items.map((it) => {
+                    const s = it.status;
+                    const { st, tone, say, act, step } = looks.get(it.id)!;
+                    const name = partName(it.model);
+                    const mark = picked.has(it.id) ? 'border-[var(--blue-500)]/70' : tone === 'need' ? 'border-[var(--orange-text)]/40 shadow-[inset_3px_0_0_var(--orange-text)]' : 'border-[var(--border-subtle)]';
+                    return (
+                      <li key={it.id} className={`grid ${rowGrid} gap-x-4 gap-y-2.5 items-center p-3 rounded-[12px] border bg-[var(--bg-card)] ${mark}`}>
+                        <input type="checkbox" className="w-4 h-4 accent-[var(--blue-500)]" checked={picked.has(it.id)} onChange={() => togglePick(it.id)} aria-label={t('camAi.batch.select', { part: name })} />
+                        <button type="button" className="no-glass block w-28 h-24 md:w-[184px] md:h-[132px] rounded-[10px] hover:ring-2 hover:ring-[var(--blue-500)]/50 focus-visible:ring-2" onClick={() => setPeek(it.id)} aria-label={t('camAi.batch.peek', { part: name })} title={t('camAi.batch.peek', { part: name })}>
+                          <PartPicture src={s?.thumb} alt="" fallback={t(`camAi.batch.state.${st}`)} />
+                        </button>
+                        <div className="min-w-0 space-y-2">
+                          <p className="truncate text-[15px] font-semibold" title={it.model.name}>{name}</p>
+                          <PartMenu it={it} busy={s?.phase === 'busy' || it.queued || it.kick} onChange={(p) => change(it, p)} onRemove={() => remove(it.id)} onUnreject={() => patch(it.id, { rejected: null })} onReject={STEP[st] >= 2 && it.rejected === null ? () => setRejecting({ id: it.id, shot: s?.thumb ? dataBlob(s.thumb) : null }) : undefined} />
+                        </div>
+                        <div className="col-span-3 md:col-span-1 space-y-2 min-w-0">
+                          <div className="grid grid-cols-4 gap-1" role="img" aria-label={t('camAi.batch.stepOf', { n: Math.min(step + 1, 4), step: t(`camAi.batch.steps.${STEPS[Math.min(step, 3)]}`) })}>
+                            {STEPS.map((k, i) => (
+                              <span key={k} className={`relative h-1.5 rounded-full overflow-hidden ${i < step ? BAR.done : i === step ? BAR[tone] : 'bg-[rgba(var(--ov),0.08)]'}`}>
+                                {i === step && st === 'building' && <span className="absolute inset-y-0 left-0 bg-[var(--blue-text)] transition-[width]" style={{ width: `${s?.pct ?? 0}%` }} />}
+                              </span>
+                            ))}
+                          </div>
+                          <p className={`text-[13px] leading-snug line-clamp-2 break-words ${SAY[tone]}`} title={say} role={tone === 'bad' ? 'alert' : undefined}>{say}</p>
+                        </div>
+                        <button type="button" className={`${act.cls} col-span-3 md:col-span-1 w-full`} onClick={act.run}>
+                          {act.icon && <Download size={16} stroke={1.7} aria-hidden />} {act.label}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
-              </section>
-            )}
-          </main>
+              </main>
+              <footer className="shrink-0 flex flex-wrap items-center gap-2 px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                <p className="mr-auto text-[13px] text-[var(--text-secondary)]" role="status">
+                  {t('camAi.batch.parts', { count: items.length })}
+                  {needYou > 0 && (
+                    <>
+                      {' · '}
+                      <span className="font-semibold text-[var(--orange-text)]">{t('camAi.batch.needYou', { count: needYou })}</span>
+                    </>
+                  )}
+                </p>
+                <button type="button" className={btn} onClick={() => download(toDownload)} disabled={!toDownload.length} title={t('camAi.batch.downloadHint')}>
+                  <Download size={16} stroke={1.6} aria-hidden /> {t('camAi.batch.download', { count: toDownload.length })}
+                </button>
+                <button type="button" className={`${primary} h-10 px-5 text-sm`} onClick={start} disabled={!toStart.length} title={t('camAi.batch.startHint', { slots })}>
+                  <Play size={16} stroke={1.8} aria-hidden /> {t('camAi.batch.make', { count: toStart.length })}
+                </button>
+              </footer>
+            </>
+          )}
         </>
       )}
       {items.filter((it) => it.mounted).map((it) => (
         <Shell key={it.id} onSend={nothing} onExit={nothing} inBatch={propsOf(it)} />
       ))}
+      {/* The part big (you, 2026-12-04: "make sure the user can see the part well"), with its next step at hand. */}
+      <Dialog.Root open={!!peeked} onOpenChange={(o) => !o && setPeek(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/55 backdrop-blur-[2px]" />
+          {peeked && (
+            <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[40rem] max-w-[calc(100vw-2rem)] max-h-[92vh] overflow-y-auto p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 mr-auto">
+                  <Dialog.Title className="text-base font-semibold truncate">{partName(peeked.model)}</Dialog.Title>
+                  <Dialog.Description className={`text-[13px] ${SAY[looks.get(peeked.id)!.tone]}`}>{looks.get(peeked.id)!.say}</Dialog.Description>
+                </div>
+                <Dialog.Close asChild>
+                  <button type="button" className="no-glass w-9 h-9 grid place-items-center rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]" aria-label={t('camAi.batch.close')}>
+                    <X size={18} stroke={1.8} aria-hidden />
+                  </button>
+                </Dialog.Close>
+              </div>
+              <div className="w-full aspect-[4/3]">
+                <PartPicture src={peeked.status?.thumb} alt={partName(peeked.model)} fallback={t(`camAi.batch.state.${looks.get(peeked.id)!.st}`)} />
+              </div>
+              <div className="flex justify-end">
+                <button type="button" className={looks.get(peeked.id)!.act.cls} onClick={looks.get(peeked.id)!.act.run}>
+                  {looks.get(peeked.id)!.act.label}
+                </button>
+              </div>
+            </Dialog.Content>
+          )}
+        </Dialog.Portal>
+      </Dialog.Root>
       {rejecting && rejected && (
         <ReportDialog
           part={partName(rejected.model)}
@@ -374,8 +608,11 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
   );
 }
 
-/** A part's ⋯: its machine, material (its coolant with it) and part type; taken out of the batch; a rejection undone. */
-function PartMenu({ it, busy, onChange, onRemove, onUnreject }: { it: Item; busy: boolean; onChange: (p: Partial<BatchPart>) => void; onRemove: () => void; onUnreject: () => void }) {
+/**
+ * A part's settings, shown as labels that open them: its machine, material (its coolant with it) and part type (the ones
+ * not chosen yet in orange); taken out of the batch; rejected once made, or its rejection undone.
+ */
+function PartMenu({ it, busy, onChange, onRemove, onUnreject, onReject }: { it: Item; busy: boolean; onChange: (p: Partial<BatchPart>) => void; onRemove: () => void; onUnreject: () => void; onReject?: () => void }) {
   const { t } = useTranslation('cam');
   const { toolMachines: all } = useSync();
   const fleet = useMemo(() => all.filter((m) => !isLockedMachine(m)), [all]);
@@ -385,15 +622,21 @@ function PartMenu({ it, busy, onChange, onRemove, onUnreject }: { it: Item; busy
   const refused = !!cooling && !brandMachine(brand, cooling, fleet, currentRegion().id);
   const name = partName(it.model);
   const select = 'aurora-input w-full h-8 py-0 text-xs cursor-pointer';
+  const has = `${chip} border-[var(--border-subtle)] text-[var(--text-primary)] bg-[rgba(var(--ov),0.03)]`;
+  const missing = `${chip} border-dashed border-[var(--orange-text)]/70 text-[var(--orange-text)]`;
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <button type="button" className="no-glass w-8 h-8 grid place-items-center rounded-[6px] bg-[var(--bg-panel)]/85 border border-[var(--border-subtle)] hover:bg-[var(--bg-panel)]" aria-label={t('camAi.batch.settings', { part: name })} title={t('camAi.batch.settings', { part: name })}>
-          <Dots size={18} stroke={1.8} aria-hidden />
+        <button type="button" className="no-glass -m-1 p-1 rounded-[8px] flex flex-wrap items-center gap-1.5 text-left hover:bg-[rgba(var(--ov),0.06)]" title={t('camAi.batch.settings', { part: name })}>
+          <span className="sr-only">{t('camAi.batch.settings', { part: name })}:</span>
+          <span className={has}>{brand}</span>
+          <span className={material ? has : missing}>{material === 'OTHER' ? family : material === 'INOX' ? t('camAi.inox') : material || t('camAi.batch.missMaterial')}</span>
+          <span className={partType ? has : missing}>{partType ? t(`camAi.part.types.${partType}`) : t('camAi.batch.missType')}</span>
+          <Adjust size={15} stroke={1.6} className="text-[var(--text-secondary)]" aria-hidden />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} className="cam-pop z-[1000] w-72 p-3 space-y-2.5">
+        <Popover.Content align="start" sideOffset={6} className="cam-pop z-[1000] w-72 p-3 space-y-2.5">
           <p className="text-[13px] font-semibold truncate">{name}</p>
           <label className="block space-y-1">
             <span className="section-label block">{t('camAi.machine')}</span>
@@ -443,6 +686,13 @@ function PartMenu({ it, busy, onChange, onRemove, onUnreject }: { it: Item; busy
           </label>
           {busy ? <p className="text-xs text-[var(--text-secondary)]">{t('camAi.batch.busyNote')}</p> : it.status?.phase === 'done' && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.batch.madeNote')}</p>}
           <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            {onReject && (
+              <Popover.Close asChild>
+                <button type="button" className={btn} onClick={onReject}>
+                  <X size={15} stroke={1.8} aria-hidden /> {t('camAi.batch.reject')}
+                </button>
+              </Popover.Close>
+            )}
             {it.rejected !== null && (
               <Popover.Close asChild>
                 <button type="button" className={btn} onClick={onUnreject}>

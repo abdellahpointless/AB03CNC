@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchNext, batchSlots, type BatchJob } from '../src/lib/cam/batch';
+import { alphaBox, batchNext, batchSlots, type BatchJob } from '../src/lib/cam/batch';
 
 const job = (id: number, p: Partial<BatchJob> = {}): BatchJob => ({ id, mounted: true, phase: 'idle', queued: false, kick: false, ...p });
 
@@ -30,5 +30,15 @@ describe('batch programming queue (A088)', () => {
     expect(batchNext(jobs, 2)).toEqual({ read: [], make: [2, 4] });
     // A slot freed (part 2 made): the next queued one starts.
     expect(batchNext([job(2, { phase: 'done' }), job(4, { phase: 'busy' }), job(5, { queued: true })], 2)).toEqual({ read: [], make: [5] });
+  });
+
+  it("cuts a part's picture to its seen pixels: faint edges left out, an empty picture has no box", () => {
+    const rgba = new Uint8ClampedArray(5 * 4 * 4);
+    const seen = (x: number, y: number, a = 255) => (rgba[(y * 5 + x) * 4 + 3] = a);
+    seen(1, 1);
+    seen(3, 2);
+    seen(4, 3, 8); // barely there: not part of the part
+    expect(alphaBox(rgba, 5, 4)).toEqual({ x0: 1, y0: 1, x1: 3, y1: 2 });
+    expect(alphaBox(new Uint8ClampedArray(5 * 4 * 4), 5, 4)).toBeNull();
   });
 });
