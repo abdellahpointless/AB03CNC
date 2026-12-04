@@ -97,60 +97,72 @@ const btn = 'no-glass h-9 shrink-0 whitespace-nowrap inline-flex items-center ju
 const primary = 'btn-primary h-9 px-4 text-[13px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap';
 const chip = 'inline-flex items-center rounded-full border px-2.5 py-px text-xs';
 
-/** The panel the batch button grows into (and folds back into), drawn over everything for the moment of the move. */
+/**
+ * The panel the batch button grows into (and folds back into), drawn over everything for the moment of the move. Whole
+ * window in size, moved and scaled only (you, 2026-12-04: it lagged): the graphics card draws it, so neither the page
+ * nor the batch screen being built under it can stall the move.
+ */
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const boxOf = (r: { left: number; top: number; width: number; height: number }) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-const whole = () => boxOf({ left: 0, top: 0, width: innerWidth, height: innerHeight });
+const at = (r: { left: number; top: number; width: number; height: number }) => `translate(${r.left}px, ${r.top}px) scale(${r.width / innerWidth}, ${r.height / innerHeight})`;
 function panel() {
   const m = document.createElement('div');
   m.setAttribute('aria-hidden', 'true');
-  m.style.cssText = 'position:fixed;z-index:950;pointer-events:none;overflow:hidden;border:1px solid rgba(111,156,240,.35);background:radial-gradient(120% 90% at 50% 0%,rgba(59,111,212,.28),rgba(59,111,212,.06) 60%),var(--bg-page)';
+  m.style.cssText = 'position:fixed;inset:0;z-index:950;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;border:1px solid rgba(111,156,240,.35);background:radial-gradient(120% 90% at 50% 0%,rgba(59,111,212,.28),rgba(59,111,212,.06) 60%),var(--bg-page);opacity:0';
   document.body.appendChild(m);
   return m;
 }
 const gone = (m: HTMLElement) => () => m.remove();
 
-/** The batch button grows into the batch screen (you, 2026-12-04); open() runs as it covers the window. */
+/** Calls then() once `selector` is on the page (React draws it a frame or two after the state changes), or after 1 s. */
+const whenShown = (selector: string, then: (el: Element | null) => void, frames = 60) => {
+  const el = document.querySelector(selector);
+  if (el || frames <= 0) then(el);
+  else requestAnimationFrame(() => whenShown(selector, then, frames - 1));
+};
+
+/**
+ * The batch button grows into the batch screen (you, 2026-12-04). The panel covers the window first, the batch screen
+ * is built under it, and the panel fades only once that screen is there (it faded too early: the old page showed
+ * through it, then the batch screen popped in, the lag you saw).
+ */
 export function growIn(from: Element | null, open: () => void) {
   if (!from || still()) return open();
   const r = from.getBoundingClientRect();
   const m = panel();
-  // The button's own face rides along for a moment, then gives way.
-  const face = document.createElement('div');
-  face.className = from.className;
-  face.innerHTML = from.innerHTML;
-  Object.assign(face.style, { position: 'absolute', left: '0', top: '0', margin: '0', width: `${r.width}px`, height: `${r.height}px`, border: '0', background: 'none', boxShadow: 'none', transform: 'none' });
-  m.appendChild(face);
-  face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
   m.animate(
     [
-      { ...boxOf(r), borderRadius: '20px', opacity: 1 },
-      { ...whole(), borderRadius: '0px', opacity: 1, offset: 0.62 },
-      { ...whole(), borderRadius: '0px', opacity: 0 },
+      { transform: at(r), opacity: 0 },
+      { transform: at(r), opacity: 1, offset: 0.15 },
+      { transform: 'none', opacity: 1 },
     ],
-    { duration: 620, easing: EASE, fill: 'forwards' },
-  ).finished.then(gone(m), gone(m));
-  setTimeout(open, 330);
+    { duration: 380, easing: EASE, fill: 'forwards' },
+  ).finished.then(
+    () => {
+      open();
+      whenShown('[data-batch-screen]', () => m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' }).finished.then(gone(m), gone(m)));
+    },
+    () => {
+      m.remove();
+      open();
+    },
+  );
 }
 
 /** Back: the batch screen folds into the batch button again (only fades where that button is not on the page). */
 export function shrinkOut(close: () => void) {
   if (still()) return close();
   const m = panel();
-  m.animate([{ ...whole(), opacity: 0 }, { ...whole(), opacity: 1 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).finished.then(
+  m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).finished.then(
     () => {
       close();
-      // The start screen is drawn on the next frames: then the panel folds into its button.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const to = document.querySelector('[data-batch-tile]')?.getBoundingClientRect();
-          const end = to
-            ? [{ ...whole(), borderRadius: '0px', opacity: 1 }, { ...boxOf(to), borderRadius: '20px', opacity: 1, offset: 0.8 }, { ...boxOf(to), borderRadius: '20px', opacity: 0 }]
-            : [{ opacity: 1 }, { opacity: 0 }];
-          m.animate(end, { duration: to ? 460 : 220, easing: EASE, fill: 'forwards' }).finished.then(gone(m), gone(m));
-        }),
-      );
+      whenShown('[data-batch-tile]', (tile) => {
+        const to = tile?.getBoundingClientRect();
+        const end = to
+          ? [{ transform: 'none', opacity: 1 }, { transform: at(to), opacity: 1, offset: 0.8 }, { transform: at(to), opacity: 0 }]
+          : [{ opacity: 1 }, { opacity: 0 }];
+        m.animate(end, { duration: to ? 460 : 220, easing: EASE, fill: 'forwards' }).finished.then(gone(m), gone(m));
+      }, 20);
     },
     () => {
       m.remove();
@@ -413,7 +425,7 @@ export default function CamBatch({ Workspace, onClose }: { Workspace: ComponentT
   const rowGrid = 'grid-cols-[auto_auto_minmax(0,1fr)] md:grid-cols-[20px_184px_minmax(0,1fr)_minmax(220px,300px)_136px]';
 
   return (
-    <div className="fixed inset-0 z-[900] flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
+    <div data-batch-screen className="fixed inset-0 z-[900] flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       {view === null && (
         <>
           <header className="h-14 shrink-0 flex items-center gap-2.5 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]">

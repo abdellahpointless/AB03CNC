@@ -20,7 +20,7 @@ import {
   IconStack2 as Parallels,
   IconWall as Wall,
   IconBox as Hull,
-  IconCube as PartOnly,
+  IconFocus2 as PartOnly,
   IconArrowBarToDown as Rest,
   IconTrash as Trash,
   IconX as X,
