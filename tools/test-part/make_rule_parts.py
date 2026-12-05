@@ -125,6 +125,8 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
                   the top is not pulled up first.
 
 Run with build123d: python tools/test-part/make_rule_parts.py [out-dir] (default tests/models).
+  rule-held-slot  13 x 18 x 12. A slot 5 wide through its height, open to X+, its square end 1.95 mm from the X- face:
+                  the X+ clamping (for its corners) holds it 3 mm deep, so the slot's end runs into the faces it holds.
 """
 import math
 import sys
@@ -316,6 +318,10 @@ def relief_posts():
     return part - Pos(13, -0.7, -1) * Cylinder(1, 15, align=up) - Pos(17, -0.7, -1) * Cylinder(1, 15, align=up)
 
 
+def held_slot():
+    return Box(13, 18, 12, align=LO) - Pos(1.95, 7, 0) * Box(11.05, 5, 12, align=LO)
+
+
 def thin_through():
     return Box(30, 20, 12, align=LO) - Pos(15, 10, 0) * Box(6, 0.6, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))
 
@@ -420,7 +426,7 @@ def chamfer_corner():
     return chamfer(up, length=0.5)
 
 
-for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-window-corners', window_corners), ('rule-relief-posts', relief_posts), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel), ('rule-slot-ends', slot_ends), ('rule-plunged-bores', plunged_bores), ('rule-plunged-jaw', plunged_jaw), ('rule-pin-plate', pin_plate), ('rule-wall-notch', wall_notch), ('rule-counterbore-up', lambda: first_side('through')), ('rule-counterbore-blind', lambda: first_side('blind')), ('rule-countersink-far', lambda: first_side('countersink'))):
+for name, make in (('rule-keyhole', keyhole), ('rule-tooth', tooth), ('rule-tooth-flange', tooth_flange), ('rule-side-slot', side_slot), ('rule-hidden-chamfer', hidden_chamfer), ('rule-edge-r5', edge_r5), ('rule-lettered', lettered), ('rule-notch-arc', notch_arc), ('rule-stepped-chamfer', stepped_chamfer), ('rule-hole-slot-end', hole_slot_end), ('rule-slot-over-hole', slot_over_hole), ('rule-side-seat', side_seat), ('rule-hole-into-cavity', hole_into_cavity), ('rule-groove-bore', groove_bore), ('rule-far-chamfer-hole', far_chamfer_hole), ('rule-thin-rim', thin_rim), ('rule-stepped-bore', stepped_bore), ('rule-open-counterbore', open_counterbore), ('rule-open-bore', open_bore), ('rule-hole-over-slot', hole_over_slot), ('rule-hole-in-slot-wall', hole_in_slot_wall), ('rule-short-slots', short_slots),('rule-chamfer-corner', chamfer_corner), ('rule-chamfer-groove', chamfer_groove), ('rule-end-notch', end_notch), ('rule-corner-notch', corner_notch), ('rule-round-slot', round_slot), ('rule-window-sill', window_sill), ('rule-drill-points', drill_points), ('rule-side-window', side_window), ('rule-window-corners', window_corners), ('rule-relief-posts', relief_posts), ('rule-held-slot', held_slot), ('rule-thin-through', thin_through), ('rule-holes-over-parallel', holes_over_parallel), ('rule-slot-ends', slot_ends), ('rule-plunged-bores', plunged_bores), ('rule-plunged-jaw', plunged_jaw), ('rule-pin-plate', pin_plate), ('rule-wall-notch', wall_notch), ('rule-counterbore-up', lambda: first_side('through')), ('rule-counterbore-blind', lambda: first_side('blind')), ('rule-countersink-far', lambda: first_side('countersink'))):
     part = make()
     assert len(part.solids()) == 1 and part.is_valid, name
     export_step(part, str(OUT / f'{name}.step'), unit=Unit.MM, timestamp='2026-01-01T00:00:00')

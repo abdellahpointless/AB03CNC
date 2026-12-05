@@ -8,6 +8,10 @@ import { bounds } from '../src/lib/cam/geom';
 import { feedPoints } from '../src/lib/cam/depthCheck';
 import { opParts } from '../src/lib/cam/opParts';
 import { heightPart, plateWithHoles } from './heightPart';
+import { analyseProgram, DEFAULT_JAW_HEIGHT } from '../src/lib/setups';
+import { parseToolpath, speedsFor } from '../src/lib/toolpath';
+import { buildInput, carve, KEPT } from '../src/lib/stockSim';
+import { voxelize } from '../src/lib/modelCompare';
 
 /*
  * The planner rules of 2026-11-30 (A053-A056) on their test parts (tools/test-part/make_rule_parts.py): an open arc drilled
@@ -21,6 +25,21 @@ const plan = async (name: string, edits: Partial<CamInput> = {}) => {
   const b = bounds(tris);
   const raw = [0, 1, 2].map((k) => b.max[k] - b.min[k] + (k === 2 ? 7 : 4)) as [number, number, number];
   return camProgram({ material: 'POM', tools: haasTools, brand: 'HAAS', orient: { side: 'Z+', spin: false }, tris, faces, raw, ...edits });
+};
+/** The stock left beside the model (mm³): kept by the simulation, not the model's, touching it; laid by the program's own pose. */
+const leftBeside = async (name: string, r: Awaited<ReturnType<typeof plan>>) => {
+  const { tris } = await stepMesh(new Uint8Array(readFileSync(`tests/models/${name}.step`)));
+  const tp = parseToolpath(r.code, speedsFor('HAAS'));
+  const g = carve({ ...buildInput(tp, analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT }))!, maxVoxels: 4_000_000, surfaceMoves: false, dropLoose: false });
+  const occ = voxelize(tris, r.pose!.R, r.pose!.t, g);
+  const [nx, ny] = g.n;
+  let n = 0;
+  for (let v = 0; v < occ.length; v++) {
+    if (g.removed[v] !== KEPT || occ[v]) continue;
+    const [i, j, k] = [v % nx, Math.floor(v / nx) % ny, Math.floor(v / (nx * ny))];
+    if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => occ[(k + c) * nx * ny + (j + b) * nx + (i + a)])) n++;
+  }
+  return n * g.step[0] * g.step[1] * g.step[2];
 };
 const sound = (r: Awaited<ReturnType<typeof plan>>) => {
   expect(r.check.match).toBeGreaterThanOrEqual(0.99);
@@ -483,6 +502,21 @@ describe('planner rules (you, 2026-12-03)', () => {
     const less = await plan('rule-relief-posts', { material: 'ALU', skip: [ops[drill].key!] });
     sound(less);
     expect(less.check.pieces.filter((p) => p.kind === 'left' && p.mm3 > 0.5)).toEqual([]);
+  }, 900_000);
+
+  it('turns the corner clamping a quarter when its slot runs out to the held faces in its grip band; the clamping at the stop’s end cuts that end first (2026-12-05)', async () => {
+    // A slot 5 wide through the height, open to X+, its square end 1.95 mm over the X- face: the X+ clamping (for its
+    // corners) grips 3 mm, its tools 0.5 mm over the jaw tops, so near the faces the vise holds it never reaches that end.
+    // Before: the jaws on the Z faces, a skin left at both ends of the slot (1.6 mm³ beside the model).
+    const r = await plan('rule-held-slot', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
+    // Turned a quarter: the jaws on the Y faces (18 apart), the stop at a Z face, the slot's other end free.
+    expect(r.setups[2].notes[0]).toMatch(/12 IN X UND 18 IN Y/);
+    // The turned-over clamping (its top the face at the stop) cuts the slot's end there, its corners with a small mill.
+    expect(r.setups[1].ops.some((o) => o.kind === 'pocket' && o.tool.diameter < 2)).toBe(true);
+    // Left: only the corners within a mill's radius of the stop.
+    expect(await leftBeside('rule-held-slot', r)).toBeLessThan(0.15);
   }, 900_000);
 
   it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {

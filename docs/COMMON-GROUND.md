@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-02T23:00:00Z
+**Last Updated:** 2026-12-05T23:30:00Z
 
 ---
 
@@ -639,9 +639,9 @@ High confidence assumptions. Treat as premises.
 ### A092: Every sharp inside corner turned to the tool
 
 - **Type:** stated
-- **Assumption:** Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius.
-- **Source:** Owner, 2026-12-02
-- **Validated:** 2026-12-02
+- **Assumption:** Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius. Where such a wall stands in that clamping's grip band (within 4 mm of its bottom) and runs out to faces the vise holds (owner, 2026-12-05, part 2: a slot's end 1.95 mm over the far face), that clamping is turned a quarter so the jaws stand at the other pair of faces (one end at the stop, the other free), and the clamping whose top is the face at the stop cuts that end of the slot first, 2 mm down, its corners with its smallest mill: what the stop keeps the tools from is left only within a mill's radius of it.
+- **Source:** Owner, 2026-12-02; 2026-12-05
+- **Validated:** 2026-12-05
 - **Context:** CAM AI
 
 ### A093: Ball end mill only for extreme shapes
@@ -963,3 +963,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-03: from the owner: A053 kept only where it costs no time; A036 a drill up to 0.12 mm over from Ø3 up (under Ø3 never over); A068 pin plates' Ø6 and Ø8 holes drilled with drills of their Ø, the pilot and end mill only where there is none.
 - 2026-12-04: from the owner: A068 a drill up to 0.1 mm under for holes below Ø2 too (A036 follows).
 - 2026-12-05: from the owner: A056 a relief corner only the turned-over clamping reaches is drilled there with the arc's Ø first, the clamping before leaving a post round it.
+- 2026-12-05: from the owner (part 2, "option 1"): A092 a corner clamping whose slot runs out to the held faces in its grip band is turned a quarter, and the clamping facing the stop's end cuts that end first.
