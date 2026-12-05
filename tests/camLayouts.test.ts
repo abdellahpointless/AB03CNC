@@ -163,8 +163,9 @@ describe('the jaws of a later clamping', () => {
       return along.filter((p) => p[2] < s.jawTopZ! - 0.01 && p[0] - r < s.clampBox!.min[0] && p[0] + r > s.clampBox!.min[0] - STOP_PLATE && p[1] + r > s.clampBox!.min[1] && p[1] - r < s.clampBox!.max[1]);
     });
 
+  // These on the stop itself: its untercalle forbidden ("stops" 0), else CAM AI puts one there to mill into (2026-12-05).
   it('counts a tool into the X stop below the jaw top as a collision (a review found the check blind there)', () => {
-    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], stops: [null, 0], orient: { side: 'Z+', spin: false } });
     const an = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT });
     const s = an.setups[1];
     const [x0, y, z] = [s.clampBox!.min[0] - STOP_PLATE, ((s.clampBox!.min[1] + s.clampBox!.max[1]) / 2).toFixed(3), (s.jawTopZ! - 1).toFixed(3)];
@@ -204,7 +205,7 @@ describe('the jaws of a later clamping', () => {
 
   // Each as a plain part and as a top plate, whose walls are roughed 0.15 mm out and finished by other calls.
   it.each([undefined, 'topPlate' as const])('keeps every tool off the X stop below the jaw top where the part above stands out past the face it touches (a review found 3 mm into it; part type %s)', (partType) => {
-    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], partType, orient: { side: 'Z+', spin: false } });
+    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], partType, stops: [null, 0], orient: { side: 'Z+', spin: false } });
     const tp = parseToolpath(r.code, speedsFor('HAAS'));
     const an = analyseProgram(tp, { jawHeight: DEFAULT_JAW_HEIGHT });
     // The case itself: held by the boss (12 along the jaws), a mill cutting the hole in it below the jaw top.
@@ -212,6 +213,19 @@ describe('the jaws of a later clamping', () => {
     const s = an.setups[1];
     expect(tp.moves.some((m) => m.setup === 1 && m.kind === 'feed' && m.points.some((p) => p[2] < s.jawTopZ! - 0.5 && p[0] < s.clampBox!.min[0] + 3))).toBe(true);
     expect(intoStop(tp, s)).toEqual([]);
+    expect(r.check.stops).toBe(0);
+    expect(r.check.collisions).toBe(0);
+    expect(r.check.misplaced).toBe(0);
+    expect(r.check.match).toBeGreaterThanOrEqual(0.99);
+  }, 300_000);
+
+  it('puts the shop’s 15 mm untercalle at the stop where the hole across the face there would leave a wall, and mills into it, never into the stop (you, 2026-12-05)', () => {
+    const r = camProgram({ tris: atStop, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], orient: { side: 'Z+', spin: false } });
+    expect(r.setups[1].notes).toContain('15 MM ZWISCHENLAGE IN X-');
+    expect(r.notes.map((n) => n.key)).not.toContain('jawWall');
+    // The reader finds it (the stop that much further out) and nothing reaches the stop past it.
+    const s = analyseProgram(parseToolpath(r.code, speedsFor('HAAS')), { jawHeight: DEFAULT_JAW_HEIGHT }).setups[1];
+    expect(s.spacers.find((x) => x.side === 'X-')?.mm).toBe(15);
     expect(r.check.stops).toBe(0);
     expect(r.check.collisions).toBe(0);
     expect(r.check.misplaced).toBe(0);
@@ -297,7 +311,7 @@ describe('the jaws of a later clamping', () => {
     ['a jaw', bossPlate((i, j) => i >= 8 && i < 12 && j >= 3 && j < 7)],
     ['the stop', atStop],
   ])('notes no wall that lies in the side stock the operator leaves on the held face, at %s (a review found it noted)', (_at, tris) => {
-    const plan = (sideStock: number) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], sideStock, orient: { side: 'Z+', spin: false } });
+    const plan = (sideStock: number) => camProgram({ tris, material: 'ALU', tools: [], brand: 'HAAS', raw: [34, 38, 19], sideStock, stops: [null, 0], orient: { side: 'Z+', spin: false } });
     // Without side stock the wall is there, and noted.
     expect(plan(0).notes.some((n) => n.key === 'jawWall')).toBe(true);
     const r = plan(0.3);

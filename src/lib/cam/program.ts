@@ -142,7 +142,8 @@ export interface CamInput {
   clamps?: (number | null)[];
   /**
    * The designer's spacer between the stop and the part (Beta 2), by clamping: 15 or 50 mm, the shop's two ("15 MM
-   * ZWISCHENLAGE IN X-"; docs/knowledge V2), the part that much further from the stop; anything else is refused (stopRefused).
+   * ZWISCHENLAGE IN X-"; docs/knowledge V2), the part that much further from the stop; 0: none, not even CAM AI's own (it puts
+   * the 15 mm one where a later clamping would leave stock at the stop); anything else is refused (stopRefused).
    */
   stops?: (number | null)[];
   /**
@@ -3718,7 +3719,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     if (ypAsked !== undefined && ypAsked !== 0 && !spacerYp) notes.push({ key: 'spacerRefused', setup: setups.length + 1, cale: ypAsked, side: 'Y+' });
     const spacerX = stopAsked === 15 || stopAsked === 50 ? stopAsked : stopAsked === undefined && autoStop.has(si) ? SPACER_Y : 0;
     // Pushed on every try: a try planned again resets the notes to before it.
-    if (stopAsked !== undefined && !spacerX) notes.push({ key: 'stopRefused', setup: setups.length + 1, cale: stopAsked });
+    if (stopAsked !== undefined && stopAsked !== 0 && !spacerX) notes.push({ key: 'stopRefused', setup: setups.length + 1, cale: stopAsked });
     const cx = (held.lo[0] + held.hi[0]) / 2;
     const cy = (held.lo[1] + held.hi[1]) / 2;
     const shift: Vec = [STOP_X + spacerX + hold[0] / 2 - cx, STOP_Y - spacerYp - hold[1] / 2 - cy, TABLE_Z - floor];

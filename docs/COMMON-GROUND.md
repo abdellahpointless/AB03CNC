@@ -719,7 +719,7 @@ High confidence assumptions. Treat as premises.
 ### A102: Untercalles are milled into, at the stop too
 
 - **Type:** stated
-- **Assumption:** The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them; at the stop 5 mm into it at the most, its other 10 mm kept before the stop's steel. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there ("15 MM ZWISCHENLAGE IN X-", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose. The stop itself stays in place.
+- **Assumption:** The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them; at the stop 5 mm into it at the most, its other 10 mm kept before the stop's steel. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there ("15 MM ZWISCHENLAGE IN X-", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose, and never where the designer asked for none (0). The stop itself stays in place.
 - **Source:** Owner, 2026-12-05
 - **Validated:** 2026-12-05
 - **Context:** CAM AI
