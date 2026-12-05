@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-04T08:30:00Z",
+  "last_updated": "2026-12-05T18:00:00Z",
   "next_id": 102,
   "assumptions": [
     {
@@ -1432,9 +1432,9 @@
       "title": "Open arcs drilled first",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured. The owner (2026-12-03, \"okay\"): the drill of the arc's own Ø first (within 0.015 mm: the drilled circle is then the wall), the largest under it only where the shop has none that reaches; and under it at a short slot's end whose other end is that close (an own-Ø drill there left the mill going straight down beside the drilled hole at the other end).",
+      "assumption": "An open arc (120° to 310° round, Ø12 at most) a mill would otherwise go into is drilled first with the largest drill under its Ø (60 % of it at the least, 0.05 mm under it at the most, so the mill finishes the wall), where the whole drilled circle lies in the part's inside and in stock removed anyway, nothing of the part over it; the contour then cuts only what the drill left. A closed hole keeps A036 (never a smaller drill and then a mill). Arcs are recognised like holes and highlighted as a surface when measured. The owner (2026-12-03, \"okay\"): the drill of the arc's own Ø first (within 0.015 mm: the drilled circle is then the wall), the largest under it only where the shop has none that reaches; and under it at a short slot's end whose other end is that close (an own-Ø drill there left the mill going straight down beside the drilled hole at the other end). The owner (2026-12-05, the seal cage): a relief corner only the turned-over clamping reaches (under the part's wall, open at the bottom) is drilled there with the arc's Ø too, then the mills take only the rest: the clamping before leaves a post round its circle, up to the relief's ceiling or the top of anything of the part under it, so the drill enters whole stock and its own hole leads it on (out of the part's outline below the entry).",
       "source": "Owner, 2026-11-30",
-      "validated": "2026-12-03",
+      "validated": "2026-12-05",
       "context": "Planner, shape engine, measure tool",
       "created": "2026-11-30T12:00:00Z",
       "history": [
@@ -1456,6 +1456,13 @@
           "from_tier": "ESTABLISHED",
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-03 (answers 2, 4 and 8 of the 27-part study)"
+        },
+        {
+          "date": "2026-12-05T18:00:00Z",
+          "action": "revised",
+          "from_tier": "ESTABLISHED",
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-05 (the seal cage: relief corners drilled first with the arc's Ø from the turned-over side)"
         }
       ]
     },

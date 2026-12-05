@@ -3052,6 +3052,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // A later clamping's narrow rest open to its opposite side (a through window's far end past its mills): the mill is asked
   // for at the end, only when no clamping came from that side (one planned later, or added for what is left, cuts it).
   const farEnds: { side: string; need: Need }[] = [];
+  // The relief corners each clamping left a post round (its side: their axes, in the model's frame), for the turned-over one.
+  const postsBy = new Map<string, { m: Vec; d: Vec; r: number }[]>();
 
   // The model centred on its box.
   const b0 = bounds(input.tris);
@@ -4064,7 +4066,11 @@ function planFor(input: CamInput, vertical: number): CamResult {
         const free = (at: number) => area(intersection(disc, slice(P, at))) < 0.01;
         let ok = area(difference(disc, left.at(Math.max(hi - 0.5, base), hi))) < 0.01;
         for (let at = 0; ok && at > hi; at -= 0.5) ok = free(Math.max(at - 0.01, hi + 0.01));
-        for (let at = hi - 0.01; ok && at > bottom; at -= 0.5) ok = free(at) && area(difference(disc, filled(slice(P, at)))) < 0.01;
+        // You (2026-12-05, the seal cage's relief corners): a relief a clamping before left a post round (below) may stand out of
+        // the part's outline, its drill entering whole stock and led down by its own hole.
+        const axis = apply(transpose(R), [a.c[0], a.c[1], 0]);
+        const held = [...postsBy].some(([s, list]) => s !== side.name && setups.some((st) => st.side === s) && list.some((q) => Math.abs(q.r - a.r) < 0.005 && Math.hypot(...([0, 1, 2].map((k) => (axis[k] - q.m[k]) - q.d[k] * [0, 1, 2].reduce((v, j) => v + (axis[j] - q.m[j]) * q.d[j], 0)) as Vec)) < 0.02));
+        for (let at = hi - 0.01; ok && at > bottom; at -= 0.5) ok = free(at) && (held || area(difference(disc, filled(slice(P, at)))) < 0.01);
         if (!ok) continue;
         toDrill.push({ h, tool: d, z, done: z + 0.3 * d.diameter });
       }
@@ -4223,7 +4229,39 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       for (const [z, tris] of byZ) if (teeth(offset(offset(union(tris), -0.05), 0.05)).some((r) => area([r]) >= 0.5)) undersides.push(z);
     }
-    const stops = [...new Set([...floors, ...undersides, bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
+    // You (2026-12-05, the seal cage: "drilled first with the arc's diameter, then only milled the excess"): a relief corner
+    // under the part here (its wall over it), open at the bottom, is the turned-over clamping's to drill (A056). That
+    // clamping comes after this one's outline cut, which would leave a tenth of its circle in stock: this one leaves a post
+    // round it, from under the part up to the relief's ceiling at most (a level stops there: no higher, where the next
+    // one's jaws stand), so the drill there enters whole stock, its own hole leading it on, and its mills then take the post
+    // with the rest. Never up past anything of the part under it that this level does not have (a tooth's top: the post
+    // would stand over ground only this clamping reaches). Only where a drill of the arc's own Ø, or one A056 takes under
+    // it, reaches its depth from there.
+    const posts = (laterBelow && exact ? cyls : []).flatMap((a) => {
+      const [lo, hi] = [a.lo - top, a.hi - top];
+      if (!a.concave || a.closed || a.r > 6 || hi > -0.5 || lo > -H + 0.01) return [];
+      // A relief: its axis out in front of the wall (out of the part's outline), no hole's (an open counterbore is the hole rules').
+      if (inside(filled(slice(P, (lo + hi) / 2)), a.c) !== 0) return [];
+      if ([...keepHoles, ...toDrill.map((x) => x.h), ...milled].some((h) => Math.hypot(h.c[0] - a.c[0], h.c[1] - a.c[1]) < h.r + a.r)) return [];
+      const disc: Region = [circle(a.c, a.r - 0.03)];
+      let over = false;
+      for (let at = -0.01; !over && at > hi; at -= 0.5) over = area(intersection(disc, slice(P, Math.max(at, hi + 0.01)))) >= 0.01;
+      const D = a.r * 2;
+      if (!over || !drills.some((x) => x.length >= H + hi + 3 && (Math.abs(x.diameter - D) <= HOLE_READ || (x.diameter <= D - 0.05 && x.diameter >= Math.max(1, 1.2 * a.r))))) return [];
+      const region: Region = [circle(a.c, a.r + 0.5)];
+      let under: Region = [];
+      let up = -H;
+      for (let at = -H + 0.25; at < hi - 0.01; at += 0.5) {
+        const here = slice(P, at);
+        if (area(difference(intersection(region, under), here)) > 0.05) break;
+        under = union(under, here);
+        up = Math.min(hi, at + 0.25);
+      }
+      return up - -H >= 1 ? [{ region, top: up, c: a.c, r: a.r }] : [];
+    });
+    postsBy.set(side.name, posts.map((q) => ({ m: apply(transpose(R), [q.c[0], q.c[1], 0]), d: apply(transpose(R), [0, 0, 1]), r: q.r })));
+    const postsAt = (z: number): Region => union(posts.filter((q) => z < q.top - 0.01).flatMap((q) => q.region));
+    const stops = [...new Set([...floors, ...undersides, ...posts.map((q) => q.top), bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
     let from = Math.min(0, sb.hi[2]);
@@ -4440,13 +4478,17 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       // Below the jaw tops of a later clamping the tools keep off the jaws and the stop wherever they cut (also out of
       // the part's outline, the stock out of their way).
-      const off = over() || (inside && setups.length > 0 && jaws.length > 0) ? union(keep, jaws) : keep;
+      const offJ = over() || (inside && setups.length > 0 && jaws.length > 0) ? union(keep, jaws) : keep;
       // Where no tool may go is not left to cut (no smaller end mill would reach it either).
-      if (off !== keep) {
+      if (offJ !== keep) {
         const wall = intersection(todo, wallBand);
         if (area(wall) > 0.01) mine.push({ z, above: levelTop, region: wall });
         todo = opened(difference(todo, jaws));
       }
+      // The relief corners' posts (above): kept off like the part, so the rings, their links and the walls' finishing go round them.
+      const post = posts.length ? postsAt(z) : [];
+      const off = post.length ? union(offJ, post) : offJ;
+      if (post.length) todo = opened(difference(todo, post));
       // The stock left on the walls to finish here (ALLOW, along them only): not cut now, kept off like the part.
       const walls = wallsAt(z, levelTop);
       const thin = input.partType === 'sealCage' ? thinParts(keep, THIN) : undefined;
@@ -4485,7 +4527,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // Its own band only: within the skin of the arc, in the angles it spans (not a neighbouring wall's).
         const near = union(arcsIn(z, levelTop).filter((a) => area(intersection(todo, sector(a, a.r + 0.01))) > 0.05).flatMap((a) => sector(a, a.r + 0.01, a.r - left.skin - 0.05)));
         if (near.length) {
-          const band = difference(intersection(difference(left.at(z, levelTop), keep), intersection(near, offset(todo, left.skin + 0.05))), union([...strip, ...resv, ...drilledOut, ...(off !== keep ? jaws : [])]));
+          const band = difference(intersection(difference(left.at(z, levelTop), keep), intersection(near, offset(todo, left.skin + 0.05))), union([...strip, ...resv, ...post, ...drilledOut, ...(offJ !== keep ? jaws : [])]));
           if (area(band) > 0.005) todo = union(todo, band);
         }
       }

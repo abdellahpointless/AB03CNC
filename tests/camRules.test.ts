@@ -463,6 +463,28 @@ describe('planner rules (you, 2026-12-03)', () => {
     }
   }, 900_000);
 
+  it('drills a relief under a tooth from the turned-over side into whole stock: the first clamping leaves a post round it (2026-12-05)', async () => {
+    // R1 reliefs 0.3 into the wall at the tooth's root, from the bottom up to 14 under a whole wall: only Z- reaches them.
+    // Before, Z+'s outline cut left a tenth of their circle in stock and they were milled; now Z+ leaves a post round each
+    // up to the tooth's top, Z- drills them with the Ø2 (the arc's own) first, then mills the post with the rest.
+    const r = await plan('rule-relief-posts', { material: 'ALU' });
+    sound(r);
+    expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
+    expect(r.check.pieces.filter((p) => p.kind === 'left' && p.mm3 > 0.5)).toEqual([]);
+    // No small mill chases the posts in the first clamping.
+    expect(r.setups[0].ops.filter((o) => o.purpose === 'rest')).toEqual([]);
+    const ops = r.setups[1].ops;
+    const drill = ops.findIndex((o) => o.purpose === 'drill' && o.tool.diameter === 2);
+    expect(drill).toBeGreaterThanOrEqual(0);
+    // Both reliefs (X 13 and 17 on the part: 4 apart).
+    expect(new Set(ops[drill].lines.flatMap((l) => [...l.matchAll(/X(-?[\d.]+)/g)].map((m) => Number(m[1])))).size).toBe(2);
+    expect(ops.findIndex((o) => o.kind === 'pocket')).toBeGreaterThan(drill);
+    // The drill removed by hand: the mills take the post and the reliefs as before.
+    const less = await plan('rule-relief-posts', { material: 'ALU', skip: [ops[drill].key!] });
+    sound(less);
+    expect(less.check.pieces.filter((p) => p.kind === 'left' && p.mm3 > 0.5)).toEqual([]);
+  }, 900_000);
+
   it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {
     const r = await plan('rule-thin-through', { material: 'ALU' });
     expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
