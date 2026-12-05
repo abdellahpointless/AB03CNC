@@ -504,22 +504,21 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(less.check.pieces.filter((p) => p.kind === 'left' && p.mm3 > 0.5)).toEqual([]);
   }, 900_000);
 
-  it('turns the corner clamping a quarter when its slot runs out to the held faces in its grip band; the clamping at the stop’s end cuts that end first (2026-12-05)', async () => {
+  it('turns the corner clamping a quarter when its slot runs out to the held faces in its grip band, the slot’s end at the stop on an untercalle it mills into (2026-12-05)', async () => {
     // A slot 5 wide through the height, open to X+, its square end 1.95 mm over the X- face: the X+ clamping (for its
-    // corners) grips 3 mm, its tools 0.5 mm over the jaw tops, so near the faces the vise holds it never reaches that end.
+    // corners) grips 3 mm, its tools 0.5 mm over the jaw tops, so near the faces the vise holds it never reached that end.
     // Before: the jaws on the Z faces, a skin left at both ends of the slot (1.6 mm³ beside the model).
     const r = await plan('rule-held-slot', { material: 'ALU' });
     sound(r);
     expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
-    // Turned a quarter: the jaws on the Y faces (18 apart), the stop at a Z face, the slot's other end free.
+    // Turned a quarter: the jaws on the Y faces (18 apart), one end of the slot free, the other at the stop on the shop's
+    // 15 mm untercalle (you: "made that way to be milled into").
     expect(r.setups[2].notes[0]).toMatch(/12 IN X UND 18 IN Y/);
+    expect(r.setups[2].notes).toContain('15 MM ZWISCHENLAGE IN X-');
     expect(r.setups[2].physics.ok).toBe(true);
-    // Its small mills go right by the stop, never into it.
+    // Into the untercalle, never into the stop past it.
     expect(r.check.stops).toBe(0);
-    // The turned-over clamping (its top the face at the stop) cuts the slot's end there, its corners with a small mill.
-    expect(r.setups[1].ops.some((o) => o.kind === 'pocket' && o.tool.diameter < 2)).toBe(true);
-    // Left: only the corners within a mill's radius of the stop.
-    expect(await leftBeside('rule-held-slot', r)).toBeLessThan(0.15);
+    expect(await leftBeside('rule-held-slot', r)).toBeLessThan(0.01);
   }, 900_000);
 
   it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {

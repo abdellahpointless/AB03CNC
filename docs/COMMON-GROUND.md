@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-05T23:30:00Z
+**Last Updated:** 2026-12-05T23:59:00Z
 
 ---
 
@@ -639,7 +639,7 @@ High confidence assumptions. Treat as premises.
 ### A092: Every sharp inside corner turned to the tool
 
 - **Type:** stated
-- **Assumption:** Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius. Where such a wall stands in that clamping's grip band (within 4 mm of its bottom) and runs out to faces the vise holds (owner, 2026-12-05, part 2: a slot's end 1.95 mm over the far face), that clamping is turned a quarter so the jaws stand at the other pair of faces (one end at the stop, the other free), and the clamping whose top is the face at the stop cuts that end of the slot first, 2 mm down, its corners with its smallest mill: what the stop keeps the tools from is left only within a mill's radius of it.
+- **Assumption:** Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius. Where such a wall stands in that clamping's grip band (within 4 mm of its bottom) and runs out to faces the vise holds (owner, 2026-12-05, part 2: a slot's end 1.95 mm over the far face), that clamping is turned a quarter so the jaws stand at the other pair of faces: one end of the slot at the stop, on an untercalle milled into (A102), the other free.
 - **Source:** Owner, 2026-12-02; 2026-12-05
 - **Validated:** 2026-12-05
 - **Context:** CAM AI
@@ -714,6 +714,14 @@ High confidence assumptions. Treat as premises.
 - **Assumption:** Three switches in the "Walls to finish" panel, each off unless switched on for a part, the program made again when one is switched (as Fast); with all three off a program is exactly as before. (1) Deburr edges: each clamping that mills (not one that only drills, nor a third or later one of one or two mills) ends with the 90° graver round the sharp edges of its top face (its tip 0.3 mm under the face, 0.2 mm outside the edge: a 0.1 mm break), in the clamping's one graver visit; never a chamfered or rounded edge, lettering, or a hole that clamping does not make. (2) Finish the outline, in aluminium and PC GF only: in clamping 1 the outline as the largest mill goes round it keeps the allowance of a wall picked to finish and gets one lap of the plain mill of the roughing mill's Ø at size; no pocket's or window's wall. (3) One finishing pass (trial), on a seal cage only: one finishing ring a level instead of three, the gentle cut along thin walls unchanged; whether a thin wall keeps its size so is told by measuring the first part, not by the simulation.
 - **Source:** Owner, 2026-12-03
 - **Validated:** 2026-12-03
+- **Context:** CAM AI
+
+### A102: Untercalles are milled into, at the stop too
+
+- **Type:** stated
+- **Assumption:** The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there ("15 MM ZWISCHENLAGE IN X-", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose. The stop itself stays in place.
+- **Source:** Owner, 2026-12-05
+- **Validated:** 2026-12-05
 - **Context:** CAM AI
 
 ## WORKING
@@ -963,4 +971,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-03: from the owner: A053 kept only where it costs no time; A036 a drill up to 0.12 mm over from Ø3 up (under Ø3 never over); A068 pin plates' Ø6 and Ø8 holes drilled with drills of their Ø, the pilot and end mill only where there is none.
 - 2026-12-04: from the owner: A068 a drill up to 0.1 mm under for holes below Ø2 too (A036 follows).
 - 2026-12-05: from the owner: A056 a relief corner only the turned-over clamping reaches is drilled there with the arc's Ø first, the clamping before leaving a post round it.
-- 2026-12-05: from the owner (part 2, "option 1"): A092 a corner clamping whose slot runs out to the held faces in its grip band is turned a quarter, and the clamping facing the stop's end cuts that end first.
+- 2026-12-05: from the owner (part 2, "option 1"): A092 a corner clamping whose slot runs out to the held faces in its grip band is turned a quarter; A102 the untercalles at Y- and X- are milled into, CAM AI putting one at the stop where stock would stay there.

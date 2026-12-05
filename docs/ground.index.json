@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-05T23:30:00Z",
+  "last_updated": "2026-12-05T23:59:00Z",
   "next_id": 102,
   "assumptions": [
     {
@@ -2207,7 +2207,7 @@
       "title": "Every sharp inside corner turned to the tool",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius. Where such a wall stands in that clamping's grip band (within 4 mm of its bottom) and runs out to faces the vise holds (owner, 2026-12-05, part 2: a slot's end 1.95 mm over the far face), that clamping is turned a quarter so the jaws stand at the other pair of faces (one end at the stop, the other free), and the clamping whose top is the face at the stop cuts that end of the slot first, 2 mm down, its corners with its smallest mill: what the stop keeps the tools from is left only within a mill's radius of it.",
+      "assumption": "Any two flat walls standing along clamping 1's axis that meet in a sharp inside 90° corner (a material-facing corner, 1 mm long or more) get a clamping that faces one of the walls (nothing of the part in front of it), a single corner too, not only a slot's back between two: from there the corner is a floor meeting a wall, sharp from a flat end mill. The fewest such clampings that make every corner sharp. Earlier clampings leave the corner's region to it and never chase the corner with ever smaller mills. A corner no side reaches (a closed pocket's) keeps the mill's radius. Where such a wall stands in that clamping's grip band (within 4 mm of its bottom) and runs out to faces the vise holds (owner, 2026-12-05, part 2: a slot's end 1.95 mm over the far face), that clamping is turned a quarter so the jaws stand at the other pair of faces: one end of the slot at the stop, on an untercalle milled into (A102), the other free.",
       "source": "Owner, 2026-12-02; 2026-12-05",
       "validated": "2026-12-05",
       "context": "CAM AI",
@@ -2223,7 +2223,7 @@
         {
           "date": "2026-12-05T23:30:00Z",
           "action": "refined",
-          "note": "Owner, 2026-12-05 (part 2, option 1): turned a quarter when the corner walls run out to the held faces in the grip band; the clamping facing the stop's end cuts that end first."
+          "note": "Owner, 2026-12-05 (part 2, option 1): turned a quarter when the corner walls run out to the held faces in the grip band; the slot's end at the stop on an untercalle milled into (A102)."
         }
       ]
     },
@@ -2425,6 +2425,26 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-03"
+        }
+      ]
+    },
+    {
+      "id": "A102",
+      "title": "Untercalles are milled into, at the stop too",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there (\"15 MM ZWISCHENLAGE IN X-\", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose. The stop itself stays in place.",
+      "source": "Owner, 2026-12-05",
+      "validated": "2026-12-05",
+      "context": "CAM AI",
+      "created": "2026-12-05T23:59:00Z",
+      "history": [
+        {
+          "date": "2026-12-05T23:59:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-05 (part 2: \"the stop stays and it was made that way to be milled into\")"
         }
       ]
     }

@@ -3366,6 +3366,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
   const quartered = new Set<number>();
   // Sides turned a quarter, or not, for their sharp corners' walls (below): decided once each.
   const faceTurned = new Set<number>();
+  // Sides planned again on an untercalle at the stop (X-) of their own: stock was left there.
+  const autoStop = new Set<number>();
   // A053: sides planned again with one rest mill (its Ø), the smallest any of their levels needed.
   const onlyRest = new Map<number, number>();
   // How many end mills each side's clamping used before it was planned again with one rest mill (onlyRest).
@@ -3712,7 +3714,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Part and spacers within the vise's opening (a review: nothing checked it).
     const spacerYp = ypAsked !== undefined && (SPACERS_Y as readonly number[]).includes(ypAsked) && hold[1] + ypAsked <= VISE.opening ? ypAsked : 0;
     if (ypAsked !== undefined && ypAsked !== 0 && !spacerYp) notes.push({ key: 'spacerRefused', setup: setups.length + 1, cale: ypAsked, side: 'Y+' });
-    const spacerX = (stopAsked === 15 || stopAsked === 50) ? stopAsked : 0;
+    const spacerX = stopAsked === 15 || stopAsked === 50 ? stopAsked : stopAsked === undefined && autoStop.has(si) ? SPACER_Y : 0;
     // Pushed on every try: a try planned again resets the notes to before it.
     if (stopAsked !== undefined && !spacerX) notes.push({ key: 'stopRefused', setup: setups.length + 1, cale: stopAsked });
     const cx = (held.lo[0] + held.hi[0]) / 2;
@@ -3749,7 +3751,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const beside = (d: number, end: number): Region =>
       union([
         ...spans.flatMap(([a, b]) => [...rect(a - end, held.lo[1] - spacerY - 50, b + end, held.lo[1] - spacerY + d), ...rect(a - end, held.hi[1] + spacerYp - d, b + end, held.hi[1] + spacerYp + 50)]),
-        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] + d, held.hi[1] + 50),
+        // The stop past its untercalle (X-): that one is there to be milled into, as the moving jaw's (you, 2026-12-05).
+        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] - spacerX + d, held.hi[1] + 50),
       ]);
     let jaws = beside(0.1, 1);
     let pastJaws = beside(-0.05, 0);
@@ -4226,12 +4229,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // it down here. Right in front of the wall only, as wide and as tall as it (a groove in it behind, a rounded notch
     // beside it are still this clamping's); a level whose band (z up to `above`) reaches the wall counts, the one under
     // the part's bottom too (measured at the part's lowest).
-    // You (2026-12-05, part 2: "make sure it works perfectly"): that clamping holds the part by faces this one's top may
-    // be (its jaws or its stop there), and under their tops its tools keep off them: what lies in front of such a wall in
-    // its grip band (HELD_BAND over its bottom) next to this top, it never reaches (a slot running out of that face). This
-    // clamping cuts that, down as far as that clamping's smallest mill keeps off the vise (its radius and a millimetre).
-    const heldDepth = Math.max(2, (allMills.at(-1)?.diameter ?? 2) / 2 + 1);
-    const inBand = (dx: number, dy: number, lo: number[], hi: number[]) => (dx > 0 ? lo[0] - pb.lo[0] : dx < 0 ? pb.hi[0] - hi[0] : dy > 0 ? lo[1] - pb.lo[1] : pb.hi[1] - hi[1]) < HELD_BAND;
     // You (2026-12-05, part 2): the walls this clamping was taken for (faceSides), in its frame: what stands over them is
     // the slot it makes, by the vise too (a slot through the part splits its outline, the slot then read as stock outside it).
     // Only those low in its grip band (HELD_BAND): higher up its tools reach them by the vise as anywhere.
@@ -4242,34 +4239,22 @@ function planFor(input: CamInput, vertical: number): CamResult {
       })
       .filter((f) => f.lo[2] - pb.lo[2] < HELD_BAND);
     const overFloors = (z: number): Region => union(ownFloors.filter((f) => f.hi[2] - f.lo[2] < 0.05 && z >= f.lo[2] - 0.01).flatMap((f) => rect(f.lo[0] - 0.2, f.lo[1] - 0.2, f.hi[0] + 0.2, f.hi[1] + 0.2)));
-    const edgeW = HELD_BAND + 1;
-    const edgeBand = ownFloors.length ? difference(rect(pb.lo[0] - 60, pb.lo[1] - 60, pb.hi[0] + 60, pb.hi[1] + 60), rect(pb.lo[0] + edgeW, pb.lo[1] + edgeW, pb.hi[0] - edgeW, pb.hi[1] - edgeW)) : [];
-    const heldNear = laterFace.some(({ d: [dx, dy], lo, hi }) => hi[2] > -heldDepth && inBand(dx, dy, lo, hi));
-    const L = 1000;
-    // Right in front of such a wall, as wide as it; and that clamping's grip band, at a level next to this top.
-    const halfOf = ([dx, dy]: P2, lo: number[], hi: number[]) => (dx < 0 ? rect(-L, lo[1], hi[0] - 0.05, hi[1]) : dx > 0 ? rect(lo[0] + 0.05, lo[1], L, hi[1]) : dy < 0 ? rect(lo[0], -L, hi[0], hi[1] - 0.05) : rect(lo[0], lo[1] + 0.05, hi[0], L));
-    const heldOf = ([dx, dy]: P2, lo: number[], hi: number[], above: number): Region =>
-      above > -heldDepth + 0.01 && inBand(dx, dy, lo, hi) ? (dx > 0 ? rect(-L, -L, pb.lo[0] + HELD_BAND, L) : dx < 0 ? rect(pb.hi[0] - HELD_BAND, -L, L, L) : dy > 0 ? rect(-L, -L, L, pb.lo[1] + HELD_BAND) : rect(-L, pb.hi[1] - HELD_BAND, L, L)) : [];
-    // What this clamping keeps of those at a level (its top `above`), grown over the walls' corners: those corners no
-    // clamping makes sharper, so its rest mills go into them as into a drawn arc (not left at the radius of a bigger one).
-    const heldZone = (z: number, above: number): Region =>
-      heldNear ? offset(union(laterFace.filter(({ lo, hi }) => above >= lo[2] + 0.01 && z <= hi[2] - 0.01).flatMap(({ d, lo, hi }) => intersection(halfOf(d, lo, hi), heldOf(d, lo, hi, above)))), 0.2) : [];
-    // And under the jaw tops of a later clamping (`vise`), the part's corners at the jaws and the stop: what a mill leaves
+    // Under the jaw tops of a later clamping (`vise`), the part's corners at the jaws and the stop: what a mill leaves
     // there is the vise's shadow, not a corner of the part (you, 2026-12-05, part 2: a slot's end against the stop).
     const sparedAt = (z: number, top: number, vise: boolean) => {
       const drawn = drawnAt(z, top);
-      const held = union(heldZone(z, top), vise ? offset(difference(jaws, pastJaws), 0.2) : []);
+      const held = vise ? offset(difference(jaws, pastJaws), 0.2) : [];
       return held.length ? (p: P2) => !!drawn?.(p) || inside(held, p) !== 0 : drawn;
     };
     const forFace = (todo: Region, later: Region, z: number, above: number): Region => {
       let out: Region = [];
       if (!laterFace.length) return out;
       const part = slice(P, Math.max(z, -H + 0.01));
+      const L = 1000;
       for (const { d: [dx, dy], lo, hi } of laterFace) {
         if (above < lo[2] + 0.01 || z > hi[2] - 0.01) continue;
-        const half = halfOf([dx, dy], lo, hi);
-        const held = heldOf([dx, dy], lo, hi, above);
-        const reached = difference(intersection(difference(todo, union(union(later, out), held)), half), dragged(part, [-dx, -dy], L));
+        const half = dx < 0 ? rect(-L, lo[1], hi[0] - 0.05, hi[1]) : dx > 0 ? rect(lo[0] + 0.05, lo[1], L, hi[1]) : dy < 0 ? rect(lo[0], -L, hi[0], hi[1] - 0.05) : rect(lo[0], lo[1] + 0.05, hi[0], L);
+        const reached = difference(intersection(difference(todo, union(later, out)), half), dragged(part, [-dx, -dy], L));
         for (const piece of components(reached)) if (area(piece) > 0.05) out = union(out, piece);
       }
       return out;
@@ -4343,7 +4328,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
             return above > lo + 0.01 && z < hi - 0.01 ? [circle([pa[0], pa[1]], q.r + 0.5)] : [];
           }),
       );
-    const stops = [...new Set([...floors, ...undersides, ...posts.map((q) => q.top), bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : []), ...(heldNear && -heldDepth > bottom ? [-heldDepth] : [])])].sort((p, q) => q - p);
+    const stops = [...new Set([...floors, ...undersides, ...posts.map((q) => q.top), bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
     let from = Math.min(0, sb.hi[2]);
@@ -4525,13 +4510,6 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // would hide its rim against the wall and the tooth).
       const postsHere = heldPosts(z, zAbove);
       if (postsHere.length) todo = union(todo, difference(intersection(postsHere, left.at(z, zAbove)), keep));
-      // So too what it keeps of a later clamping's grip band (heldZone): out to the walls, as that one never comes back to it.
-      const heldHere = left.skin ? heldZone(z, zAbove) : [];
-      if (heldHere.length) todo = union(todo, difference(intersection(heldHere, left.at(z, zAbove)), keep));
-      // And over this clamping's own walls next to the part's faces, where the clampings before cut that band (their tops):
-      // what they left in its corners is thinner than the grid's skin, so out to the part too, its corners then square.
-      const ownEdge = left.skin && ownFloors.length ? intersection(overFloors(z), edgeBand) : [];
-      if (ownEdge.length) todo = union(todo, difference(intersection(ownEdge, left.at(z, zAbove)), keep));
       // You (Beta 2): what a drill of this clamping took is done (the grid, left, knows only the clampings before): a
       // ring that would only sweep a drilled hole is not run, down to where the hole is done (toDrill's done): a
       // counterbore's floor and a through hole's narrow end under that are still milled.
@@ -5529,6 +5507,14 @@ function planFor(input: CamInput, vertical: number): CamResult {
     }
     // No cut within 0.5 mm of the vise floor (the table the parallels, or the part, stand on): the simulation has none.
     const done = ops.map((op, i) => slowed(op, physics.opFeed[i])).map((op) => ({ ...op, lines: keepAbove(op.lines, floor + 0.5) }));
+    // You (2026-12-05, part 2: "the stop stays and it was made that way to be milled into", the untercalles in Y- or X-):
+    // stock this clamping leaves at the stop is planned again on the shop's 15 mm untercalle there (the part that much off
+    // the stop, in one vise), its tools then cutting into it; once, never over one the designer chose.
+    const atStop = rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] + 0.1, held.hi[1] + 50);
+    if (!spacerX && stopAsked === undefined && !autoStop.has(si) && hold[0] + SPACER_Y <= VISE.width + OVERHANG && mine.reduce((v, w) => v + area(intersection(w.region, atStop)) * (w.above - w.z), 0) > 0.05) {
+      autoStop.add(si);
+      return planAgain(live);
+    }
     const wallMm3 = mine.reduce((v, w) => v + area(leftOn.length ? difference(w.region, leftOn) : w.region) * (w.above - w.z), 0);
     // shortcut: decided as this clamping is planned; a later one that cuts the wall (holding the part by another
     // face) leaves the note standing. Decide it after the last clamping if one ever does.
