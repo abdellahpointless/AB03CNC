@@ -87,7 +87,7 @@ rounded edge made by the corner-radius mill in the clamping before, lettering en
   rule-window-corners 26 x 30 x 22. A window 16 wide, 8 high (Y 7 to 23, Z 8 to 16), its corners R2.5, through its
                   26 mm along X: a clamping from X cuts it through from one end, its rest mill making the corners down to
                   the far face (the level under the part, too).
-  rule-relief-posts 30 x 17.5 x 20. A wall (Y 0 to 16) with a tooth 3.5 wide, 1.5 out of its Y- face (X 13.25 to 16.75,
+  rule-relief-posts 30 x 17.5 x 24. A wall (Y 0 to 16) with a tooth 3.5 wide, 1.5 out of its Y- face (X 13.25 to 16.75,
                   Z 3 to 13), and an R1 relief at each side of its root (axes X 13 and 17, Y -0.7), from the bottom up to 14:
                   0.3 into the wall, the wall whole over them. Only the turned-over clamping reaches them; the first leaves
                   a post round each so its drill enters whole stock (Ø2, the arc's own), its mills then taking the post.
@@ -312,7 +312,7 @@ def window_corners():
 
 def relief_posts():
     up = (Align.CENTER, Align.CENTER, Align.MIN)
-    part = Box(30, 16, 20, align=LO) + Pos(13.25, -1.5, 3) * Box(3.5, 1.5, 10, align=LO)
+    part = Box(30, 16, 24, align=LO) + Pos(13.25, -1.5, 3) * Box(3.5, 1.5, 10, align=LO)
     return part - Pos(13, -0.7, -1) * Cylinder(1, 15, align=up) - Pos(17, -0.7, -1) * Cylinder(1, 15, align=up)
 
 

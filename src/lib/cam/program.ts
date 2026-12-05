@@ -26,7 +26,7 @@ import type { OpKind } from './learn';
 import type { PartType } from './partType';
 import { checkSetup, DEFLECTION, drillThrust, wallDeflection, materialData, millForce, PARALLEL_LENGTH, PEAK, SQUEEZE, type Contact, type OpLoad, type SetupCheck } from './physics';
 import { PROGRAM_MARK } from '../programMark';
-import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, JAW, JAW_DEPTH, jawGap, stepHeight, TOP_MIN, underNeed, underStock } from './clamp';
+import { allowedCales, blankTop, caleFor, clearOf, firstPick, firstWant, GRIP_MIN, GRIP_WANT, JAW, JAW_DEPTH, JAW_GAP, jawGap, stepHeight, TOP_MIN, underNeed, underStock } from './clamp';
 import { editInRange, editOpLines, keepAbove, scaleSpeeds, type OpEdit } from './opEdit';
 import { editParts } from './opParts';
 
@@ -3053,7 +3053,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
   // for at the end, only when no clamping came from that side (one planned later, or added for what is left, cuts it).
   const farEnds: { side: string; need: Need }[] = [];
   // The relief corners each clamping left a post round (its side: their axes, in the model's frame), for the turned-over one.
-  const postsBy = new Map<string, { m: Vec; d: Vec; r: number }[]>();
+  const postsBy = new Map<string, { m: Vec; d: Vec; r: number; a: Vec; b: Vec }[]>();
 
   // The model centred on its box.
   const b0 = bounds(input.tris);
@@ -4251,16 +4251,33 @@ function planFor(input: CamInput, vertical: number): CamResult {
       const region: Region = [circle(a.c, a.r + 0.5)];
       let under: Region = [];
       let up = -H;
-      for (let at = -H + 0.25; at < hi - 0.01; at += 0.5) {
+      // Nor near the turned-over clamping's grip: a relief ending within its jaws' wanted hold, their gap and a mm more of
+      // the far face is milled as before (a post there was clamped on, or left by the jaw tops; a tooth up to 17 of 20).
+      const cap = -(GRIP_WANT + JAW_GAP + 1);
+      if (hi > cap) return [];
+      for (let at = -H + 0.25; at < cap - 0.01; at += 0.5) {
         const here = slice(P, at);
         if (area(difference(intersection(region, under), here)) > 0.05) break;
         under = union(under, here);
-        up = Math.min(hi, at + 0.25);
+        up = Math.min(cap, at + 0.25);
       }
       return up - -H >= 1 ? [{ region, top: up, c: a.c, r: a.r }] : [];
     });
-    postsBy.set(side.name, posts.map((q) => ({ m: apply(transpose(R), [q.c[0], q.c[1], 0]), d: apply(transpose(R), [0, 0, 1]), r: q.r })));
+    postsBy.set(side.name, posts.map((q) => ({ m: apply(transpose(R), [q.c[0], q.c[1], 0]), d: apply(transpose(R), [0, 0, 1]), r: q.r, a: apply(transpose(R), [q.c[0], q.c[1], -H + top]), b: apply(transpose(R), [q.c[0], q.c[1], q.top + top]) })));
     const postsAt = (z: number): Region => union(posts.filter((q) => z < q.top - 0.01).flatMap((q) => q.region));
+    // The posts the clampings before left, where this one's level reaches them (axes upright here).
+    const heldPosts = (z: number, above: number): Region =>
+      union(
+        [...postsBy]
+          .filter(([s]) => s !== side.name && setups.some((st) => st.side === s))
+          .flatMap(([, list]) => list)
+          .flatMap((q) => {
+            const [pa, pb] = [apply(R, q.a), apply(R, q.b)];
+            if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) > 0.01) return [];
+            const [lo, hi] = [Math.min(pa[2], pb[2]) - top, Math.max(pa[2], pb[2]) - top];
+            return above > lo + 0.01 && z < hi - 0.01 ? [circle([pa[0], pa[1]], q.r + 0.5)] : [];
+          }),
+      );
     const stops = [...new Set([...floors, ...undersides, ...posts.map((q) => q.top), bottom, ...(jawLimit < 0 && jawLimit > bottom ? [jawLimit] : [])])].sort((p, q) => q - p);
     const maxAp = mills.length ? cutData(mills[0], 'contour', mat, limits).ap : 2;
     const levels: number[] = [];
@@ -4439,6 +4456,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // All the material between this level and the one above: the side of the tool takes it.
       // Thinner than the simulation's grid next to the part is the grid, not material.
       let todo = difference(left.at(z, zAbove), left.skin ? offset(keep, left.skin) : keep);
+      // A post a clamping before left round a relief (below): all of it is this one's, out to the part (the grid's skin
+      // would hide its rim against the wall and the tooth).
+      const postsHere = heldPosts(z, zAbove);
+      if (postsHere.length) todo = union(todo, difference(intersection(postsHere, left.at(z, zAbove)), keep));
       // You (Beta 2): what a drill of this clamping took is done (the grid, left, knows only the clampings before): a
       // ring that would only sweep a drilled hole is not run, down to where the hole is done (toDrill's done): a
       // counterbore's floor and a through hole's narrow end under that are still milled.
