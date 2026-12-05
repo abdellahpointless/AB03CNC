@@ -513,6 +513,9 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-', 'X+']);
     // Turned a quarter: the jaws on the Y faces (18 apart), the stop at a Z face, the slot's other end free.
     expect(r.setups[2].notes[0]).toMatch(/12 IN X UND 18 IN Y/);
+    expect(r.setups[2].physics.ok).toBe(true);
+    // Its small mills go right by the stop, never into it.
+    expect(r.check.stops).toBe(0);
     // The turned-over clamping (its top the face at the stop) cuts the slot's end there, its corners with a small mill.
     expect(r.setups[1].ops.some((o) => o.kind === 'pocket' && o.tool.diameter < 2)).toBe(true);
     // Left: only the corners within a mill's radius of the stop.
