@@ -10,7 +10,7 @@ import { ADDABLE, cleanDbTool, codeOf, FAMILIES, fastMatch, fastRows, KINDS_OF, 
 
 /** Planned with, but added in Tool Inventory under this category (a corner-rounding mill's radius is read from its
  *  description, e.g. R2): not here (hunt R2B-6). */
-const IN_INVENTORY: Record<string, string> = { UDM: 'fraise rayon', KF: 'fraise boule' };
+const IN_INVENTORY: Record<string, string> = { KF: 'fraise boule' };
 import type { Family, TemplateKind, TemplateTool } from '../lib/cam/templates';
 
 /*

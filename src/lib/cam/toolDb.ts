@@ -13,12 +13,17 @@ export const FAMILIES: Family[] = ['ALU', 'POM', 'FH'];
 export const SUFFIX: Record<Family, string> = { ALU: 'ALHS', POM: 'KS', FH: 'FH' };
 /**
  * What may be added, with its shape field: the types the planner plans with (program.ts: end mills, the face
- * mill, drills, the centre drill, the 45° graver that cuts chamfers). Ball, radius, T-slot mills, reamers and
- * countersinks are shown, never added: the planner does not plan with them.
+ * mill, drills, the centre drill, the 45° graver that cuts chamfers, the corner-rounding mill: its radius, from its Ø
+ * by udmShape). Ball, T-slot mills, reamers and countersinks are shown, never added: the planner does not plan with them.
  */
-export const ADDABLE: Record<string, string> = { SF: '000', SFH: '000', MK: '000', SB: '000', ZB: '000', ST: 'G45' };
+export const ADDABLE: Record<string, string> = { SF: '000', SFH: '000', MK: '000', SB: '000', ZB: '000', ST: 'G45', UDM: 'R' };
 /** The operations an added tool of each type does (the rows of its cutting data). */
-export const KINDS_OF: Record<string, TemplateKind[]> = { SF: ['contour', 'pocket', 'finish'], SFH: ['contour', 'pocket'], MK: ['face'], SB: ['drill'], ZB: ['centre'], ST: ['chamfer'] };
+export const KINDS_OF: Record<string, TemplateKind[]> = { SF: ['contour', 'pocket', 'finish'], SFH: ['contour', 'pocket'], MK: ['face'], SB: ['drill'], ZB: ['centre'], ST: ['chamfer'], UDM: ['radius'] };
+/**
+ * A corner-rounding mill's radius as its code writes it, by the shop's sizes Ø = 2R + 6 (UDM_12.00_030_R03; Ø10 is the
+ * R2). shortcut: no other size series; a radius field in the dialog when the shop has one.
+ */
+const udmShape = (d: number) => `R${(d - 6) / 2 < 10 ? '0' : ''}${(d - 6) / 2}`;
 export const KINDS: TemplateKind[] = ['face', 'contour', 'pocket', 'finish', 'drill', 'centre', 'spot', 'ream', 'counterbore', 'chamfer', 'deburr', 'engrave', 'countersink', 'radius', 'tslot', 'ball'];
 
 /** Spindle (rpm), feed (mm/min), step-over and depth per pass (mm); unset: the template's. */
@@ -54,7 +59,7 @@ const RANGE: Record<keyof DbCut, [number, number]> = { s: [100, 60000], f: [1, 3
 const CODE = /^[A-Z]{2,3}_\d{2,3}\.\d{2}_\d{3}_[A-Z0-9.]{1,5}_(ALHS|KS|FH)$/;
 
 export const codeOf = (type: string, d: number, length: number, fam: Family) =>
-  `${type}_${d.toFixed(2).padStart(5, '0')}_${String(Math.round(length)).padStart(3, '0')}_${ADDABLE[type] ?? '000'}_${SUFFIX[fam]}`;
+  `${type}_${d.toFixed(2).padStart(5, '0')}_${String(Math.round(length)).padStart(3, '0')}_${type === 'UDM' ? udmShape(d) : (ADDABLE[type] ?? '000')}_${SUFFIX[fam]}`;
 
 /** The tool database's search as typed: a Ø as the list writes it ("Ø8", "ø8", "D8") is the 8; codes as they are. */
 export const searchNeedle = (q: string) => q.trim().toUpperCase().replace(/^(Ø|D(?=\d))\s*/, '').replace(',', '.');
@@ -80,7 +85,7 @@ export function cleanDbTool(fam: unknown, code: unknown, raw: unknown): DbTool |
   }
   if (r.added !== undefined) {
     const a = r.added as Record<string, unknown> | null;
-    if (!a || typeof a !== 'object' || typeof a.type !== 'string' || !(a.type in ADDABLE) || !inRange(a.d, [0.5, 160]) || !inRange(a.length, [5, 300])) return null;
+    if (!a || typeof a !== 'object' || typeof a.type !== 'string' || !(a.type in ADDABLE) || !inRange(a.d, [a.type === 'UDM' ? 7 : 0.5, 160]) || !inRange(a.length, [5, 300])) return null;
     if (codeOf(a.type, a.d, a.length, fam as Family) !== code) return null;
     out.added = { type: a.type, d: a.d, length: Math.round(a.length) };
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternatives, catalog, cutData, LIBRARY } from '../src/lib/cam/tools';
+import { alternatives, catalog, cutData, LIBRARY, roundingOf } from '../src/lib/cam/tools';
 import { camProgram } from '../src/lib/cam/program';
 import { heightPart } from './heightPart';
 import { cleanDbTool, codeOf, searchNeedle, type ToolDb } from '../src/lib/cam/toolDb';
@@ -60,6 +60,12 @@ describe("CAM AI's tool database as the shop changed it", () => {
     // The code must be the tool's own; a ball mill or a reamer is not planned with; Ø and length in range.
     expect(cleanDbTool('ALU', 'SF_07.00_040_000_ALHS', { added: { type: 'SF', d: 7, length: 38 } })).toBeNull();
     expect(cleanDbTool('ALU', 'KF_06.00_040_R03_ALHS', { added: { type: 'KF', d: 6, length: 40 } })).toBeNull();
+    // A corner-rounding mill (you, 2026-12-05): its radius from its Ø by the shop's sizes, Ø10 the R2; none under Ø7.
+    expect(codeOf('UDM', 10, 30, 'POM')).toBe('UDM_10.00_030_R02_KS');
+    expect(cleanDbTool('POM', 'UDM_10.00_030_R02_KS', { added: { type: 'UDM', d: 10, length: 30 } })).not.toBeNull();
+    expect(cleanDbTool('ALU', 'UDM_06.00_030_R00_ALHS', { added: { type: 'UDM', d: 6, length: 30 } })).toBeNull();
+    const udm = catalog('POM', [], { toolDb: { POM: { 'UDM_10.00_030_R02_KS': { added: { type: 'UDM', d: 10, length: 30 } } } } }).find((x) => x.type === 'UDM' && x.diameter === 10)!;
+    expect(roundingOf(udm)).toBe(2);
     expect(cleanDbTool('ALU', 'SF_00.00_038_000_ALHS', { added: { type: 'SF', d: 0, length: 38 } })).toBeNull();
     expect(cleanDbTool('POM', 'SF_07.00_038_000_ALHS', { added: { type: 'SF', d: 7, length: 38 } })).toBeNull();
     expect(cleanDbTool('ALU', 'SF_08.00_040_000_ALHS) M30 (', { removed: true })).toBeNull();
