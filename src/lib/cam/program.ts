@@ -377,6 +377,8 @@ const STOP_X = -50;
  * skin. What it still cuts there next to the faces it holds, its tools never reach (they keep off the jaws and the stop).
  */
 const HELD_BAND = GRIP_MIN + 1;
+/** How far the tools may cut into the untercalle at the stop (mm): its other 10 of the shop's 15 stay before the steel. */
+const UNTERCALLE_INTO = 5;
 const STOP_Y = 50;
 const SAFE = 50;
 /** Stands for the machining time in the end comment until the program is checked. */
@@ -3751,8 +3753,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     const beside = (d: number, end: number): Region =>
       union([
         ...spans.flatMap(([a, b]) => [...rect(a - end, held.lo[1] - spacerY - 50, b + end, held.lo[1] - spacerY + d), ...rect(a - end, held.hi[1] + spacerYp - d, b + end, held.hi[1] + spacerYp + 50)]),
-        // The stop past its untercalle (X-): that one is there to be milled into, as the moving jaw's (you, 2026-12-05).
-        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] - spacerX + d, held.hi[1] + 50),
+        // The stop's untercalle (X-) is there to be milled into, as the moving jaw's (you, 2026-12-05): UNTERCALLE_INTO
+        // of it, the rest kept between the tools and the stop's steel.
+        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] - Math.min(spacerX, UNTERCALLE_INTO) + d, held.hi[1] + 50),
       ]);
     let jaws = beside(0.1, 1);
     let pastJaws = beside(-0.05, 0);
@@ -5511,8 +5514,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // stock this clamping leaves at the stop is planned again on the shop's 15 mm untercalle there (the part that much off
     // the stop, in one vise), its tools then cutting into it; once, never over one the designer chose.
     const atStop = rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] + 0.1, held.hi[1] + 50);
-    if (!spacerX && stopAsked === undefined && !autoStop.has(si) && hold[0] + SPACER_Y <= VISE.width + OVERHANG && mine.reduce((v, w) => v + area(intersection(w.region, atStop)) * (w.above - w.z), 0) > 0.05) {
+    if (setups.length && !spacerX && stopAsked === undefined && !autoStop.has(si) && hold[0] + SPACER_Y <= VISE.width + OVERHANG && mine.reduce((v, w) => v + area(intersection(w.region, atStop)) * (w.above - w.z), 0) > 0.05) {
       autoStop.add(si);
+      // Its one rest mill (A053) chosen afresh: what it needs on the untercalle is not what it needed without.
+      onlyRest.delete(si);
+      restsBefore.delete(si);
+      usualSecs.delete(si);
       return planAgain(live);
     }
     const wallMm3 = mine.reduce((v, w) => v + area(leftOn.length ? difference(w.region, leftOn) : w.region) * (w.above - w.z), 0);
