@@ -4287,8 +4287,12 @@ function planFor(input: CamInput, vertical: number): CamResult {
       }
       return inner > 0 ? difference(disc, [circle(a.c, inner)]) : disc;
     };
-    const drawnAt = (z: number) => {
-      const here = arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1);
+    // The arcs drawn in a level, from its bottom z up to its top: a level reaching under an arc's lower end (the through
+    // cut's under the part, one across a ceiling no level stops at) still has it along its upper part. By the bottom alone,
+    // a later clamping's last level lost its corners (its stock skin-short of the walls): 1 to 3 mm left at a window's end.
+    const arcsIn = (z: number, top: number) => arcs.filter((a) => top > a.lo + 0.1 && z < a.hi + 0.1);
+    const drawnAt = (z: number, top: number) => {
+      const here = arcsIn(z, top);
       return here.length ? (p: P2) => here.some((a) => Math.abs(Math.hypot(p[0] - a.c[0], p[1] - a.c[1]) - a.r) < 0.05) : undefined;
     };
     // What is left at a level along such an arc (inside it, in the angles it spans): however small, a mill of its
@@ -4297,8 +4301,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Only the arcs tighter than `r` (the mill just used could not follow them): what it left there is real however thin,
     // not the grid's skin that `opened` takes off.
     // Under 0.04 mm thick is no stock: a drilled hole's own circle against its arc's, or a mill within 0.03 of the arc.
-    const onArcs = (todo: Region, z: number, r = Infinity): Region => {
-      const here = arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1 && a.r < r - 0.03);
+    const onArcs = (todo: Region, z: number, top: number, r = Infinity): Region => {
+      const here = arcsIn(z, top).filter((a) => a.r < r - 0.03);
       if (!here.length || !todo.length) return [];
       return offset(offset(intersection(todo, union(here.flatMap((a) => sector(a, a.r + 0.01)))), -0.02), 0.02);
     };
@@ -4479,7 +4483,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       // along it is its work too, out to the arc (onArcs then has a mill of its radius take what the bigger ones leave).
       if (left.skin && todo.length) {
         // Its own band only: within the skin of the arc, in the angles it spans (not a neighbouring wall's).
-        const near = union(arcs.filter((a) => z > a.lo - 0.1 && z < a.hi + 0.1 && area(intersection(todo, sector(a, a.r + 0.01))) > 0.05).flatMap((a) => sector(a, a.r + 0.01, a.r - left.skin - 0.05)));
+        const near = union(arcsIn(z, levelTop).filter((a) => area(intersection(todo, sector(a, a.r + 0.01))) > 0.05).flatMap((a) => sector(a, a.r + 0.01, a.r - left.skin - 0.05)));
         if (near.length) {
           const band = difference(intersection(difference(left.at(z, levelTop), keep), intersection(near, offset(todo, left.skin + 0.05))), union([...strip, ...resv, ...drilledOut, ...(off !== keep ? jaws : [])]));
           if (area(band) > 0.005) todo = union(todo, band);
@@ -4489,7 +4493,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
       let mainR = 0;
       // The last mill's radius: what it left along an arc tighter than it is what onArcs keeps (not any sliver in a round).
       let lastR = Infinity;
-      for (let round = 0; round < 6 && cands.length && (area(todo) > 0.5 || (round > 0 && area(onArcs(todo, z, lastR)) > 0.005)); round++) {
+      for (let round = 0; round < 6 && cands.length && (area(todo) > 0.5 || (round > 0 && area(onArcs(todo, z, levelTop, lastR)) > 0.005)); round++) {
         // You (2026-11-30): what the main mill left only because the part stands over it (a tooth over a slot), where
         // nothing of the part is under it, is the turned-over clamping's: its bigger mills come at it from below, as the
         // engineers leave it. A small mill would only chase the tooth's shadow all the way down.
@@ -4516,8 +4520,8 @@ function planFor(input: CamInput, vertical: number): CamResult {
           }
           later = union(later, forFace(todo, later, z, levelTop));
           // What the main mill left along a drawn arc tighter than it stays, however thin (onArcs).
-          if (area(later) > 0.05) todo = union(opened(difference(todo, later)), onArcs(difference(todo, later), z, mainR));
-          if (area(todo) <= 0.5 && area(onArcs(todo, z, mainR)) <= 0.005) break;
+          if (area(later) > 0.05) todo = union(opened(difference(todo, later)), onArcs(difference(todo, later), z, levelTop, mainR));
+          if (area(todo) <= 0.5 && area(onArcs(todo, z, levelTop, mainR)) <= 0.005) break;
         }
         const all = area(todo);
         // `slot`: the candidate it is tried as (the planner's choice), when another tool cuts in its place (by hand, below).
@@ -4600,7 +4604,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
               const rest = opened(raw);
               // What it leaves along a drawn arc tighter than it counts whole (a mill that cannot follow it is no rest mill
               // for that level, however thin the sliver).
-              const left = area(tool.diameter / 2 <= CORNER_R + 1e-6 ? pastCorners(rest, a.gone, tool.diameter / 2, keep, drawnAt(z)) : rest) + (area(onArcs(raw, z, tool.diameter / 2)) > 0.005 ? 1 : 0);
+              const left = area(tool.diameter / 2 <= CORNER_R + 1e-6 ? pastCorners(rest, a.gone, tool.diameter / 2, keep, drawnAt(z, levelTop)) : rest) + (area(onArcs(raw, z, levelTop, tool.diameter / 2)) > 0.005 ? 1 : 0);
               if (left > least + 0.5) break;
               least = Math.min(least, left);
               tries.push({ a, left });
@@ -4642,7 +4646,7 @@ function planFor(input: CamInput, vertical: number): CamResult {
         // Smaller tools only from here on (a bigger one cannot do better on what is left).
         cands = cands.filter((m) => m.diameter < Math.min(pick!.tool.diameter, used.diameter));
         // A tool not used yet in this setup must take enough to be worth its tool change.
-        if (!worth.has(used) && pick.share * all < 0.5 && area(intersection(onArcs(todo, z, lastR), pick.gone)) < 0.005) continue;
+        if (!worth.has(used) && pick.share * all < 0.5 && area(intersection(onArcs(todo, z, levelTop, lastR), pick.gone)) < 0.005) continue;
         worth.add(used);
         if (used === pick.tool && put(used) !== used) swapNote('swapShort', `${side.name}|${used.code}`, put(used).diameter);
         // (The one rest mill of a clamping is looked up among the candidates: by the picked one's Ø.)
@@ -4677,10 +4681,10 @@ function planFor(input: CamInput, vertical: number): CamResult {
           }
         level.took.push({ dia: used.diameter, gone: pick.gone });
         const rest = difference(todo, pick.gone);
-        todo = union(opened(rest), onArcs(rest, z, used.diameter / 2));
+        todo = union(opened(rest), onArcs(rest, z, levelTop, used.diameter / 2));
         lastR = used.diameter / 2;
         if (used.diameter / 2 <= CORNER_R + 1e-6) {
-          const past = pastCorners(todo, pick.gone, used.diameter / 2, keep, drawnAt(z));
+          const past = pastCorners(todo, pick.gone, used.diameter / 2, keep, drawnAt(z, levelTop));
           const dropped = difference(todo, past);
           if (area(dropped) > 0.01) myCorners.push({ z, above: levelTop, region: dropped });
           todo = past;

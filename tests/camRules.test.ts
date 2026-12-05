@@ -446,6 +446,23 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(three.missing.filter((m) => m.why.key === 'narrow')).toHaveLength(1);
   }, 600_000);
 
+  it('makes a through window’s corners down to its far face: the level under the part keeps the corner arcs (2026-12-05)', async () => {
+    // A window 16 x 8 through 26 mm along X, corners R2.5, cut from one end: before, the Ø5 stopped one level short of
+    // the Ø8 (4.8 mm in POM, its corners left at the far face) and the check, blind to so thin a skin, said 100 %.
+    for (const material of ['POM', 'ALU']) {
+      const r = await plan('rule-window-corners', { material });
+      sound(r);
+      const side = r.setups.find((s) => s.side.startsWith('X'))!;
+      const deepest = (purpose: string) => {
+        let z = Infinity;
+        for (const o of side.ops.filter((x) => x.purpose === purpose)) feedPoints(o.lines, (_x, _y, h) => (z = Math.min(z, h)));
+        return z;
+      };
+      expect(side.ops.find((o) => o.purpose === 'rest')!.tool.diameter).toBeLessThanOrEqual(5);
+      expect(deepest('rest')).toBeCloseTo(deepest('rough'), 2);
+    }
+  }, 900_000);
+
   it('still asks for a thin mill for a through slot narrower than every end mill: neither clamping cuts it', async () => {
     const r = await plan('rule-thin-through', { material: 'ALU' });
     expect(r.setups.map((s) => s.side)).toEqual(['Z+', 'Z-']);
