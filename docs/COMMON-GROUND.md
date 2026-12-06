@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-05T23:59:00Z
+**Last Updated:** 2026-12-06T09:00:00Z
 
 ---
 
@@ -719,9 +719,9 @@ High confidence assumptions. Treat as premises.
 ### A102: Untercalles are milled into, at the stop too
 
 - **Type:** stated
-- **Assumption:** The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them; at the stop 5 mm into it at the most, its other 10 mm kept before the stop's steel. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there ("15 MM ZWISCHENLAGE IN X-", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose, and never where the designer asked for none (0). The stop itself stays in place.
-- **Source:** Owner, 2026-12-05
-- **Validated:** 2026-12-05
+- **Assumption:** An untercalle (15 or 50 mm) pushes the part off the stop (X-) or a jaw (Y-; Y+ only in special cases) so a tool that would have to eat into the stop or the jaw eats into the untercalle instead: the tools may cut into it, all but its last 5 mm (10 of the shop's 15 mm; more would take the bigger one), never into the steel. It is a last resort, used only where it spares another clamping, a flip or many tools: a later clamping that would leave stock at the stop is planned again on the shop's 15 mm one there ("15 MM ZWISCHENLAGE IN X-", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose, and never where the designer asked for none (0). The stop stays in place. On the owner's 27 study parts it is used on 2: the slot end only it can finish, and a 42 mm³ wall three later clampings chased (24.0 to 18.0 min).
+- **Source:** Owner, 2026-12-05; 2026-12-06
+- **Validated:** 2026-12-06
 - **Context:** CAM AI
 
 ## WORKING
@@ -972,3 +972,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-04: from the owner: A068 a drill up to 0.1 mm under for holes below Ø2 too (A036 follows).
 - 2026-12-05: from the owner: A056 a relief corner only the turned-over clamping reaches is drilled there with the arc's Ø first, the clamping before leaving a post round it.
 - 2026-12-05: from the owner (part 2, "option 1"): A092 a corner clamping whose slot runs out to the held faces in its grip band is turned a quarter; A102 the untercalles at Y- and X- are milled into, CAM AI putting one at the stop where stock would stay there.
+- 2026-12-06: from the owner: A102 an untercalle is a last resort and is cut all but its last 5 mm (10 of 15), at the jaws too.

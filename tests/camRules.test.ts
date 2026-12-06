@@ -516,7 +516,7 @@ describe('planner rules (you, 2026-12-03)', () => {
     expect(r.setups[2].notes[0]).toMatch(/12 IN X UND 18 IN Y/);
     expect(r.setups[2].notes).toContain('15 MM ZWISCHENLAGE IN X-');
     expect(r.setups[2].physics.ok).toBe(true);
-    // Into the untercalle 5 mm at the most (its other 10 before the stop's steel), never into the stop.
+    // Into the untercalle 10 mm at the most (its other 5 before the stop's steel), never into the stop.
     expect(r.check.stops).toBe(0);
     const s = r.setups[2];
     let into = 0;
@@ -524,7 +524,7 @@ describe('planner rules (you, 2026-12-03)', () => {
       if (z < s.bottom! + s.grip) into = Math.max(into, s.held[0] - (x - o.tool.diameter / 2));
     });
     expect(into).toBeGreaterThan(0.5);
-    expect(into).toBeLessThanOrEqual(5.01);
+    expect(into).toBeLessThanOrEqual(10.01);
     expect(await leftBeside('rule-held-slot', r)).toBeLessThan(0.01);
   }, 900_000);
 

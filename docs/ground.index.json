@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-05T23:59:00Z",
+  "last_updated": "2026-12-06T09:00:00Z",
   "next_id": 102,
   "assumptions": [
     {
@@ -2433,9 +2433,9 @@
       "title": "Untercalles are milled into, at the stop too",
       "type": "stated",
       "tier": "ESTABLISHED",
-      "assumption": "The untercalles are there to be milled into, at the moving jaw (Y-) and at the stop (X-) alike: the tools keep off the vise past them, never off them; at the stop 5 mm into it at the most, its other 10 mm kept before the stop's steel. A later clamping that leaves stock at the stop is planned again on the shop's 15 mm untercalle there (\"15 MM ZWISCHENLAGE IN X-\", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose, and never where the designer asked for none (0). The stop itself stays in place.",
-      "source": "Owner, 2026-12-05",
-      "validated": "2026-12-05",
+      "assumption": "An untercalle (15 or 50 mm) pushes the part off the stop (X-) or a jaw (Y-; Y+ only in special cases) so a tool that would have to eat into the stop or the jaw eats into the untercalle instead: the tools may cut into it, all but its last 5 mm (10 of the shop's 15 mm; more would take the bigger one), never into the steel. It is a last resort, used only where it spares another clamping, a flip or many tools: a later clamping that would leave stock at the stop is planned again on the shop's 15 mm one there (\"15 MM ZWISCHENLAGE IN X-\", the part that much off the stop, in one vise), as CAM AI already put one at the moving jaw where a wall would stay; never over one the designer chose, and never where the designer asked for none (0). The stop stays in place. On the owner's 27 study parts it is used on 2: the slot end only it can finish, and a 42 mm³ wall three later clampings chased (24.0 to 18.0 min).",
+      "source": "Owner, 2026-12-05; 2026-12-06",
+      "validated": "2026-12-06",
       "context": "CAM AI",
       "created": "2026-12-05T23:59:00Z",
       "history": [
@@ -2445,6 +2445,11 @@
           "from_tier": null,
           "to_tier": "ESTABLISHED",
           "reason": "Owner, 2026-12-05 (part 2: \"the stop stays and it was made that way to be milled into\")"
+        },
+        {
+          "date": "2026-12-06T09:00:00Z",
+          "action": "refined",
+          "note": "Owner, 2026-12-06: what an untercalle is for (15 or 50 mm, by tool size), a last resort, not more than 10 to 12 mm into the 15 mm one; Y- capped alike."
         }
       ]
     }

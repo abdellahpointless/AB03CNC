@@ -378,8 +378,11 @@ const STOP_X = -50;
  * skin. What it still cuts there next to the faces it holds, its tools never reach (they keep off the jaws and the stop).
  */
 const HELD_BAND = GRIP_MIN + 1;
-/** How far the tools may cut into the untercalle at the stop (mm): its other 10 of the shop's 15 stay before the steel. */
-const UNTERCALLE_INTO = 5;
+/**
+ * How far the tools may cut into an untercalle (mm), at the stop or a jaw (you, 2026-12-05: "not more than 10 to 12 into the
+ * 15"): all but 5 mm of it, the rest kept before the steel.
+ */
+const untercalleInto = (mm: number) => Math.max(0, mm - 5);
 const STOP_Y = 50;
 const SAFE = 50;
 /** Stands for the machining time in the end comment until the program is checked. */
@@ -3753,10 +3756,9 @@ function planFor(input: CamInput, vertical: number): CamResult {
     // Each jaw 50 mm deep from its face (past any spacer: a review found a 50 mm spacer leaving the moving jaw's band empty).
     const beside = (d: number, end: number): Region =>
       union([
-        ...spans.flatMap(([a, b]) => [...rect(a - end, held.lo[1] - spacerY - 50, b + end, held.lo[1] - spacerY + d), ...rect(a - end, held.hi[1] + spacerYp - d, b + end, held.hi[1] + spacerYp + 50)]),
-        // The stop's untercalle (X-) is there to be milled into, as the moving jaw's (you, 2026-12-05): UNTERCALLE_INTO
-        // of it, the rest kept between the tools and the stop's steel.
-        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] - Math.min(spacerX, UNTERCALLE_INTO) + d, held.hi[1] + 50),
+        ...spans.flatMap(([a, b]) => [...rect(a - end, held.lo[1] - spacerY - 50, b + end, held.lo[1] - untercalleInto(spacerY) + d), ...rect(a - end, held.hi[1] + untercalleInto(spacerYp) - d, b + end, held.hi[1] + spacerYp + 50)]),
+        // The stop's untercalle (X-) is there to be milled into, as the jaws' (you, 2026-12-05), but not through.
+        ...rect(sb.lo[0] - 50, held.lo[1] - 50, held.lo[0] - untercalleInto(spacerX) + d, held.hi[1] + 50),
       ]);
     let jaws = beside(0.1, 1);
     let pastJaws = beside(-0.05, 0);
