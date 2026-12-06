@@ -2,7 +2,7 @@
 
 **Project:** CNC Process Pro
 **Created:** 2026-11-25T17:00:00Z
-**Last Updated:** 2026-12-06T09:00:00Z
+**Last Updated:** 2026-12-06T16:00:00Z
 
 ---
 
@@ -724,6 +724,14 @@ High confidence assumptions. Treat as premises.
 - **Validated:** 2026-12-06
 - **Context:** CAM AI
 
+### A103: Help text after a 2-second hover, livelier icons
+
+- **Type:** stated
+- **Assumption:** App-wide (both countries, master dashboard too), help and explanation text that clutters the screen (under titles, fields and panels) is shown only after the pointer rests on what it explains for 2 seconds (keyboard focus shows it too); warnings, errors, check results and safety notes (grip, collisions, refused holds) stay visible, and short labels of icon buttons still show quickly. The app is for computers: no tablet or phone handling. Icons: bolder lines and brighter, and on hover they lift slightly, grow about 10 % and glow in the accent colour (about 0.2 s), with no motion for users who turn animations off.
+- **Source:** Owner, 2026-12-06
+- **Validated:** 2026-12-06
+- **Context:** UI
+
 ## WORKING
 
 Medium confidence. Use but flag if contradicted.
@@ -973,3 +981,4 @@ Set aside by the owner: Q004 (Pfae5765f's turned part, ignored for now).
 - 2026-12-05: from the owner: A056 a relief corner only the turned-over clamping reaches is drilled there with the arc's Ø first, the clamping before leaving a post round it.
 - 2026-12-05: from the owner (part 2, "option 1"): A092 a corner clamping whose slot runs out to the held faces in its grip band is turned a quarter; A102 the untercalles at Y- and X- are milled into, CAM AI putting one at the stop where stock would stay there.
 - 2026-12-06: from the owner: A102 an untercalle is a last resort and is cut all but its last 5 mm (10 of 15), at the jaws too.
+- 2026-12-06: from the owner: A103 help text shows after a 2-second hover, app-wide; icons bolder and lifting on hover.

@@ -2,7 +2,7 @@
   "version": "1.0",
   "project_name": "CNC Process Pro",
   "created": "2026-11-25T17:00:00Z",
-  "last_updated": "2026-12-06T09:00:00Z",
+  "last_updated": "2026-12-06T16:00:00Z",
   "next_id": 102,
   "assumptions": [
     {
@@ -2450,6 +2450,26 @@
           "date": "2026-12-06T09:00:00Z",
           "action": "refined",
           "note": "Owner, 2026-12-06: what an untercalle is for (15 or 50 mm, by tool size), a last resort, not more than 10 to 12 mm into the 15 mm one; Y- capped alike."
+        }
+      ]
+    },
+    {
+      "id": "A103",
+      "title": "Help text after a 2-second hover, livelier icons",
+      "type": "stated",
+      "tier": "ESTABLISHED",
+      "assumption": "App-wide (both countries, master dashboard too), help and explanation text that clutters the screen (under titles, fields and panels) is shown only after the pointer rests on what it explains for 2 seconds (keyboard focus shows it too); warnings, errors, check results and safety notes (grip, collisions, refused holds) stay visible, and short labels of icon buttons still show quickly. The app is for computers: no tablet or phone handling. Icons: bolder lines and brighter, and on hover they lift slightly, grow about 10 % and glow in the accent colour (about 0.2 s), with no motion for users who turn animations off.",
+      "source": "Owner, 2026-12-06",
+      "validated": "2026-12-06",
+      "context": "UI",
+      "created": "2026-12-06T16:00:00Z",
+      "history": [
+        {
+          "date": "2026-12-06T16:00:00Z",
+          "action": "created",
+          "from_tier": null,
+          "to_tier": "ESTABLISHED",
+          "reason": "Owner, 2026-12-06 (common ground: help text only, whole app, computers only, bolder icons that lift on hover)"
         }
       ]
     }
