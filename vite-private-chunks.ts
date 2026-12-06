@@ -54,6 +54,7 @@ const PUBLIC_SOURCES = new Set([
   'lib/instance.ts',
   'lib/api.ts',
   'lib/pressFeedback.ts',
+  'lib/hoverHints.ts',
   'lib/motion.ts',
   'lib/phoneCheck.ts',
   'i18n/index.ts',

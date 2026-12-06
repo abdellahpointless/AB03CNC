@@ -4,12 +4,14 @@ import { MotionConfig } from 'motion/react';
 
 import i18n from './i18n';
 import { installPressFeedback } from './lib/pressFeedback';
+import { installHoverHints } from './lib/hoverHints';
 import { INSTANCE, countryPath, homeCountry, rememberCountry, wantsCountryPicker } from './lib/instance';
 import './index.css';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { UpdateBanner } from './components/UpdateBanner';
 
 installPressFeedback();
+installHoverHints();
 
 // Browser keys from before the lab's keys got neutral names: renamed on any page, so a shared PC keeps none of the old
 // ones for the next person (they were renamed only once the lab itself was opened: hunt R2A-5).
