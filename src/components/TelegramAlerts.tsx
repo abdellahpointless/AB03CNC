@@ -231,8 +231,9 @@ export default function TelegramAlerts() {
 
           <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <Phone size={13} /> <Hint text={t('alerts.callsHelp')}>{t('alerts.callsTitle')}</Hint>
+              <Phone size={13} /> {t('alerts.callsTitle')}
             </div>
+            <p className="text-xs text-[var(--text-tertiary)] leading-relaxed">{t('alerts.callsHelp')}</p>
             <form
               className="flex gap-2"
               onSubmit={(ev) => {
@@ -249,8 +250,12 @@ export default function TelegramAlerts() {
 
       {status.configured && (
         <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-            <Users size={13} /> <Hint text={t('alerts.people.help')}>{t('alerts.people.title')}</Hint>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+              <Users size={13} /> {t('alerts.people.title')}
+            </div>
+            {/* Steps to follow, like the setup steps above: they stay on screen (A103). */}
+            <p className="text-xs text-[var(--text-tertiary)] leading-relaxed mt-1">{t('alerts.people.help')}</p>
           </div>
           {status.people.length > 0 && (
             <ul className="space-y-1.5">

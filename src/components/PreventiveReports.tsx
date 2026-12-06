@@ -188,9 +188,11 @@ export default function PreventiveReports() {
           <section className="aurora-card aurora-card-static p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <Trophy size={16} className="text-[var(--green-500)]" />
-              <h3 className="section-label text-[var(--text-primary)]">
-                <Hint text={t('reports.peopleHelp')}>{t('reports.peopleTitle')}</Hint>
-              </h3>
+              <div>
+                <h3 className="section-label text-[var(--text-primary)]">{t('reports.peopleTitle')}</h3>
+                {/* Stays on screen: it says what the red numbers mean (A103). */}
+                <p className="text-xs text-[var(--text-tertiary)] mt-0.5">{t('reports.peopleHelp')}</p>
+              </div>
             </div>
             {people.length === 0 ? (
               <p className="text-xs text-[var(--text-tertiary)]">{t('reports.noPeople')}</p>
