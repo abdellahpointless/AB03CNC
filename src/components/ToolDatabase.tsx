@@ -9,6 +9,7 @@ import { nextSlot, slotOf, toolFromCatalog, type CatalogTool } from '../lib/tool
 import { useSync } from '../contexts/SyncContext';
 import { DrillIcon, EndMillIcon, RoughingEndMillIcon, BallNoseIcon, ChamferIcon, CenterDrillIcon, FaceMillIcon, TapIcon, EmptyIcon } from './ToolIcons';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { locale, searchFold } from '../i18n/format';
 
 interface ToolDatabaseProps {
@@ -274,12 +275,9 @@ export default function ToolDatabase({
               <Server size={20} />
             </div>
             <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              {t('header.title')}
+              <Hint text={t('header.subtitle')}>{t('header.title')}</Hint>
             </h2>
           </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1.5 pl-1">
-            {t('header.subtitle')}
-          </p>
         </div>
         
         <div className="flex flex-wrap items-center gap-3">

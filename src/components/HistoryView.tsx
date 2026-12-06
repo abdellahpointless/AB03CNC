@@ -15,6 +15,7 @@ import { machineName } from '../lib/machines';
 import { waveItem, EASE_OUT, EXIT_FAST, FADE, SPRING_MODAL, SPRING_POP, iosBackdrop, iosSurface } from '../lib/motion';
 import i18n, { useT } from '../i18n';
 import { fmtDateTime } from '../i18n/format';
+import { Hint } from './Hint';
 
 const PAGE_SIZE = 10;
 
@@ -268,12 +269,9 @@ export default function HistoryView() {
               <Clock size={20} />
             </div>
             <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              {t('view.title')}
+              <Hint text={t('view.subtitle')}>{t('view.title')}</Hint>
             </h2>
           </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1.5 pl-1">
-            {t('view.subtitle')}
-          </p>
         </div>
         
         <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">

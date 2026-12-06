@@ -8,6 +8,7 @@ import { dayStart, periodKey } from '../lib/shifts';
 import { errorMessage } from '../lib/api';
 import { fmtDateTime, fmtTime, locale } from '../i18n/format';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 
 /*
  * Preventive actions → Reports → Daily report (admins): one day on one printable page.
@@ -112,8 +113,7 @@ export default function DailyReport() {
     <div className="space-y-4">
       <div className="glass-panel p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[var(--text-primary)]">{t('daily.heading')}</h2>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('daily.help')}</p>
+          <h2 className="text-lg font-bold text-[var(--text-primary)]"><Hint text={t('daily.help')}>{t('daily.heading')}</Hint></h2>
         </div>
         <div className="flex items-center gap-2 flex-wrap md:flex-nowrap md:shrink-0">
           <button type="button" className="btn-icon" aria-label={t('daily.prevDay')} onClick={() => setDay(shiftDay(day, -1))}>

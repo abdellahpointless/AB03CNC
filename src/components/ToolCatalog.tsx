@@ -218,9 +218,8 @@ export function ToolCatalogDialog({ catalog, isAdmin, onClose, onSaved }: { cata
 
         {isAdmin ? (
           <section className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[var(--text-secondary)]">{t('catalog.importHint')}</p>
-              <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="btn-secondary text-xs py-2 px-3 min-h-[40px]">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="btn-secondary text-xs py-2 px-3 min-h-[40px]" title={t('catalog.importHint')}>
                 <Upload size={14} aria-hidden /> <span>{busy && !preview ? t('catalog.reading') : t('catalog.import')}</span>
               </button>
               <input ref={inputRef} type="file" accept=".csv,.xlsx" className="hidden" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />

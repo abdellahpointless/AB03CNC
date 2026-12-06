@@ -9,6 +9,7 @@ import { fetchHistoryPage, fetchRecordCode } from '../lib/historyApi';
 import { downloadText } from '../lib/download';
 import { useSync } from '../contexts/SyncContext';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { fmtDateTime } from '../i18n/format';
 
 export default function RecentCodes() {
@@ -70,12 +71,9 @@ export default function RecentCodes() {
               <FileText size={20} />
             </div>
             <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              {t('recent.title')}
+              <Hint text={t('recent.subtitle')}>{t('recent.title')}</Hint>
             </h2>
           </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1.5 pl-1">
-            {t('recent.subtitle')}
-          </p>
         </div>
       </div>
 

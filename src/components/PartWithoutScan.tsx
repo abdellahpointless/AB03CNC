@@ -13,6 +13,7 @@ import {
 } from '../lib/partsApi';
 import { exportUserPartEntriesExcel } from '../lib/partExportExcel';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { fmtDateTime, fmtMonth, fmtNumber, locale } from '../i18n/format';
 import { IconSquarePlus as PackagePlus, IconCalendar as Calendar, IconStack2 as Layers, IconChevronDown as ChevronDown, IconChevronUp as ChevronUp, IconDownload as Download, IconRefresh as RefreshCw, IconCircleCheck as CheckCircle2, IconAlertCircle as AlertCircle, IconFileSpreadsheet as FileSpreadsheet } from '@tabler/icons-react';
 
@@ -224,11 +225,8 @@ export default function PartWithoutScan() {
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-              {t('scan.title')}
+              <Hint text={t('scan.subtitle')}>{t('scan.title')}</Hint>
             </h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              {t('scan.subtitle')}
-            </p>
           </div>
         </div>
 
@@ -285,7 +283,7 @@ export default function PartWithoutScan() {
               {/* SAP Number */}
               <div>
                 <label htmlFor={sapInputId} className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
-                  {t('form.sapNumber')} <span className="text-[var(--rose-500)]">*</span>
+                  <Hint text={t('form.sapHint')}>{t('form.sapNumber')}</Hint> <span className="text-[var(--rose-500)]">*</span>
                 </label>
                 <input
                   id={sapInputId}
@@ -301,9 +299,6 @@ export default function PartWithoutScan() {
                   className="aurora-input w-full font-mono text-xs sm:text-sm tracking-wide uppercase placeholder:normal-case placeholder:tracking-normal"
                   autoComplete="off"
                 />
-                <span className="text-xs text-[var(--text-tertiary)] mt-1 block">
-                  {t('form.sapHint')}
-                </span>
               </div>
 
               {/* Quantity & Type Side-by-side */}
@@ -423,7 +418,7 @@ export default function PartWithoutScan() {
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3 mb-4">
               <span className="section-label flex items-center gap-2">
                 <Calendar size={14} className="text-[var(--green-500)]" />
-                {t('counter.title')}
+                <Hint text={t('counter.resetNote')}>{t('counter.title')}</Hint>
               </span>
               <span className="badge-neutral text-xs">
                 {fmtMonth(currentMonthKey)}
@@ -447,10 +442,6 @@ export default function PartWithoutScan() {
                 </span>
               </div>
             </div>
-          </div>
-
-          <div className="p-3 rounded-[var(--radius-md)] bg-[rgba(var(--ov),0.03)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] leading-relaxed mt-4">
-            {t('counter.resetNote')}
           </div>
         </div>
       </div>

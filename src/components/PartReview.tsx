@@ -13,6 +13,7 @@ import { exportAdminPartEntriesExcel } from '../lib/partExportExcel';
 import PartProduction from './PartProduction';
 import PeriodPicker from './PeriodPicker';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { fmtDateTime, locale } from '../i18n/format';
 import { IconClipboardCheck as ClipboardCheck, IconCheck as Check, IconX as X, IconRefresh as RefreshCw, IconFileSpreadsheet as FileSpreadsheet, IconChecks as CheckCheck, IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight, IconUser as User, IconAlertCircle as AlertCircle } from '@tabler/icons-react';
 
@@ -159,11 +160,8 @@ export default function PartReview() {
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-              {t('review.title')}
+              <Hint text={t('review.subtitle')}>{t('review.title')}</Hint>
             </h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              {t('review.subtitle')}
-            </p>
           </div>
         </div>
 

@@ -4,6 +4,7 @@ import { IconChartBar as BarChart3, IconClock as Clock, IconRefresh as RefreshCw
 import { useSync } from '../contexts/SyncContext';
 import { fetchAdminProduction, type OperatorProduction, type PartsPeriod } from '../lib/partsApi';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { fmtDate, locale } from '../i18n/format';
 
 /** Display only: a value with one decimal in the page's language (12.5 / 12,5). */
@@ -61,8 +62,7 @@ export default function PartProduction({ period }: { period: PartsPeriod }) {
             <BarChart3 size={16} />
           </div>
           <div className="min-w-0">
-            <div className="section-label">{t('production.title')}</div>
-            <p className="text-xs text-[var(--text-tertiary)] mt-0.5">{t('production.subtitle')}</p>
+            <div className="section-label"><Hint text={t('production.subtitle')}>{t('production.title')}</Hint></div>
           </div>
         </div>
 
