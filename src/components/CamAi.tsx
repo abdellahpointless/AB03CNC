@@ -34,6 +34,7 @@ import type { ClampAct, FacePick, TextBox } from './CamPartView';
 import CamStockBox, { STOCK_SIDES } from './CamStockBox';
 import CamSim, { COLORS as SIM_COLORS, type RestPick, type SimFocus } from './CamSim';
 import CamOpened from './CamOpened';
+import { Hint } from './Hint';
 import CamToolDb, { loadToolDb, type Stored as StoredToolDb } from './CamToolDb';
 import { FEATURE_FR, FRENCH as SHAPE_FR, type Shape } from '../lib/cam/shapes';
 import { allowedCales, blankSides, clearOf, firstPick, GRIP_WANT, JAW, JAW_GAP, JAW_GAP_MAX, jawGap, jawMove, refusedHold, stepCale, TOP_MIN, underNeed, underStock, whyNot } from '../lib/cam/clamp';
@@ -409,6 +410,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // The simulation open, and how it opens: playing, on the weak spots or in the NX view.
   const worker = useRef<Worker | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dropRef = useRef<HTMLButtonElement>(null);
   const name = model ? model.name.replace(/\.(pdf|stl|step|stp)$/i, '') : '';
   // The name typed for the program's file (A091), for the part it was typed on; else the part's name.
   const [outName, setOutName] = useState<{ part: string; typed: string } | null>(null);
@@ -2179,7 +2181,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                     const now = moves.find((m) => m.from === from && m.code === code)?.to ?? '';
                     return (
                       <label className="block px-4 pb-3 space-y-1">
-                        <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.moveTo.label')}</span>
+                        <span className="block text-xs text-[var(--text-secondary)]"><Hint text={t('camAi.moveTo.hint')}>{t('camAi.moveTo.label')}</Hint></span>
                         <select
                           className="aurora-input w-full h-9 py-0 text-[13px]"
                           value={now}
@@ -2195,7 +2197,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                           <option value="">{t('camAi.moveTo.here', { op: (sel.i + 1) * 10 })}</option>
                           {result.setups.map((x, j) => (j === sel.i ? null : <option key={x.side} value={x.side}>{t('camAi.moveTo.op', { op: (j + 1) * 10, side: x.side })}</option>))}
                         </select>
-                        <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.moveTo.hint')}</span>
                       </label>
                     );
                   })()}
@@ -2422,7 +2423,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
 
             {result && sel.kind === 'program' && (
               <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
-                {t('camAi.fileName')}
+                <Hint text={t('camAi.fileNameHint')} className="self-start">{t('camAi.fileName')}</Hint>
                 <input
                   type="text"
                   value={typedName}
@@ -2433,7 +2434,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                   maxLength={120}
                   className="h-8 px-2 rounded-[6px] border border-[var(--border-subtle)] bg-transparent font-mono text-[13px] text-[var(--text-primary)]"
                 />
-                <span>{t('camAi.fileNameHint')}</span>
               </label>
             )}
             {result && sel.kind === 'program' && machine && (
@@ -2768,7 +2768,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               <div className="mt-1 pt-2 px-2.5 pb-2 border-t border-[var(--border-subtle)] space-y-1.5">
                 <span className="flex items-center gap-2 text-[13px] font-medium"><Settings2 size={16} stroke={1.6} aria-hidden /> {t('camAi.settings')}</span>
                 <label className="block space-y-1">
-                  <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.sideStock')}</span>
+                  <span className="block text-xs text-[var(--text-secondary)]"><Hint text={t('camAi.sideStockHint')}>{t('camAi.sideStock')}</Hint></span>
                   <input
                     className="aurora-input w-full h-8 py-0 text-[13px]"
                     type="text"
@@ -2784,9 +2784,8 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                   />
                 </label>
                 {!sideTextOk && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.sideStockBad', { mm: fmt(sideStock, 2) })}</p>}
-                <p className="text-xs text-[var(--text-secondary)]">{t('camAi.sideStockHint')}</p>
                 <label className="block space-y-1 pt-1">
-                  <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.jawGap')}</span>
+                  <span className="block text-xs text-[var(--text-secondary)]"><Hint text={t('camAi.jawGapHint', { need: fmt(underNeed(gapMm, GRIP_WANT), 2) })}>{t('camAi.jawGap')}</Hint></span>
                   <input
                     className="aurora-input w-full h-8 py-0 text-[13px]"
                     type="text"
@@ -2802,7 +2801,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                   />
                 </label>
                 {!gapTextOk && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.jawGapBad', { mm: fmt(gapMm, 2) })}</p>}
-                <p className="text-xs text-[var(--text-secondary)]">{t('camAi.jawGapHint', { need: fmt(underNeed(gapMm, GRIP_WANT), 2) })}</p>
                 <Popover.Close asChild>
                   <button type="button" className={`${menuItem} -mx-2.5 w-[calc(100%+1.25rem)]`} onClick={() => setDbOpen(true)}>
                     <Database size={16} stroke={1.6} aria-hidden /> {t('camAi.db.menu')}
@@ -3011,6 +3009,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                 data-batch-tile
                 onClick={(e) => growIn(e.currentTarget, () => setBatchOpen(true))}
                 disabled={busy}
+                title={t('camAi.batch.tileText')}
                 className="no-glass group w-full h-64 rounded-[var(--radius-lg)] border border-[var(--blue-text)]/35 bg-[radial-gradient(120%_90%_at_50%_0%,rgba(59,111,212,0.28),rgba(59,111,212,0.06)_60%),var(--bg-card)] shadow-[0_18px_50px_rgba(20,40,90,0.4)] flex flex-col items-center justify-center gap-2 px-6 text-center transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_60px_rgba(20,40,90,0.55)] active:scale-[0.98] motion-reduce:transition-none"
               >
                 <span className="relative w-36 h-20 mb-1" aria-hidden>
@@ -3024,7 +3023,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
                   ))}
                 </span>
                 <span className="text-base font-semibold text-[var(--text-primary)]">{t('camAi.batch.title')}</span>
-                <span className="text-[13px] text-[var(--text-secondary)] max-w-[17rem]">{t('camAi.batch.tileText')}</span>
                 <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--blue-text)]">
                   {t('camAi.batch.tileOpen')} <ChevronRight size={15} stroke={1.8} aria-hidden />
                 </span>
@@ -3299,7 +3297,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         </label>
         {!ignored && sides.length > 1 && (
           <label className="block space-y-1">
-            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.shape.makeIn')}</span>
+            <span className="block text-xs text-[var(--text-secondary)]"><Hint text={t('camAi.shape.moveHint')}>{t('camAi.shape.makeIn')}</Hint></span>
             <select
               className="aurora-input w-full h-9 py-0 text-[13px]"
               value={to}
@@ -3315,7 +3313,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               <option value="">{t('camAi.shape.makeHere')}</option>
               {sides.map((x) => <option key={x.side} value={x.side}>{t('camAi.shape.makeOp', { op: x.op, side: x.side })}</option>)}
             </select>
-            <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.shape.moveHint')}</span>
           </label>
         )}
       </div>
@@ -3327,8 +3324,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     if (partType !== 'topPlate') return null;
     return (
       <section className="space-y-1.5" aria-labelledby={`cam-white-${sel.kind}`}>
-        <h4 id={`cam-white-${sel.kind}`} className="section-label">{t('camAi.white.title')}</h4>
-        <p className="text-[var(--text-secondary)]">{t('camAi.white.help')}</p>
+        <h4 id={`cam-white-${sel.kind}`} className="section-label"><Hint text={t('camAi.white.help')}>{t('camAi.white.title')}</Hint></h4>
         <p className="text-[var(--text-primary)]" aria-live="polite">{white ? t('camAi.white.picked', { side: white }) : t('camAi.white.none')}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${pickWhite ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} aria-pressed={pickWhite} onClick={() => setPickWhite((v) => !v)} disabled={busy || !!result}>
@@ -3391,8 +3387,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     const sample = textDraft.text.trim() ? textDraft.text : 'Abc 123';
     return (
       <section className="space-y-1.5" aria-labelledby={`cam-text-${sel.kind}`}>
-        <h4 id={`cam-text-${sel.kind}`} className="section-label">{t('camAi.text.title')}</h4>
-        <p className="text-[var(--text-secondary)]">{t('camAi.text.help')}</p>
+        <h4 id={`cam-text-${sel.kind}`} className="section-label">
+          <Hint text={texts.length > 0 && !result ? `${t('camAi.text.help')} ${t('camAi.text.moveHint')}` : t('camAi.text.help')}>{t('camAi.text.title')}</Hint>
+        </h4>
         <label className="block space-y-1">
           <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.text.words')}</span>
           <input className="aurora-input w-full text-xs" type="text" maxLength={40} value={textDraft.text} onChange={(e) => { const v = e.target.value.replace(/[^\x20-\x7e]/g, ''); setTextDraft((d) => ({ ...d, text: v })); }} disabled={busy} />
@@ -3425,7 +3422,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
         <button type="button" className={`${placing ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} aria-pressed={placing} onClick={() => (placing ? setPlacing(false) : choose(() => { setPickWalls(false); setPickWhite(false); setPlacing(true); }))} disabled={busy || !textOk(textDraft.text) || !sizeOk}>
           {placing ? t('camAi.text.done') : t('camAi.text.place')}
         </button>
-        {texts.length > 0 && !result && <p className="text-xs text-[var(--text-secondary)]">{t('camAi.text.moveHint')}</p>}
         {texts.length > 0 && (
           <ul className="space-y-1">
             {texts.map((x, i) => (
@@ -3447,8 +3443,9 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   function finishFields() {
     return (
       <section className="space-y-1.5" aria-labelledby={`cam-finish-${sel.kind}`}>
-        <h4 id={`cam-finish-${sel.kind}`} className="section-label">{t('camAi.finish.title')}</h4>
-        <p className="text-[var(--text-secondary)]">{t('camAi.finish.help')}{partType === 'sealCage' ? ` ${t('camAi.finish.sealCage')}` : ''}</p>
+        <h4 id={`cam-finish-${sel.kind}`} className="section-label">
+          <Hint text={`${t('camAi.finish.help')}${partType === 'sealCage' ? ` ${t('camAi.finish.sealCage')}` : ''}`}>{t('camAi.finish.title')}</Hint>
+        </h4>
         <p className="text-[var(--text-primary)]" aria-live="polite">{t('camAi.finish.count', { count: finishWalls.length })}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${pickWalls ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} aria-pressed={pickWalls} onClick={() => setPickWalls((v) => !v)} disabled={busy || !!result}>
@@ -3469,18 +3466,20 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     );
   }
 
-  // One finishing choice: a switch with its name and, under it, what it adds (always shown, no hover needed). Switched
-  // with a program made: asked first, then made again (choose, as Fast).
+  // One finishing choice: a switch with its name; what it adds after a 2-second hover (A103), except the trial's, which
+  // says to measure the first part and stays under it. Switched with a program made: asked first, then made again
+  // (choose, as Fast).
   function finishSwitch(key: 'deburr' | 'outline' | 'oneRing', on: boolean, flip: () => void) {
+    const shown = key === 'oneRing';
     return (
       <div>
-        <button type="button" aria-pressed={on} aria-describedby={`cam-finish-${key}-${sel.kind}`} onClick={() => choose(flip)} disabled={busy} className="no-glass flex items-center gap-2 text-left text-xs text-[var(--text-primary)] min-h-11">
+        <button type="button" aria-pressed={on} aria-describedby={shown ? `cam-finish-${key}-${sel.kind}` : undefined} title={shown ? undefined : t(`camAi.finish.${key}.help`)} onClick={() => choose(flip)} disabled={busy} className="no-glass flex items-center gap-2 text-left text-xs text-[var(--text-primary)] min-h-11">
           <span className={`relative shrink-0 w-9 h-5 rounded-full transition-colors ${on ? 'bg-[var(--accent-primary)]' : 'bg-[rgba(var(--ov),0.22)]'}`} aria-hidden>
             <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
           </span>
           {t(`camAi.finish.${key}.label`)}
         </button>
-        <p id={`cam-finish-${key}-${sel.kind}`} className="pl-11 -mt-1.5 text-[var(--text-secondary)]">{t(`camAi.finish.${key}.help`)}</p>
+        {shown && <p id={`cam-finish-${key}-${sel.kind}`} className="pl-11 -mt-1.5 text-[var(--text-secondary)]">{t(`camAi.finish.${key}.help`)}</p>}
       </div>
     );
   }
@@ -3489,14 +3488,13 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
     return (
       <div className="space-y-3">
         <label className="block space-y-1">
-          <span className="section-label block">{t('camAi.part.type')}</span>
+          <span className="section-label block"><Hint text={t('camAi.part.typeHint')}>{t('camAi.part.type')}</Hint></span>
           <select className="aurora-input w-full text-xs cursor-pointer" value={partType} onChange={(e) => choosePartType(e.target.value as PartType)} disabled={busy}>
             <option value="" disabled className="bg-[var(--bg-panel)]">{t('camAi.part.choose')}</option>
             {PART_TYPES.map((p) => (
               <option key={p} value={p} className="bg-[var(--bg-panel)]">{t(`camAi.part.types.${p}`)}</option>
             ))}
           </select>
-          <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.part.typeHint')}</span>
         </label>
         <label className="block space-y-1">
           <span className="section-label block">{t('camAi.machine')}</span>
@@ -3612,18 +3610,26 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
           <Dialog.Content
             className={`glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${prep ? 'w-[52rem]' : 'w-[30rem]'} max-w-[calc(100vw-2rem)] max-h-[90vh] overflow-y-auto p-5 space-y-4`}
+            // Its intro is the title's hint (A103): no Description.
+            aria-describedby={undefined}
+            // Focus starts on the drop button, not the title's (i).
+            onOpenAutoFocus={(e) => {
+              if (!dropRef.current) return;
+              e.preventDefault();
+              dropRef.current.focus();
+            }}
             onCloseAutoFocus={(e) => {
               if (!dialogOpener.current?.isConnected) return;
               e.preventDefault();
               dialogOpener.current.focus();
             }}
           >
-            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t('camAi.ws.newTitle')}</Dialog.Title>
-            <Dialog.Description className="text-xs text-[var(--text-secondary)]">{t('camAi.intro')}</Dialog.Description>
+            <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]"><Hint text={t('camAi.intro')}>{t('camAi.ws.newTitle')}</Hint></Dialog.Title>
             {run.state === 'preparing' ? (
               <PrepareSteps at={prepStep} />
             ) : (
             <button
+              ref={dropRef}
               type="button"
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -3689,10 +3695,10 @@ const YP_SPACERS = [0, 15, 20, 50] as const;
 const Y_PLUS = false;
 
 /** A row of choices, one picked (radio buttons), for the clamping panels. */
-function Seg<V extends string | number>({ legend, value, options, onChange }: { legend: string; value: V; options: { v: V; label: string }[]; onChange: (v: V) => void }) {
+function Seg<V extends string | number>({ legend, hint, value, options, onChange }: { legend: string; hint?: string; value: V; options: { v: V; label: string }[]; onChange: (v: V) => void }) {
   return (
     <fieldset className="space-y-1">
-      <legend className="text-xs text-[var(--text-secondary)]">{legend}</legend>
+      <legend className="text-xs text-[var(--text-secondary)]">{hint ? <Hint text={hint}>{legend}</Hint> : legend}</legend>
       <div className="inline-flex flex-wrap rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={legend}>
         {options.map((o) => (
           <button key={String(o.v)} type="button" role="radio" aria-checked={value === o.v} onClick={() => onChange(o.v)} className={`no-glass text-xs px-3 min-h-9 rounded-[calc(var(--radius-md)-2px)] ${value === o.v ? 'bg-[var(--accent-primary)]/15 text-[var(--text-primary)] font-medium' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
@@ -3705,7 +3711,7 @@ function Seg<V extends string | number>({ legend, value, options, onChange }: { 
 }
 
 /** The parallels' heights to pick from, as a list (no wheel, no stepping). */
-function ParallelsPick({ value, heights, label, onChange }: { value: string; heights: { key: string; label: string }[]; label: string; onChange: (key: string) => void }) {
+function ParallelsPick({ value, heights, label, onChange }: { value: string; heights: { key: string; label: string }[]; label: ReactNode; onChange: (key: string) => void }) {
   return (
     <label className="flex flex-col gap-1 text-xs text-[var(--text-secondary)]">
       {label}
@@ -3754,18 +3760,16 @@ function ClampPanel({ cale, own, mine, grip, intoPart, seam, gap, jaw, pending, 
           <ParallelsPick label={t('camAi.hold.parallels')} value={String(cale)} heights={heights} onChange={(k) => onCale(Number(k))} />
           <Seg legend={t('camAi.hold.stopX')} value={stop} options={([0, 15, 50] as const).map((v) => ({ v, label: v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.clamp1.stopNone') }))} onChange={onStop} />
           {stopPending && <p className="text-[var(--text-primary)]">{stop ? t('camAi.clamp1.laterStop', { mm: stop }) : t('camAi.clamp1.laterStopNone')}</p>}
-          <Seg legend={t('camAi.hold.spacerY')} value={y ?? 'auto'} options={Y_SPACERS.map((v) => ({ v, label: v === 'auto' ? t('camAi.hold.auto') : v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => onY(v === 'auto' ? undefined : v)} />
-          <p className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.yHint')}</p>
+          <Seg legend={t('camAi.hold.spacerY')} hint={t('camAi.hold.yHint')} value={y ?? 'auto'} options={Y_SPACERS.map((v) => ({ v, label: v === 'auto' ? t('camAi.hold.auto') : v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => onY(v === 'auto' ? undefined : v)} />
           {Y_PLUS && <Seg legend={t('camAi.hold.spacerYp')} value={yp ?? 0} options={YP_SPACERS.map((v) => ({ v, label: v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => onYp(v || undefined)} />}
           {Y_PLUS && yp !== undefined && <p className="text-xs text-[var(--orange-text)]" role="status">{t('camAi.hold.ypHint')}</p>}
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5" title={t('camAi.clamp1.hint')}>
             <button type="button" className={btn} onClick={() => onAct('back')}><ArrowUp size={14} aria-hidden />{t('camAi.clamp1.back')}</button>
             <button type="button" className={btn} onClick={() => onAct('forward')}><ArrowDown size={14} aria-hidden />{t('camAi.clamp1.forward')}</button>
             <button type="button" className={btn} onClick={() => onAct('open')}><JawsOpen size={14} aria-hidden />{t('camAi.clamp1.open')}</button>
             <button type="button" className={btn} onClick={() => onAct('close')}><JawsClose size={14} aria-hidden />{t('camAi.clamp1.close')}</button>
           </div>
           <p className="text-xs text-[var(--text-secondary)] tabular-nums">{t('camAi.clamp1.jaw', { open: fmt(jaw.open, 0), slide: fmt(-jaw.slide || 0, 0) })}</p>
-          <p className="text-xs text-[var(--text-secondary)]">{t('camAi.clamp1.hint')}</p>
         </div>
       )}
       {cale === 0 && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.clamp1.noneWarn')}</p>}
@@ -3800,7 +3804,7 @@ function TurnPanel({ n, made, turned, tris, used, onPress, onOwn }: { n: number;
   const deg = (p: string) => (p[1] === '+' ? '+90°' : '−90°');
   return (
     <section aria-labelledby={`turn${n}-title`} className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
-      <h3 id={`turn${n}-title`} className="section-label">{t('camAi.turn.title')}</h3>
+      <h3 id={`turn${n}-title`} className="section-label"><Hint text={t('camAi.turn.hint')}>{t('camAi.turn.title')}</Hint></h3>
       <Suspense fallback={<div className="h-[170px] rounded-[8px] bg-[#0B1222]" aria-hidden />}>
         <CamTurnGhost tris={tris} made={made} turned={R} label={t('camAi.turn.ghost', { side: up })} />
       </Suspense>
@@ -3817,7 +3821,6 @@ function TurnPanel({ n, made, turned, tris, used, onPress, onOwn }: { n: number;
         {pending ? ` · ${t('camAi.turn.pending')}` : ''}
       </p>
       {used.includes(up) && <p className="text-xs text-[var(--orange-text)]" role="status">{t('camAi.turn.taken', { side: up })}</p>}
-      <p className="text-xs text-[var(--text-secondary)]">{t('camAi.turn.hint')}</p>
       {turned && (
         <button type="button" onClick={onOwn} className="btn-secondary text-xs min-h-9 px-2">
           {t('camAi.turn.own')}
@@ -3855,7 +3858,7 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
   const setX = (x: LaterX) => onAsk(asked ?? null, Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)));
   return (
     <section aria-labelledby={`clamp${n}-title`} className="space-y-2 border-t border-[var(--border-subtle)] pt-2">
-      <h3 id={`clamp${n}-title`} className="section-label">{t('camAi.clamp1.title')}</h3>
+      <h3 id={`clamp${n}-title`} className="section-label"><Hint text={t('camAi.clamp1.laterHint')}>{t('camAi.clamp1.title')}</Hint></h3>
       <p className="text-[var(--text-primary)]">
         {made.onJaw !== undefined ? t('camAi.clamp1.onJaw', { depth: fmt(made.onJaw, 1), grip: fmt(made.grip, 0) }) : made.step !== undefined ? t('camAi.clamp1.onStep', { cale: fmt(made.cale, 0), depth: fmt(made.step, 1), grip: fmt(made.grip, 0) }) : made.cale === 0 ? t('camAi.clamp1.onTable') : t('camAi.clamp1.on', { cale: fmt(made.cale, 0), grip: fmt(made.grip, 0) })}
       </p>
@@ -3868,7 +3871,7 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
           {refusals.map(({ key, ...v }, i) => (
             <p key={i} className="text-xs text-[var(--orange-text)]" role="status">{t(`camAi.note.${key}`, v)}</p>
           ))}
-          <ParallelsPick label={t('camAi.hold.parallels')} value={nowKey} heights={all.map((h) => ({ key: holdKey(h), label: said(h) }))} onChange={pickHold} />
+          <ParallelsPick label={<Hint text={t('camAi.hold.stepHint')} className="self-start">{t('camAi.hold.parallels')}</Hint>} value={nowKey} heights={all.map((h) => ({ key: holdKey(h), label: said(h) }))} onChange={pickHold} />
           {/* You (A063): where the parallels touch, picked on the part (the steps CAM AI found are in the list above too). */}
           <button type="button" aria-pressed={picking} className={`${picking ? 'btn-primary' : 'btn-secondary'} text-xs min-h-9 px-3`} onClick={() => onPickParallels(!picking)}>
             {picking ? t('camAi.hold.pickCancel') : t('camAi.hold.pickStep')}
@@ -3886,10 +3889,8 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
               </select>
             </label>
           )}
-          <p id={`step${n}-hint`} className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.stepHint')}</p>
           <Seg legend={t('camAi.hold.stopX')} value={spacers.stop ?? 0} options={([0, 15, 50] as const).map((v) => ({ v, label: v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.clamp1.stopNone') }))} onChange={(v) => setX({ ...spacers, stop: v || undefined })} />
-          <Seg legend={t('camAi.hold.spacerY')} value={spacers.y ?? 'auto'} options={Y_SPACERS.map((v) => ({ v, label: v === 'auto' ? t('camAi.hold.auto') : v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => setX({ ...spacers, y: v === 'auto' ? undefined : v })} />
-          <p className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.yHint')}</p>
+          <Seg legend={t('camAi.hold.spacerY')} hint={t('camAi.hold.yHint')} value={spacers.y ?? 'auto'} options={Y_SPACERS.map((v) => ({ v, label: v === 'auto' ? t('camAi.hold.auto') : v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => setX({ ...spacers, y: v === 'auto' ? undefined : v })} />
           {Y_PLUS && <Seg legend={t('camAi.hold.spacerYp')} value={spacers.yp ?? 0} options={YP_SPACERS.map((v) => ({ v, label: v ? t('camAi.clamp1.stopMm', { mm: v }) : t('camAi.hold.none') }))} onChange={(v) => setX({ ...spacers, yp: v || undefined })} />}
           {Y_PLUS && spacers.yp !== undefined && <p className="text-xs text-[var(--orange-text)]" role="status">{t('camAi.hold.ypHint')}</p>}
           {(asked !== undefined || Object.keys(spacers).length > 0) && (
@@ -3901,7 +3902,6 @@ function LaterClampPanel({ n, made, used, asked, spacers, madeTurn, emptySide, r
         </div>
       )}
       {'cale' in now && now.cale === 0 && <p className="text-[var(--text-secondary)]" role="status">{t('camAi.clamp1.noneWarn')}</p>}
-      <p className="text-xs text-[var(--text-secondary)]">{t('camAi.clamp1.laterHint')}</p>
     </section>
   );
 }
