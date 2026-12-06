@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { IconCrown as Crown, IconExternalLink as ExternalLink } from '@tabler/icons-react';
 import { api, errorMessage } from '../lib/api';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { MASTER_PATH } from '../lib/instance';
 
 /**
@@ -45,14 +46,13 @@ export default function MasterAccountCard() {
 
   return (
     <div className="aurora-card p-5 space-y-4">
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div className="p-2 rounded-[var(--radius-md)] bg-amber-500/15 border border-amber-500/30 text-amber-500 shrink-0">
           <Crown size={20} />
         </div>
-        <div>
-          <h3 className="text-lg font-bold text-[var(--text-primary)]">{t('master.title')}</h3>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{t('master.subtitle')}</p>
-        </div>
+        <h3 className="text-lg font-bold text-[var(--text-primary)]">
+          <Hint text={t('master.subtitle')}>{t('master.title')}</Hint>
+        </h3>
       </div>
       {status.exists ? (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

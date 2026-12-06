@@ -9,6 +9,7 @@ import { dayStart, periodStart } from '../lib/shifts';
 import { errorMessage } from '../lib/api';
 import { fmtDate, fmtDateTime } from '../i18n/format';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 
 /*
  * Admin: what is really in each machine's box, the spare cales (security stock, counted one by one)
@@ -111,10 +112,9 @@ ${low.map((r) => `<tr>${cell(`${r.height} mm`)}${cell(r.stock, true)}${cell(r.ne
           <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
             <Boxes size={20} />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">{t('stock.title')}</h2>
-            <p className="text-xs text-[var(--text-secondary)]">{t('stock.subtitle')}</p>
-          </div>
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">
+            <Hint text={t('stock.subtitle')}>{t('stock.title')}</Hint>
+          </h2>
         </div>
         <div className="flex flex-wrap items-end gap-2 lg:shrink-0">
           <label className="flex flex-col gap-1">
@@ -198,14 +198,9 @@ ${low.map((r) => `<tr>${cell(`${r.height} mm`)}${cell(r.stock, true)}${cell(r.ne
       ) : (
         <div className="p-5 space-y-6">
           <section className="space-y-2" aria-labelledby="cales-to-order">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 id="cales-to-order" className="section-label">
-                  {t('stock.toOrder')}
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('stock.toOrderHelp', { min: MIN_SPARE })}</p>
-              </div>
-            </div>
+            <h3 id="cales-to-order" className="section-label">
+              <Hint text={t('stock.toOrderHelp', { min: MIN_SPARE })}>{t('stock.toOrder')}</Hint>
+            </h3>
             {low.length === 0 ? (
               <p className="text-xs text-[var(--text-secondary)]">{t('stock.nothingToOrder', { min: MIN_SPARE })}</p>
             ) : (
@@ -281,13 +276,13 @@ ${low.map((r) => `<tr>${cell(`${r.height} mm`)}${cell(r.stock, true)}${cell(r.ne
                   role="tab"
                   aria-selected={view === v}
                   onClick={() => setView(v)}
+                  title={t(v === 'machine' ? 'stock.onMachineHelp' : 'stock.gridHelp')}
                   className={`no-glass rounded-full px-3.5 py-1.5 text-xs font-semibold ${view === v ? 'bg-[var(--blue-500)] text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
                 >
                   {t(v === 'machine' ? 'stock.onMachine' : 'stock.securityStock')}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-[var(--text-tertiary)]">{t(view === 'machine' ? 'stock.onMachineHelp' : 'stock.gridHelp')}</p>
             {view === 'machine' ? (
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t('stock.onMachine')}>
                 <table className="border-collapse text-sm">

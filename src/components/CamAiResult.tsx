@@ -12,6 +12,7 @@ import type { PhysicsIssue } from '../lib/cam/physics';
 import { GOUGE_MM3 } from '../lib/cam/limits';
 import { toViseAxes } from '../lib/cam/layouts';
 import ToolSize from './ToolSize';
+import { Hint } from './Hint';
 
 export type Setup = CamSummary['setups'][number];
 export type Op = Setup['ops'][number];
@@ -216,7 +217,7 @@ export function ProgramPanel({
       </p>
       {toLoad.length > 0 && (
         <div className="space-y-1.5">
-          <h4 className="section-label">{t('camAi.toolsToLoad', { name: machineName })}</h4>
+          <h4 className="section-label"><Hint text={t('camAi.swapHint')}>{t('camAi.toolsToLoad', { name: machineName })}</Hint></h4>
           <ul className="space-y-1">
             {toLoad.map((o) => (
               <li key={o.code} className="text-xs">
@@ -225,7 +226,6 @@ export function ProgramPanel({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-[var(--text-secondary)]">{t('camAi.swapHint')}</p>
         </div>
       )}
       {result.missing.length > 0 && (
@@ -737,10 +737,9 @@ function OpEditor({ was, d, l, busy, onApply }: { was?: OpEdit; d: number; l: nu
       {!movesOk && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.opEdit.badMove')}</p>}
       {!toolOk && <p className="text-xs text-[var(--orange-text)]" role="alert">{t('camAi.opEdit.badTool')}</p>}
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" className="btn-primary text-xs min-h-9 px-3" disabled={busy || !toolOk || !movesOk} onClick={() => onApply(none ? null : { ...nums, ...(newTool ? { tool } : {}) })}>{busy ? t('camAi.opEdit.checking') : t('camAi.opEdit.apply')}</button>
+        <button type="button" className="btn-primary text-xs min-h-9 px-3" disabled={busy || !toolOk || !movesOk} title={t('camAi.opEdit.hint')} onClick={() => onApply(none ? null : { ...nums, ...(newTool ? { tool } : {}) })}>{busy ? t('camAi.opEdit.checking') : t('camAi.opEdit.apply')}</button>
         {was && <button type="button" className="btn-secondary text-xs min-h-9 px-3" disabled={busy} onClick={() => onApply(null)}>{t('camAi.opEdit.undo')}</button>}
       </div>
-      <p className="text-xs text-[var(--text-secondary)]">{t('camAi.opEdit.hint')}</p>
     </div>
   );
 }

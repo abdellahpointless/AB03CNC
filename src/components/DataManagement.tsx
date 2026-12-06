@@ -6,6 +6,7 @@ import { fetchAllHistory } from '../lib/historyApi';
 import { downloadJson, todayStamp } from '../lib/download';
 import { useSync } from '../contexts/SyncContext';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { locale } from '../i18n/format';
 
 interface LogLine {
@@ -228,10 +229,9 @@ export default function DataManagement() {
           <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
             <Route size={18} />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('lessons.title')}</h3>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('lessons.description')}</p>
-          </div>
+          <h3 className="text-sm font-bold text-[var(--text-primary)]">
+            <Hint text={t('lessons.description')}>{t('lessons.title')}</Hint>
+          </h3>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
@@ -268,12 +268,9 @@ export default function DataManagement() {
           <div className="p-2 rounded-[var(--radius-md)] bg-[var(--orange-500)]/15 border border-[var(--orange-500)]/30 text-[var(--orange-text)]">
             <AlertTriangle size={18} />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-[var(--text-primary)]">{t('retention.title')}</h3>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              {t('retention.description')}
-            </p>
-          </div>
+          <h3 className="text-sm font-bold text-[var(--text-primary)]">
+            <Hint text={t('retention.description')}>{t('retention.title')}</Hint>
+          </h3>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs text-[var(--text-secondary)]">{t('retention.olderThan')}</span>

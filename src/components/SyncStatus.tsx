@@ -4,6 +4,7 @@ import { useSync } from '../contexts/SyncContext';
 import { AnimatePresence, motion } from 'motion/react';
 import { iosMenu } from '../lib/motion';
 import i18n, { useT } from '../i18n';
+import { Hint } from './Hint';
 
 function ago(ts: number | null): string {
   if (!ts) return i18n.t('common:time.never');
@@ -70,7 +71,9 @@ export function SyncStatus() {
           style={{ background: 'var(--bg-panel)', transformOrigin: 'top right' }}
           {...iosMenu}
         >
-          <div className="font-bold text-[var(--text-primary)] text-sm">{t('sync.panelTitle')}</div>
+          <div className="font-bold text-[var(--text-primary)] text-sm">
+            <Hint text={t('sync.help')}>{t('sync.panelTitle')}</Hint>
+          </div>
           <div className="flex justify-between text-[var(--text-secondary)]">
             <span>{t('sync.status')}</span>
             <span className="font-semibold text-[var(--text-primary)]">{connection === 'online' ? t('sync.connected') : connection === 'offline' ? t('sync.unreachable') : t('sync.connecting')}</span>
@@ -83,9 +86,6 @@ export function SyncStatus() {
             <span>{t('sync.waitingUploads')}</span>
             <span className="font-mono text-[var(--text-primary)]">{pendingUploads}</span>
           </div>
-          <p className="text-xs text-[var(--text-tertiary)] leading-relaxed">
-            {t('sync.help')}
-          </p>
           <button onClick={retry} disabled={busy} className="btn-secondary w-full text-xs py-1.5">
             <RefreshCw size={13} className={busy ? 'animate-spin' : ''} />
             <span>{t('sync.syncNow')}</span>

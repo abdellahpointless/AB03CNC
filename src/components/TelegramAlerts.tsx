@@ -3,6 +3,7 @@ import qrcode from 'qrcode-generator';
 import { IconBellRinging as BellRing, IconCopy as Copy, IconExternalLink as ExternalLink, IconMessageCircle as MessageCircle, IconPhone as Phone, IconPhoneCall as PhoneCall, IconRefresh as RefreshCw, IconSend as Send, IconTrash as Trash2, IconUnlink as Unlink, IconBellOff as BellOff, IconUserPlus as UserPlus, IconUsers as Users } from '@tabler/icons-react';
 import { api, errorMessage } from '../lib/api';
 import i18n, { useT } from '../i18n';
+import { Hint } from './Hint';
 
 type Mode = 'off' | 'message' | 'call';
 type Event = 'machineProblem' | 'missedTask' | 'lockout' | 'safetyOverride';
@@ -106,14 +107,13 @@ export default function TelegramAlerts() {
 
   return (
     <section className="aurora-card aurora-card-static p-5 space-y-4">
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div className="p-2 rounded-[var(--radius-md)] bg-[#2AABEE]/15 border border-[#2AABEE]/30 text-[#2AABEE] shrink-0">
           <Send size={18} />
         </div>
-        <div className="min-w-0">
-          <h3 className="section-label text-[var(--text-primary)]">{t('alerts.title')}</h3>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('alerts.subtitle')}</p>
-        </div>
+        <h3 className="min-w-0 section-label text-[var(--text-primary)]">
+          <Hint text={t('alerts.subtitle')}>{t('alerts.title')}</Hint>
+        </h3>
       </div>
 
       {!status.configured && (
@@ -231,9 +231,8 @@ export default function TelegramAlerts() {
 
           <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <Phone size={13} /> {t('alerts.callsTitle')}
+              <Phone size={13} /> <Hint text={t('alerts.callsHelp')}>{t('alerts.callsTitle')}</Hint>
             </div>
-            <p className="text-xs text-[var(--text-tertiary)] leading-relaxed">{t('alerts.callsHelp')}</p>
             <form
               className="flex gap-2"
               onSubmit={(ev) => {
@@ -250,11 +249,8 @@ export default function TelegramAlerts() {
 
       {status.configured && (
         <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 space-y-3">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <Users size={13} /> {t('alerts.people.title')}
-            </div>
-            <p className="text-xs text-[var(--text-tertiary)] leading-relaxed mt-1">{t('alerts.people.help')}</p>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+            <Users size={13} /> <Hint text={t('alerts.people.help')}>{t('alerts.people.title')}</Hint>
           </div>
           {status.people.length > 0 && (
             <ul className="space-y-1.5">

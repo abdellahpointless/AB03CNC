@@ -9,6 +9,7 @@ import { fmtDateTime } from '../i18n/format';
 import { useT } from '../i18n';
 import PeriodPicker from './PeriodPicker';
 import DailyReport from './DailyReport';
+import { Hint } from './Hint';
 import { reportPeople, reportRows, type ReportKind } from '../lib/preventiveReport';
 
 /*
@@ -145,10 +146,9 @@ export default function PreventiveReports() {
           <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--rose-500)]/12 border border-[var(--rose-500)]/30 flex items-center justify-center text-[var(--rose-500)] shrink-0">
             <ClipboardX size={22} />
           </div>
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">{t('reports.title')}</h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('reports.subtitle')}</p>
-          </div>
+          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            <Hint text={t('reports.subtitle')}>{t('reports.title')}</Hint>
+          </h2>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
           <PeriodPicker value={period} onChange={setPeriod} />
@@ -188,10 +188,9 @@ export default function PreventiveReports() {
           <section className="aurora-card aurora-card-static p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <Trophy size={16} className="text-[var(--green-500)]" />
-              <div>
-                <h3 className="section-label text-[var(--text-primary)]">{t('reports.peopleTitle')}</h3>
-                <p className="text-xs text-[var(--text-tertiary)] mt-0.5">{t('reports.peopleHelp')}</p>
-              </div>
+              <h3 className="section-label text-[var(--text-primary)]">
+                <Hint text={t('reports.peopleHelp')}>{t('reports.peopleTitle')}</Hint>
+              </h3>
             </div>
             {people.length === 0 ? (
               <p className="text-xs text-[var(--text-tertiary)]">{t('reports.noPeople')}</p>

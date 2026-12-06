@@ -7,6 +7,7 @@ import { checkUrl } from '../lib/phoneCheck';
 import { currentRegion } from '../lib/instance';
 import { iosBackdrop, iosSurface } from '../lib/motion';
 import { Flag } from './Flag';
+import { Hint } from './Hint';
 import { useT } from '../i18n';
 
 /** A QR code drawn as one SVG path (nothing sent to a third party). */
@@ -77,9 +78,8 @@ export default function MachineQrSheet({ machines, onClose }: { machines: FleetM
         <div className="qr-no-print flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
             <QrCode size={20} className="text-[var(--blue-text)]" />
-            <div>
-              <div className="font-bold text-[var(--text-primary)]">{t('qr.title')}</div>
-              <div className="text-xs text-[var(--text-secondary)] max-w-xl">{t('qr.help')}</div>
+            <div className="font-bold text-[var(--text-primary)]">
+              <Hint text={t('qr.help')}>{t('qr.title')}</Hint>
             </div>
           </div>
           <div className="flex items-center gap-2">

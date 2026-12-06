@@ -6,6 +6,7 @@ import StatusBoard from './StatusBoard';
 import MachineQrSheet from './MachineQrSheet';
 import CalesBox from './CalesBox';
 import ViseCheck from './ViseCheck';
+import { Hint } from './Hint';
 import { fmtDuration } from '../i18n/format';
 import { useAuth } from '../contexts/AuthContext';
 import { useSync } from '../contexts/SyncContext';
@@ -159,12 +160,9 @@ export default function PreventiveActions() {
           <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 flex items-center justify-center text-[var(--blue-text)] shrink-0">
             <Activity size={20} />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">{t('header.title')}</h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {t('header.subtitle')}
-            </p>
-          </div>
+          <h2 className="text-lg font-bold text-[var(--text-primary)]">
+            <Hint text={t('header.subtitle')}>{t('header.title')}</Hint>
+          </h2>
         </div>
         {/* One row: what is going on, then small action bubbles that open when pointed at. */}
         <div className="flex items-center gap-2 flex-wrap md:justify-end">
@@ -986,8 +984,9 @@ function MachineSheet({
 
           {shifts && canAct && shiftTasks.length > 0 && prevShift.key && (
             <section className="space-y-2">
-              <div className="section-label">{t('prev.title', { hours: SHIFT_HOURS[prevShift.key.slice(-2)] })}</div>
-              <p className="text-xs text-[var(--text-tertiary)]">{t('prev.hint')}</p>
+              <div className="section-label">
+                <Hint text={t('prev.hint')}>{t('prev.title', { hours: SHIFT_HOURS[prevShift.key.slice(-2)] })}</Hint>
+              </div>
               {shiftTasks.map((c) => {
                 const by = prevShift.done.filter((d) => d.check_id === c.id).map((d) => d.username);
                 const reported = events.some((e) => e.action === 'MISSED' && e.check_id === c.id && e.at >= shiftStart(now, tz));

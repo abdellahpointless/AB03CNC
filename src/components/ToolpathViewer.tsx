@@ -14,6 +14,7 @@ import type { TurnFix } from '../lib/fixTurns';
 import { apply, type Mat3 } from '../lib/orient';
 import ModelCheck from './ModelCheck';
 import ToolSize from './ToolSize';
+import { Hint } from './Hint';
 import { recordTurns, useTurnMemory } from '../lib/turnMemory';
 import { TARGET } from '../lib/fixTurns';
 import type { MeasureMode } from '../lib/measure';
@@ -532,7 +533,7 @@ export default function ToolpathViewer({
         )}
           <div className="flex items-center gap-2 ml-auto flex-wrap">
             <span className="inline-flex items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums pr-1">
-              <span className="inline-flex items-center gap-1.5" title={t('toolpath.estimateNote')}><Timer size={13} aria-hidden="true" /> ≈ {fmtDuration(path.totalSeconds)}</span>
+              <span className="inline-flex items-center gap-1.5" title={t('toolpath.estimateNote')} tabIndex={0}><Timer size={13} aria-hidden="true" /> ≈ {fmtDuration(path.totalSeconds)}</span>
               <span className="inline-flex items-center gap-1.5" title={t('toolpath.tools')}><Wrench size={13} aria-hidden="true" /> {path.tools.length}</span>
               {path.lowestZ !== null && <span className="inline-flex items-center gap-1.5 font-mono" title={t('toolpath.lowestZ')}><ArrowDownToLine size={13} aria-hidden="true" /> Z{fmtNumber(path.lowestZ, 2)}</span>}
             </span>
@@ -627,7 +628,7 @@ export default function ToolpathViewer({
                 })() : null}
                 {mode3d && measure && solid.state === 'ready' && (
                   <div className="absolute left-3 bottom-3 z-10 w-72 max-w-[calc(100%-1.5rem)] rounded-[var(--radius-md,12px)] border border-[var(--border-subtle)] bg-[#0E1421]/90 px-3 py-2 space-y-1.5">
-                    <div className="inline-flex rounded-full border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={t('toolpath.measure')}>
+                    <div className="inline-flex rounded-full border border-[var(--border-subtle)] p-0.5" role="radiogroup" aria-label={t('toolpath.measure')} title={t('toolpath.measureNote')}>
                       {(['faces', 'points', 'diameter', 'axes'] as const).map((m) => (
                         <button key={m} role="radio" aria-checked={measureMode === m} onClick={() => setMeasureMode(m)} className={`px-2.5 h-6 rounded-full text-[11px] font-bold ${measureMode === m ? 'bg-[#22d3ee] text-[#062a33]' : 'text-[var(--text-secondary)]'}`}>
                           {t(`toolpath.measureMode.${m}`)}
@@ -666,7 +667,6 @@ export default function ToolpathViewer({
                         <div className="text-[#FFD27A]">{t(measured.kind === 'none' ? 'toolpath.measureNone' : 'toolpath.measureNotParallel')}</div>
                       ) : null}
                       <div>{measured?.kind === 'picked' || measured?.kind === 'notParallel' ? t('toolpath.measureSecond') : t(`toolpath.measureHint.${measureMode}`)}</div>
-                      <p className="text-[10px] text-[var(--text-tertiary)]">{t('toolpath.measureNote')}</p>
                     </div>
                   </div>
                 )}
@@ -963,9 +963,8 @@ export default function ToolpathViewer({
                     {/* The x-ray: the cut through the tool, what it still takes tinted. */}
                     <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)] cursor-pointer">
                       <input type="checkbox" checked={!!section.follow} onChange={(e) => setSection({ ...section, follow: e.target.checked })} className="accent-[#ff9a2e]" />
-                      <span className="flex-1">{t('toolpath.xray')}</span>
+                      <span className="flex-1"><Hint text={t('toolpath.xrayHelp')}>{t('toolpath.xray')}</Hint></span>
                     </label>
-                    {section.follow && <p className="text-[10px] leading-snug text-[var(--text-tertiary)]">{t('toolpath.xrayHelp')}</p>}
                   </div>
                 )}
                 {mode3d && current && hitByMove.get(step - 1) && (
@@ -1207,7 +1206,6 @@ export default function ToolpathViewer({
                   )}
                 </div>
               )}
-              <p className="text-[11px] text-[var(--text-tertiary)] leading-relaxed">{t('toolpath.estimateNote')}</p>
             </div>
           </div>
         )}

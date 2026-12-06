@@ -27,6 +27,7 @@ import type { Measurement } from '../lib/measure3d';
 import { fmtNumber as fmt } from '../i18n/format';
 import CamSim, { COLORS, hitTools, type SimFocus } from './CamSim';
 import type { ModelState } from './Toolpath3D';
+import { Hint } from './Hint';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -224,7 +225,7 @@ export default function CamOpened({
           {run && pick !== null ? (
             <>
               <div className="px-4 pt-4 pb-3 border-b border-[var(--border-subtle)]">
-                <p className="text-[15px] font-semibold"><span className="font-mono">T{run.tool}</span> · {info[pick].label || t('camAi.open.noLabel')}</p>
+                <p className="text-[15px] font-semibold"><Hint text={t('camAi.open.hint')}><span><span className="font-mono">T{run.tool}</span> · {info[pick].label || t('camAi.open.noLabel')}</span></Hint></p>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)] tabular-nums">
                   {t('camAi.open.lines', { from: run.from + 1, to: run.to + 1 })} · {clock(info[pick].seconds)}
                 </p>
@@ -240,7 +241,6 @@ export default function CamOpened({
                 <button type="button" className="btn-secondary h-9 px-3 text-[13px]" onClick={() => setHistory((h) => h.slice(0, -1))} disabled={!changes}>{t('camAi.opEdit.undo')}</button>
               </div>
               {!inRange && <p className="px-4 pt-3 text-xs text-[var(--orange-text)]" role="alert">{t('camAi.open.badMove')}</p>}
-              <p className="px-4 pt-3 text-xs text-[var(--text-secondary)]">{t('camAi.open.hint')}</p>
             </>
           ) : (
             <p className="p-4 text-[var(--text-secondary)]">{t('camAi.open.pick')}</p>

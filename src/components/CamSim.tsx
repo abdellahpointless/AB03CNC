@@ -36,6 +36,7 @@ import { partLook } from '../lib/partLook';
 import { SPEEDS, usePlayback, type PlayGate } from '../lib/usePlayback';
 import type { MeasureMode } from '../lib/measure';
 import type { Jump, Measurement, ModelState, ModelView, SolidState } from './Toolpath3D';
+import { Hint } from './Hint';
 // Where the finished part differs from the model (you): yellow, material left the model has not; red, cut out of it.
 const DIFF_COLORS = { left: '#facc15', cut: '#ef4444' } as const;
 import { useTranslation } from 'react-i18next';
@@ -619,10 +620,9 @@ export default function CamSim({
         {restOn && rest && sel && (
           <div className="absolute left-3 top-16 z-10 w-72 max-w-[calc(100%-24px)] rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#0E1526]/92 px-3 py-2.5 space-y-2" role="group" aria-label={t('camAi.sim.rest')}>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--text-primary)] flex-1">{t('camAi.sim.rest')} · OP{(sel.index + 1) * 10}</span>
+              <span className="text-xs font-semibold text-[var(--text-primary)] flex-1"><Hint text={t('camAi.hold.pickHint')}>{t('camAi.sim.rest')} · OP{(sel.index + 1) * 10}</Hint></span>
               <button type="button" className="no-glass h-7 px-2.5 rounded-[6px] text-xs text-[var(--text-primary)] bg-[rgba(var(--ov),0.1)] hover:bg-[rgba(var(--ov),0.16)]" onClick={() => rest.onToggle(sel.index)}>{t('camAi.hold.close')}</button>
             </div>
-            <p className="text-xs text-[var(--text-secondary)]">{t('camAi.hold.pickHint')}</p>
             {/* What it rests on now: the face asked, else as the program made it ("UNTERLAGE IN EP"). */}
             <p className="text-xs text-[var(--text-primary)]" aria-live="polite">{(restNow?.step ?? (restNow?.cale === undefined ? sel.restDepth : null) ?? undefined) !== undefined ? t('camAi.hold.restOn', { mm: restNow?.step ?? sel.restDepth }) : t('camAi.hold.restBottom')}</p>
             {restNow?.step !== undefined && (

@@ -12,6 +12,7 @@ import { ADDABLE, cleanDbTool, codeOf, FAMILIES, fastMatch, fastRows, KINDS_OF, 
  *  description, e.g. R2): not here (hunt R2B-6). */
 const IN_INVENTORY: Record<string, string> = { KF: 'fraise boule' };
 import type { Family, TemplateKind, TemplateTool } from '../lib/cam/templates';
+import { Hint } from './Hint';
 
 /*
  * CAM AI's tool database (item 20): every tool it may use, by material family and type. The shop changes a
@@ -290,12 +291,11 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
-        <Dialog.Content className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[60rem] max-w-[calc(100vw-2rem)] h-[85vh] flex flex-col p-0 overflow-hidden">
+        <Dialog.Content aria-describedby={undefined} className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[60rem] max-w-[calc(100vw-2rem)] h-[85vh] flex flex-col p-0 overflow-hidden">
           <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-[var(--border-subtle)]">
             <Database size={20} stroke={1.6} className="mt-0.5 text-[var(--blue-text)] shrink-0" aria-hidden />
             <div className="flex-1 min-w-0">
-              <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]">{t('camAi.db.title')}</Dialog.Title>
-              <Dialog.Description className="text-xs text-[var(--text-secondary)] mt-0.5">{t('camAi.db.intro')}</Dialog.Description>
+              <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]"><Hint text={t('camAi.db.intro')}>{t('camAi.db.title')}</Hint></Dialog.Title>
             </div>
             <Dialog.Close asChild>
               <button type="button" className="no-glass w-9 h-9 grid place-items-center rounded-[8px] hover:bg-[rgba(var(--ov),0.08)]" aria-label={t('camAi.db.close')}>
@@ -349,8 +349,8 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
               {groups.map(([type, rs]) => (
                 <section key={type} className="mb-3">
                   <h3 className="px-2 pt-2.5 pb-1 text-xs font-semibold text-[var(--text-secondary)]">
-                    {typeName(type)} <span className="font-normal">· {type} · {rs.length}</span>
-                    {type in IN_INVENTORY ? <span className="font-normal"> · {t('camAi.db.inInventory', { category: IN_INVENTORY[type] })}</span> : !(type in ADDABLE) && <span className="font-normal"> · {t('camAi.db.notPlanned')}</span>}
+                    {type in IN_INVENTORY ? <Hint text={t('camAi.db.inInventory', { category: IN_INVENTORY[type] })}>{typeName(type)}</Hint> : typeName(type)} <span className="font-normal">· {type} · {rs.length}</span>
+                    {!(type in IN_INVENTORY) && !(type in ADDABLE) && <span className="font-normal"> · {t('camAi.db.notPlanned')}</span>}
                   </h3>
                   {rs.map((r) => (
                     <button
@@ -376,7 +376,7 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
               {!editing && <p className="text-[13px] text-[var(--text-secondary)]">{t('camAi.db.pick')}</p>}
               {adding && (
                 <div className="space-y-2">
-                  <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">{t('camAi.db.addTitle')}</h3>
+                  <h3 className="text-[13px] font-semibold text-[var(--text-primary)]"><Hint text={t('camAi.db.addHint')}>{t('camAi.db.addTitle')}</Hint></h3>
                   <div className="grid grid-cols-3 gap-2">
                     <label className="space-y-1 col-span-3">
                       <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.db.typeLabel')}</span>
@@ -396,7 +396,6 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
                   {Number(adding.d.replace(',', '.')) > 0 && Number(adding.length.replace(',', '.')) > 0 && (
                     <p className="text-xs text-[var(--text-secondary)]">{t('camAi.db.code')}: <span className="font-mono">{codeOf(adding.type, Number(adding.d.replace(',', '.')), Number(adding.length.replace(',', '.')), fam)}</span></p>
                   )}
-                  <p className="text-xs text-[var(--text-secondary)]">{t('camAi.db.addHint')}</p>
                 </div>
               )}
               {row && (
@@ -432,10 +431,7 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
                   </fieldset>
                   <label className="flex items-start gap-2 text-[13px] text-[var(--text-primary)] cursor-pointer">
                     <input type="checkbox" className="mt-0.5 w-4 h-4 accent-[var(--blue-500)]" checked={!meta.off} onChange={(e) => setMeta({ ...meta, off: e.target.checked ? undefined : true })} disabled={busy} />
-                    <span>
-                      {t('camAi.db.on')}
-                      <span className="block text-xs text-[var(--text-secondary)]">{t('camAi.db.onHint')}</span>
-                    </span>
+                    <Hint text={t('camAi.db.onHint')}>{t('camAi.db.on')}</Hint>
                   </label>
                 </div>
               )}
@@ -491,14 +487,13 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
                       </fieldset>
                     );
                   })}
-                  <p className="text-xs text-[var(--text-secondary)]">{t('camAi.db.checked')}</p>
                 </div>
               )}
               {err && <p role="alert" className="text-xs text-[#ef4444]">{err}</p>}
               {editing && (
                 <div className="flex flex-wrap gap-2 pt-1">
                   {!row?.db?.removed && (
-                    <button type="button" className="btn-primary h-9 px-3.5 text-[13px]" onClick={() => void save()} disabled={busy || (!!adding && !(Number(adding.d.replace(',', '.')) > 0 && Number(adding.length.replace(',', '.')) > 0))}>
+                    <button type="button" className="btn-primary h-9 px-3.5 text-[13px]" title={t('camAi.db.checked')} onClick={() => void save()} disabled={busy || (!!adding && !(Number(adding.d.replace(',', '.')) > 0 && Number(adding.length.replace(',', '.')) > 0))}>
                       {busy ? t('camAi.db.saving') : t('camAi.db.save')}
                     </button>
                   )}

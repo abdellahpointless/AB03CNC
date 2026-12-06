@@ -23,6 +23,7 @@ const CAM_MADE = {
   tr: { label: 'CAM AI ile yapılan kodlar', detail: 'indirilen veya gönderilen, her program bir kez', approved: 'CAM AI ile yapılan parçalar', none: 'toplu işte onaylanan: henüz yok', latest: 'son: ' },
 };
 import { Flag } from './Flag';
+import { Hint } from './Hint';
 import Login from './Login';
 import { ChangePasswordModal, useAskPassword } from './ChangePasswordModal';
 import TelegramAlerts from './TelegramAlerts';
@@ -148,10 +149,9 @@ function MasterDashboard() {
             <div className="w-10 h-10 rounded-[var(--radius-md)] bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-white shadow-[0_4px_16px_rgba(245,158,11,0.35)] shrink-0">
               <Crown size={20} />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight">{t('title')}</h1>
-              <p className="text-xs text-[var(--text-secondary)] truncate">{t('subtitle')}</p>
-            </div>
+            <h1 className="min-w-0 text-base sm:text-lg font-bold text-[var(--text-primary)] leading-tight">
+              <Hint text={t('subtitle')}>{t('title')}</Hint>
+            </h1>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {data && <span className="text-xs text-[var(--text-tertiary)] hidden md:inline">{t('updated', { time: fmtDateTime(data.generatedAt) })}</span>}
@@ -408,9 +408,8 @@ function FeatureSwitches({ country, onChanged }: { country: ActiveCountry; onCha
       </div>
       {items.map((it) => (
         <div key={it.key} className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-[var(--text-primary)]">{it.label}</div>
-            <div className="text-xs text-[var(--text-tertiary)]">{it.hint}</div>
+          <div className="min-w-0 text-xs font-semibold text-[var(--text-primary)]">
+            <Hint text={it.hint}>{it.label}</Hint>
           </div>
           <button
             type="button"
@@ -719,10 +718,9 @@ function CountryAdmins({ countries, reload, onAdd }: { countries: Country[]; rel
   }, [countries, reload]);
   return (
     <section className="aurora-card aurora-card-static p-5 space-y-4">
-      <div>
-        <h3 className="section-label text-[var(--text-primary)]">{t('admins.title')}</h3>
-        <p className="text-xs text-[var(--text-secondary)] mt-1">{t('admins.subtitle')}</p>
-      </div>
+      <h3 className="section-label text-[var(--text-primary)]">
+        <Hint text={t('admins.subtitle')}>{t('admins.title')}</Hint>
+      </h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {countries
           .filter((c) => c.available)

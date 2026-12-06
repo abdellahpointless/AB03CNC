@@ -5,6 +5,7 @@ import { api, errorMessage } from '../lib/api';
 import { useSync } from '../contexts/SyncContext';
 import { useTranslation } from 'react-i18next';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 import { currentRegion } from '../lib/instance';
 import { MACHINE_BRANDS, MACHINE_IMAGES, type MachineBrand, type MachineInfo } from '../regions';
 import { machineSubtitle } from '../lib/fleet';
@@ -124,12 +125,9 @@ export default function MachineManager() {
           <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
             <Factory size={20} />
           </div>
-          <div>
-            <h3 className="text-lg font-bold text-[var(--text-primary)]">{t('title')}</h3>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {t('subtitle', { country: t(`common:country.${currentRegion().id}`) })} {t('engineNote')}
-            </p>
-          </div>
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            <Hint text={`${t('subtitle', { country: t(`common:country.${currentRegion().id}`) })} ${t('engineNote')}`}>{t('title')}</Hint>
+          </h3>
         </div>
         {editing === null && (
           <button onClick={openNew} className="btn-primary text-xs py-2 px-4 whitespace-nowrap shrink-0 self-start sm:self-auto">
@@ -189,9 +187,10 @@ export default function MachineManager() {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="section-label block">{t('form.pockets')}</span>
+                <span className="section-label block">
+                  <Hint text={t('form.pocketsHint')}>{t('form.pockets')}</Hint>
+                </span>
                 <input className="aurora-input w-full text-xs" type="number" min={1} max={999} value={form.pockets} onChange={(e) => setForm({ ...form, pockets: e.target.value })} />
-                <span className="text-xs text-[var(--text-tertiary)] block">{t('form.pocketsHint')}</span>
               </label>
               <div className="flex items-center gap-3">
                 <img src={form.image || '/machines/generic.svg'} alt="" className="w-20 h-16 object-contain rounded-[var(--radius-sm)] bg-white/80" />
@@ -202,8 +201,9 @@ export default function MachineManager() {
               </div>
               {features.lab && (
                 <fieldset className="md:col-span-3 space-y-2">
-                  <legend className="section-label">{tLab('limits')}</legend>
-                  <p className="text-xs text-[var(--text-tertiary)]">{tLab('limitsHint')}</p>
+                  <legend className="section-label">
+                    <Hint text={tLab('limitsHint')}>{tLab('limits')}</Hint>
+                  </legend>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {LIMITS.map((k) => (
                       <label key={k} className="space-y-1">

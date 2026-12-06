@@ -4,6 +4,7 @@ import { useSync } from '../contexts/SyncContext';
 import { formatTimeWon, DEFAULT_SAVED_SECONDS_PER_EXTRACTION } from '../lib/extractionAnalytics';
 import { api } from '../lib/api';
 import { TimeWonClock } from './TimeWonClock';
+import { Hint } from './Hint';
 import { Trans } from 'react-i18next';
 import { useT } from '../i18n';
 import { fmtNumber } from '../i18n/format';
@@ -213,17 +214,12 @@ export default function AdminExtractionAnalytics() {
             <span className="p-2.5 bg-[var(--green-500)]/15 border border-[var(--green-500)]/30 text-[var(--green-500)] rounded-[var(--radius-md)]">
               <PieIcon size={20} />
             </span>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
-                {t('analytics.distribution.title')}
-                <span className={hasLiveData ? "badge-positive text-xs py-0.5 px-2" : "badge-neutral text-xs py-0.5 px-2"}>
-                  {hasLiveData ? t('analytics.distribution.live') : t('analytics.distribution.preview')}
-                </span>
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                {t('analytics.distribution.subtitle')}
-              </p>
-            </div>
+            <h2 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Hint text={t('analytics.distribution.subtitle')}>{t('analytics.distribution.title')}</Hint>
+              <span className={hasLiveData ? "badge-positive text-xs py-0.5 px-2" : "badge-neutral text-xs py-0.5 px-2"}>
+                {hasLiveData ? t('analytics.distribution.live') : t('analytics.distribution.preview')}
+              </span>
+            </h2>
           </div>
 
           <div className="flex items-center gap-2 font-mono text-xs">
@@ -425,10 +421,9 @@ export default function AdminExtractionAnalytics() {
 
         {showPeople && (
           <div className="mb-6 p-4 glass-panel space-y-3">
-            <div>
-              <span className="section-label">{t('analytics.byUser.peopleTitle')}</span>
-              <p className="text-xs text-[var(--text-secondary)] mt-1">{t('analytics.byUser.peopleHelp')}</p>
-            </div>
+            <span className="section-label block">
+              <Hint text={t('analytics.byUser.peopleHelp')}>{t('analytics.byUser.peopleTitle')}</Hint>
+            </span>
             <div className="flex flex-wrap gap-2">
               {everyone.map((d) => {
                 const shown = !hidden.has(d.username.toLowerCase());

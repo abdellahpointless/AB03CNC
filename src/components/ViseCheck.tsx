@@ -6,6 +6,7 @@ import { checkAction, reportVise, timeAgo, type FleetMachine, type MachineCheck 
 import { viseId } from '../lib/cales';
 import { iosBackdrop, iosSurface } from '../lib/motion';
 import { useT } from '../i18n';
+import { Hint } from './Hint';
 
 /*
  * The machine's vise (mengene): always good, until someone reports it damaged. Reporting opens a
@@ -118,12 +119,9 @@ function ViseDialog({
     <motion.div {...iosBackdrop} className="fixed inset-0 modal-backdrop z-[99995] flex items-center justify-center p-3 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <motion.div {...iosSurface} role="dialog" aria-modal="true" aria-labelledby="vise-title" className="glass-modal vise-dialog w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="vise-title" className="text-lg font-bold text-[var(--text-primary)]">
-              {t('vise.dialogTitle', { name: machine.name })}
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">{t('vise.help')}</p>
-          </div>
+          <h2 id="vise-title" className="text-lg font-bold text-[var(--text-primary)]">
+            <Hint text={t('vise.help')}>{t('vise.dialogTitle', { name: machine.name })}</Hint>
+          </h2>
           <button ref={closeRef} type="button" className="btn-icon" onClick={onClose} aria-label={t('common:actions.close')}>
             <X size={15} />
           </button>

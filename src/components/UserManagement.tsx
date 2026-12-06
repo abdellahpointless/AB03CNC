@@ -9,6 +9,7 @@ import { useT } from '../i18n';
 import { fmtDateTime } from '../i18n/format';
 import { auditDetail } from '../lib/auditText';
 import { useAskPassword } from './ChangePasswordModal';
+import { Hint } from './Hint';
 
 interface AccountRow {
   id: string;
@@ -256,18 +257,13 @@ export default function UserManagement() {
       {passwordDialog}
       {/* Header Glass Panel */}
       <div className="glass-panel p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
-              <Shield size={20} />
-            </div>
-            <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              {t('users.title')}
-            </h2>
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-[var(--radius-md)] bg-[var(--blue-500)]/15 border border-[var(--blue-500)]/30 text-[var(--blue-text)]">
+            <Shield size={20} />
           </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1.5 pl-1">
-            {t('users.subtitle')}
-          </p>
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">
+            <Hint text={t('users.subtitle')}>{t('users.title')}</Hint>
+          </h2>
         </div>
       </div>
 
