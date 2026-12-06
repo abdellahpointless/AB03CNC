@@ -14,3 +14,13 @@ export function Hint({ text, children, className = '' }: { text: string; childre
     </span>
   );
 }
+
+/** A dialog's onOpenAutoFocus: focus starts on its first control, as before its title got an (i), not on the (i). */
+export function focusPastHint(e: Event) {
+  const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
+    'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]):not(.hint-anchor)',
+  );
+  if (!first) return;
+  e.preventDefault();
+  first.focus();
+}

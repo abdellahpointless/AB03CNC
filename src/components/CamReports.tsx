@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui';
 import { api, errorMessage } from '../lib/api';
 import { apiBase } from '../lib/instance';
 import { fmtDate } from '../i18n/format';
-import { Hint } from './Hint';
+import { focusPastHint, Hint } from './Hint';
 
 /*
  * Problems found on a part (the owner, 2026-12-02, A087): a picture of the 3D view where it happened, the part's file and
@@ -138,7 +138,7 @@ export function ReportsDialog({ onClose, onCount }: { onClose: () => void; onCou
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
-        <Dialog.Content aria-describedby={undefined} className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[44rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto p-5 space-y-3">
+        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focusPastHint} className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[44rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto p-5 space-y-3">
           <Dialog.Title className="text-sm font-semibold text-[var(--text-primary)]"><Hint text={t('camAi.reports.listHelp')}>{t('camAi.reports.list')}</Hint></Dialog.Title>
           {error && <p className="badge-danger text-xs py-1.5 px-3" role="alert">{error}</p>}
           {!list ? (

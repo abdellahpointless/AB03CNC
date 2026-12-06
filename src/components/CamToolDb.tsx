@@ -12,7 +12,7 @@ import { ADDABLE, cleanDbTool, codeOf, FAMILIES, fastMatch, fastRows, KINDS_OF, 
  *  description, e.g. R2): not here (hunt R2B-6). */
 const IN_INVENTORY: Record<string, string> = { KF: 'fraise boule' };
 import type { Family, TemplateKind, TemplateTool } from '../lib/cam/templates';
-import { Hint } from './Hint';
+import { focusPastHint, Hint } from './Hint';
 
 /*
  * CAM AI's tool database (item 20): every tool it may use, by material family and type. The shop changes a
@@ -291,7 +291,7 @@ export default function CamToolDb({ open, onOpenChange, stored, onSaved, family:
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 backdrop-blur-[2px]" />
-        <Dialog.Content aria-describedby={undefined} className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[60rem] max-w-[calc(100vw-2rem)] h-[85vh] flex flex-col p-0 overflow-hidden">
+        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={focusPastHint} className="glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[60rem] max-w-[calc(100vw-2rem)] h-[85vh] flex flex-col p-0 overflow-hidden">
           <div className="flex items-start gap-3 px-5 pt-4 pb-3 border-b border-[var(--border-subtle)]">
             <Database size={20} stroke={1.6} className="mt-0.5 text-[var(--blue-text)] shrink-0" aria-hidden />
             <div className="flex-1 min-w-0">

@@ -34,7 +34,7 @@ import type { ClampAct, FacePick, TextBox } from './CamPartView';
 import CamStockBox, { STOCK_SIDES } from './CamStockBox';
 import CamSim, { COLORS as SIM_COLORS, type RestPick, type SimFocus } from './CamSim';
 import CamOpened from './CamOpened';
-import { Hint } from './Hint';
+import { focusPastHint, Hint } from './Hint';
 import CamToolDb, { loadToolDb, type Stored as StoredToolDb } from './CamToolDb';
 import { FEATURE_FR, FRENCH as SHAPE_FR, type Shape } from '../lib/cam/shapes';
 import { allowedCales, blankSides, clearOf, firstPick, GRIP_WANT, JAW, JAW_GAP, JAW_GAP_MAX, jawGap, jawMove, refusedHold, stepCale, TOP_MIN, underNeed, underStock, whyNot } from '../lib/cam/clamp';
@@ -410,7 +410,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
   // The simulation open, and how it opens: playing, on the weak spots or in the NX view.
   const worker = useRef<Worker | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const dropRef = useRef<HTMLButtonElement>(null);
   const name = model ? model.name.replace(/\.(pdf|stl|step|stp)$/i, '') : '';
   // The name typed for the program's file (A091), for the part it was typed on; else the part's name.
   const [outName, setOutName] = useState<{ part: string; typed: string } | null>(null);
@@ -3612,12 +3611,7 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
             className={`glass-modal fixed z-[1001] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${prep ? 'w-[52rem]' : 'w-[30rem]'} max-w-[calc(100vw-2rem)] max-h-[90vh] overflow-y-auto p-5 space-y-4`}
             // Its intro is the title's hint (A103): no Description.
             aria-describedby={undefined}
-            // Focus starts on the drop button, not the title's (i).
-            onOpenAutoFocus={(e) => {
-              if (!dropRef.current) return;
-              e.preventDefault();
-              dropRef.current.focus();
-            }}
+            onOpenAutoFocus={focusPastHint}
             onCloseAutoFocus={(e) => {
               if (!dialogOpener.current?.isConnected) return;
               e.preventDefault();
@@ -3629,7 +3623,6 @@ export default function CamAi({ onSend, onExit, inBatch }: { onSend: (code: stri
               <PrepareSteps at={prepStep} />
             ) : (
             <button
-              ref={dropRef}
               type="button"
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
